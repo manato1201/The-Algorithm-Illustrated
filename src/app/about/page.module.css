@@ -20,6 +20,12 @@
   margin-bottom: var(--space-8);
 }
 
+/* ASCII: 小見出しは端末のコメント「// 」で始める */
+.eyebrow::before {
+  content: "// " / "";
+  color: var(--ascii-frame);
+}
+
 .eyebrow {
   font-family: var(--font-mono);
   font-size: 0.75rem;
@@ -42,6 +48,7 @@
 }
 
 .sectionLabel {
+  composes: rule from "../../components/ascii/ascii.module.css";
   font-family: var(--font-mono);
   font-size: 0.75rem;
   letter-spacing: 0.1em;

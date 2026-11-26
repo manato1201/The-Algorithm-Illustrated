@@ -231,7 +231,7 @@ export function LivePreview({
             <span className={styles.hudDot} />
             LIVE PREVIEW
           </span>
-          <span>{label}</span>
+          <span className={styles.hudLabel}>{label}</span>
           <span className={styles.hudStep}>
             {loaded
               ? `STEP ${String(shownStep + 1).padStart(3, "0")}/${String(frameCount).padStart(3, "0")}`

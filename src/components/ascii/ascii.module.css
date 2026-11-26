@@ -1,0 +1,205 @@
+/* ASCII の見た目の部品(2026-11-26)。色は globals.css の既存トークンだけを使う(燐光色にしない)。
+   罫線は文字を並べず、CSS の線で描く(フォントで幅がずれない)。文字にするのは、短い記号(+--[ や [ ] など)だけ。
+   各モジュールからは `composes: rule from "../ascii/ascii.module.css";` のように合成して使う。 */
+
+/* ---- 見出しの罫線: +--[ 題名 ]-------------+ ---- */
+.rule {
+  display: flex;
+  align-items: baseline;
+  gap: 0;
+  font-family: var(--font-mono);
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  color: var(--color-text-muted);
+}
+
+.rule::before {
+  content: "+--[ " / "";
+  flex-shrink: 0;
+  white-space: pre;
+  color: var(--ascii-frame);
+  letter-spacing: 0;
+}
+
+/* 「 ]」の後ろを、破線(- の並び)と右端の + で埋める。どちらも背景の線なので、文字幅に依存しない */
+.rule::after {
+  content: " ]" / "";
+  flex: 1 1 6ch;
+  min-width: 6ch;
+  white-space: pre;
+  color: var(--ascii-frame);
+  letter-spacing: 0;
+  background-image:
+    linear-gradient(var(--ascii-frame), var(--ascii-frame)),
+    linear-gradient(var(--ascii-frame), var(--ascii-frame)),
+    repeating-linear-gradient(
+      90deg,
+      var(--ascii-frame) 0 0.55ch,
+      transparent 0.55ch 1ch
+    );
+  background-repeat: no-repeat;
+  background-size:
+    0.7em 1px,
+    1px 0.7em,
+    calc(100% - 3.4ch - 0.7em) 1px;
+  background-position:
+    right 0 top 58%,
+    right 0.35em top 58%,
+    left 2.6ch top 58%;
+  /* 縦棒の位置は横棒の中心(右から 0.35em)。top は横棒の行に合わせて上下 0.35em ずつ伸ばす */
+}
+
+/* ---- 枠: 破線の四辺と、四隅の + ---- */
+.box {
+  /* position は付けない(合成先の position を上書きしないため)。四隅の + は、合成先が position を持つ前提 */
+  border: 1px dashed var(--ascii-frame);
+  border-radius: 0;
+}
+
+.corners::after,
+.box::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  pointer-events: none;
+  background: var(--ascii-frame);
+  -webkit-mask:
+    var(--ascii-plus) left top / 9px 9px no-repeat,
+    var(--ascii-plus) right top / 9px 9px no-repeat,
+    var(--ascii-plus) left bottom / 9px 9px no-repeat,
+    var(--ascii-plus) right bottom / 9px 9px no-repeat;
+  mask:
+    var(--ascii-plus) left top / 9px 9px no-repeat,
+    var(--ascii-plus) right top / 9px 9px no-repeat,
+    var(--ascii-plus) left bottom / 9px 9px no-repeat,
+    var(--ascii-plus) right bottom / 9px 9px no-repeat;
+}
+
+.corners {
+  position: relative;
+}
+
+/* ---- 括弧のボタン・札: [ 文字 ] ---- */
+.bracket::before {
+  content: "[" / "";
+  color: var(--ascii-frame);
+  margin-right: 0.4ch;
+}
+
+.bracket::after {
+  content: "]" / "";
+  color: var(--ascii-frame);
+  margin-left: 0.4ch;
+}
+
+/* ---- 文字のバー: [#####-----] ---- */
+.bar {
+  font-family: var(--font-mono);
+  white-space: pre;
+  letter-spacing: 0;
+  font-variant-ligatures: none;
+}
+
+.barEdge {
+  color: var(--ascii-frame);
+}
+
+.barFill {
+  color: var(--color-accent-amber);
+}
+
+.barRest {
+  color: var(--ascii-dim);
+}
+
+/* ---- 点線のリーダー: ラベル ....... 値 ---- */
+.leader {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6ch;
+  min-width: 0;
+}
+
+.leaderLabel {
+  flex-shrink: 0;
+}
+
+.leaderDots {
+  flex: 1 1 2ch;
+  min-width: 2ch;
+  overflow: hidden;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  color: var(--ascii-dim);
+  letter-spacing: 0;
+}
+
+.leaderDots::before {
+  content: "........................................................................................................................" /
+    "";
+}
+
+.leaderValue {
+  flex-shrink: 0;
+}
+
+/* ---- カーソルの点滅と、文字の打ち出し ----
+   無限ループは足さない(DESIGN.md §4): カーソルは 6 回だけ点滅して、点いたまま止まる。
+   打ち出しは、文字の上に地の色の幕を置き、幕を transform で段々に縮める(clip-path を使わない)。
+   動きを減らす設定では、どちらも動かない(globals.css の全体の規則+下の個別の指定)。 */
+.cursor::after {
+  content: "_" / "";
+  display: inline-block;
+  margin-left: 0.15ch;
+  font-family: var(--font-mono);
+  font-weight: 400;
+  color: var(--color-accent-amber);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cursor::after {
+    animation: ascii-blink 1.1s steps(1, end) 6;
+  }
+
+  .typeIn {
+    position: relative;
+  }
+
+  .typeIn::before {
+    content: "";
+    position: absolute;
+    inset: -0.1em -0.2em;
+    background: var(--type-cover, var(--color-bg-void));
+    transform-origin: right center;
+    transform: scaleX(0);
+    pointer-events: none;
+    animation: ascii-type 0.7s steps(18, end) both;
+    z-index: 1;
+  }
+}
+
+@keyframes ascii-blink {
+  50% {
+    opacity: 0;
+  }
+}
+
+@keyframes ascii-type {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cursor::after,
+  .typeIn::before {
+    animation: none !important;
+  }
+
+  .typeIn::before {
+    display: none;
+  }
+}

@@ -26,7 +26,7 @@ export default function DependencyMapPage() {
 
   return (
     <div className={styles.page}>
-      <p className={styles.eyebrow}>■ MAP 依存の地図</p>
+      <p className={styles.eyebrow}>MAP 依存の地図</p>
       <h1 className={styles.title}>
         どの記事が、どの記事に<span className={styles.accent}>支えられて</span>いるか。
       </h1>
@@ -39,7 +39,7 @@ export default function DependencyMapPage() {
 
       <section aria-labelledby="foundation-heading" className={styles.section}>
         <h2 id="foundation-heading" className={styles.sectionLabel}>
-          ■ 足場になっているアルゴリズム(参照されている数の上位{FOUNDATION_LIMIT})
+          足場になっているアルゴリズム(参照されている数の上位{FOUNDATION_LIMIT})
         </h2>
         <ol className={styles.foundationList}>
           {foundations.map(({ id, count }) => (
@@ -55,7 +55,7 @@ export default function DependencyMapPage() {
 
       <section aria-labelledby="all-heading" className={styles.section}>
         <h2 id="all-heading" className={styles.sectionLabel}>
-          ■ カテゴリごとの、参照のつながり
+          カテゴリごとの、参照のつながり
         </h2>
         {CATEGORY_ORDER.map((category) => {
           const inCategory = metas.filter((meta) => meta.category === category);

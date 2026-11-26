@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import { Leader } from "@/components/ascii/Ascii";
 import styles from "./page.module.css";
 import { MarkdownBody } from "./MarkdownBody";
 import { FavoriteButton } from "./FavoriteButton";
@@ -113,7 +114,7 @@ export default async function AlgorithmDetailPage({
       <div className={styles.layout}>
         <section className={styles.visualPane} aria-labelledby="visual-heading">
           <h2 id="visual-heading" className={styles.sectionLabel}>
-            ■ VISUALIZE 実行の可視化
+            VISUALIZE 実行の可視化
           </h2>
           {hasVisualizer(id) ? (
             <VisualizerBoundary>
@@ -121,6 +122,9 @@ export default async function AlgorithmDetailPage({
             </VisualizerBoundary>
           ) : (
             <div className={styles.placeholder}>
+              <Leader className={styles.placeholderStatus} label="VISUALIZER">
+                <span className={styles.placeholderBadge}>準備中</span>
+              </Leader>
               このアルゴリズムの可視化はまだ準備中です。
               <br />
               <Link href="/" className={styles.placeholderLink}>
@@ -136,7 +140,7 @@ export default async function AlgorithmDetailPage({
           aria-labelledby="explain-heading"
         >
           <h2 id="explain-heading" className={styles.sectionLabel}>
-            ■ ABOUT 概要
+            ABOUT 概要
           </h2>
           {hasVisualizer(id) ? <ScrollScrubToggle /> : null}
           <MarkdownBody
@@ -167,7 +171,7 @@ export default async function AlgorithmDetailPage({
       {linkGroups.length > 0 ? (
         <section className={styles.related} aria-labelledby="map-heading">
           <h2 id="map-heading" className={styles.sectionLabel}>
-            ■ MAP 依存の地図
+            MAP 依存の地図
           </h2>
           <p className={styles.mapNote}>
             <span aria-hidden="true">{PROVENANCE_LABELS.read.glyph}</span> {PROVENANCE_LABELS.read.ja}:
@@ -198,7 +202,7 @@ export default async function AlgorithmDetailPage({
       {relatedAlgorithms.length > 0 ? (
         <section className={styles.related} aria-labelledby="related-heading">
           <h2 id="related-heading" className={styles.sectionLabel}>
-            ■ RELATED 関連アルゴリズム({algorithm.subcategory})
+            RELATED 関連アルゴリズム({algorithm.subcategory})
           </h2>
           <ul className={styles.relatedList}>
             {relatedAlgorithms.map((related) => (
@@ -220,7 +224,7 @@ export default async function AlgorithmDetailPage({
         href={`/?category=${encodeURIComponent(algorithm.category)}`}
         className={styles.backLink}
       >
-        <span aria-hidden="true">↑ </span>
+        <span aria-hidden="true">{"^ "}</span>
         {algorithm.category}の一覧へ戻る
       </Link>
     </div>

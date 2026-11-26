@@ -19,12 +19,12 @@ export default function AboutPage() {
         ← カタログに戻る
       </Link>
       <header className={styles.header}>
-        <p className={styles.eyebrow}>■ ABOUT このサイトについて</p>
+        <p className={styles.eyebrow}>ABOUT このサイトについて</p>
         <h1 className={styles.title}>状態分離型 インタラクティブ・アルゴリズム図鑑</h1>
       </header>
 
       <section className={styles.section}>
-        <h2 className={styles.sectionLabel}>■ CONCEPT コンセプト</h2>
+        <h2 className={styles.sectionLabel}>CONCEPT コンセプト</h2>
         <p className={styles.paragraph}>
           アルゴリズムがどのような目的で生まれ、どう動くのかを可視化・時間巻き戻し可能な形で学べる学習ダッシュボードです。速さを競うランキングではなく、なぜ生まれ、どう動き、どこで報われるのかを理解することを目的としています。
         </p>
@@ -34,7 +34,7 @@ export default function AboutPage() {
       </section>
 
       <section className={styles.section}>
-        <h2 className={styles.sectionLabel}>■ STACK 技術スタック</h2>
+        <h2 className={styles.sectionLabel}>STACK 技術スタック</h2>
         <dl className={styles.stackList}>
           {STACK_ITEMS.map((item) => (
             <div key={item.label} className={styles.stackRow}>
@@ -46,7 +46,7 @@ export default function AboutPage() {
       </section>
 
       <section className={styles.section}>
-        <h2 className={styles.sectionLabel}>■ SOURCE ソース</h2>
+        <h2 className={styles.sectionLabel}>SOURCE ソース</h2>
         <p className={styles.paragraph}>
           リポジトリは{" "}
           <a

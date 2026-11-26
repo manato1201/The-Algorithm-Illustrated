@@ -32,6 +32,12 @@
   --glow-state-comparing: 0 0 10px rgba(255, 210, 63, 0.55);
   --glow-state-settled: 0 0 10px rgba(77, 255, 176, 0.5);
 
+  /* ASCII の見た目(2026-11-26)。新しい色は足さず、既存の色から作る。
+     --ascii-frame: +--[ 題名 ]--+ の罫線・[ ] の括弧(琥珀を薄めた色。--color-line より 1 段濃い)。
+     --ascii-dim: 点線のリーダー・バーの空き(-)など、地に沈める文字。 */
+  --ascii-frame: color-mix(in srgb, var(--color-accent-amber) 46%, transparent);
+  --ascii-dim: color-mix(in srgb, var(--color-text-muted) 62%, transparent);
+
   /* タイポグラフィ
      --font-display-raw 等は next/font/google が <html> に注入する生のCSS変数(フォールバック込み)。
      ここでプロジェクト固有のフォールバックを足した最終トークンにラップする。 */
@@ -77,7 +83,6 @@
   --glow-state-settled: 0 0 8px rgba(10, 127, 85, 0.4);
 }
 
-
 /* 動きの規則(DESIGN.md「動き」)。これから足す動きは、時間とイージングをここから使う(既存の CSS は触らない。触るときに寄せる)。
    動かすのは transform と opacity だけ。動きを減らす設定では、下のグローバルな規則がすぐ切り替えにする。 */
 :root {
@@ -87,6 +92,9 @@
   --ease-out: cubic-bezier(0.16, 1, 0.3, 1); /* 出る */
   --ease-in: cubic-bezier(0.7, 0, 0.84, 0); /* 入る・退く */
   --ease-move: cubic-bezier(0.4, 0, 0.2, 1); /* 動く */
+
+  /* ASCII の角の「+」。文字でなく線で描く(フォントで位置がずれない)。色は mask で塗る(src/components/ascii/ascii.module.css)。 */
+  --ascii-plus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='9'%3E%3Cpath d='M4.5 0v9M0 4.5h9' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E");
 }
 
 html {
@@ -126,6 +134,8 @@ body {
   background: var(--color-bg-void);
   color: var(--color-text);
   font-family: var(--font-body);
+  /* ASCII: 等幅の記号(<- -> ## // [x] など)を合字にせず、1 文字ずつ見せる */
+  font-variant-ligatures: none;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   position: relative;

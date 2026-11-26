@@ -15,7 +15,7 @@ export default function AtlasPage() {
 
   return (
     <div className={styles.page}>
-      <p className={styles.eyebrow}>■ ATLAS アルゴリズム年表</p>
+      <p className={styles.eyebrow}>ATLAS アルゴリズム年表</p>
       <h1 className={styles.title}>
         いつ、誰が、<span className={styles.accent}>なぜ</span>生み出したか。
       </h1>

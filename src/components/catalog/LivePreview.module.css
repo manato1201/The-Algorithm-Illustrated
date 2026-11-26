@@ -3,8 +3,8 @@
   position: relative;
   width: 100%;
   overflow: hidden;
-  border: 1px solid var(--color-line);
-  border-radius: 8px;
+  border: 1px dashed var(--ascii-frame);
+  border-radius: 0;
   background: var(--color-bg-void);
 }
 
@@ -55,32 +55,44 @@
   background: var(--state-settled);
 }
 
+/* ASCII: [● LIVE PREVIEW] と > 名前 */
+.hudBadge::before {
+  content: "[" / "";
+  color: var(--ascii-frame);
+}
+
+.hudBadge::after {
+  content: "]" / "";
+  color: var(--ascii-frame);
+}
+
+.hudLabel::before {
+  content: "> " / "";
+  color: var(--color-accent-amber);
+}
+
 .hudStep {
   font-variant-numeric: tabular-nums;
 }
 
-/* コーナーブラケット(左上・右下) */
+/* ASCII: 角は「+」(線で描く。色は mask で塗る) */
 .bracketTl,
 .bracketBr {
   position: absolute;
-  width: 14px;
-  height: 14px;
+  width: 9px;
+  height: 9px;
   pointer-events: none;
-  border-color: var(--color-accent-amber);
-  border-style: solid;
-  border-width: 0;
+  background: var(--color-accent-amber);
+  -webkit-mask: var(--ascii-plus) center / 9px 9px no-repeat;
+  mask: var(--ascii-plus) center / 9px 9px no-repeat;
 }
 
 .bracketTl {
-  top: 6px;
-  left: 6px;
-  border-top-width: 1px;
-  border-left-width: 1px;
+  top: 3px;
+  left: 3px;
 }
 
 .bracketBr {
-  right: 6px;
-  bottom: 6px;
-  border-right-width: 1px;
-  border-bottom-width: 1px;
+  right: 3px;
+  bottom: 3px;
 }

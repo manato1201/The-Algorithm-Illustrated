@@ -1,13 +1,24 @@
 .badge {
   display: inline-block;
   max-width: 100%;
-  padding: 0.125rem var(--space-2);
-  border: 1px solid var(--color-line);
-  border-radius: 4px;
+  padding: 0.125rem 0;
+  border: 0;
+  border-radius: 0;
   font-family: var(--font-mono);
   font-size: 0.75rem;
   color: var(--color-accent-amber);
   white-space: normal;
   overflow-wrap: break-word;
   box-sizing: border-box;
+}
+
+/* ASCII: 計算量は [O(n log n)] の括弧で囲む(括弧は罫線の色) */
+.badge::before {
+  content: "[" / "";
+  color: var(--ascii-frame);
+}
+
+.badge::after {
+  content: "]" / "";
+  color: var(--ascii-frame);
 }

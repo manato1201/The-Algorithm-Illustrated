@@ -116,7 +116,7 @@ export default function BasicsPage() {
         ← カタログに戻る
       </Link>
       <header className={styles.header}>
-        <p className={styles.eyebrow}>■ BASICS はじめての方へ</p>
+        <p className={styles.eyebrow}>BASICS はじめての方へ</p>
         <h1 className={styles.title}>そもそもアルゴリズムとは? 計算量(Big-O)とは?</h1>
         <p className={styles.lead}>
           このサイトの各詳細ページを読む前に知っておくと理解が早まる、2つの基礎知識をまとめました。
@@ -124,7 +124,7 @@ export default function BasicsPage() {
       </header>
 
       <section className={styles.section}>
-        <h2 className={styles.sectionLabel}>■ WHAT そもそもアルゴリズムとは</h2>
+        <h2 className={styles.sectionLabel}>WHAT そもそもアルゴリズムとは</h2>
         <p className={styles.paragraph}>
           アルゴリズムとは、<strong>与えられた入力から求める出力を得るための、有限回で終わる明確な手順の集まり</strong>です。料理のレシピに例えると分かりやすく、「材料(入力)」から「完成した料理(出力)」に至るまでの、誰が読んでも同じように再現できる手順書がアルゴリズムにあたります。
         </p>
@@ -161,7 +161,7 @@ export default function BasicsPage() {
       </section>
 
       <section className={styles.section}>
-        <h2 className={styles.sectionLabel}>■ WHY なぜ計算量を考えるのか</h2>
+        <h2 className={styles.sectionLabel}>WHY なぜ計算量を考えるのか</h2>
         <p className={styles.paragraph}>
           同じ問題を解くアルゴリズムは1つとは限りません。例えば「配列の中から値を探す」だけでも、先頭から順に見ていく{" "}
           <Link href="/algorithms/linear-search" className={styles.link}>
@@ -179,7 +179,7 @@ export default function BasicsPage() {
       </section>
 
       <section className={styles.section}>
-        <h2 className={styles.sectionLabel}>■ NOTATION O記法(Big-O記法)とは</h2>
+        <h2 className={styles.sectionLabel}>NOTATION O記法(Big-O記法)とは</h2>
         <p className={styles.paragraph}>
           <strong>O記法</strong>(Big-O記法)は、この「増え方」を表すための共通言語です。<code className={styles.code}>O(n²)</code>のように書き、定数倍や下位の項を無視して、入力サイズ<code className={styles.code}>n</code>が十分大きくなったときの手順数の増加ペースだけに注目します。厳密には「上限」を表す記法ですが、慣習的に「大体このペースで増える」という意味で使われます。代表的なクラスを、増え方が緩やかな順に並べました。
         </p>
@@ -214,7 +214,7 @@ export default function BasicsPage() {
       </section>
 
       <section className={styles.section}>
-        <h2 className={styles.sectionLabel}>■ SCALE 増え方のスケール感</h2>
+        <h2 className={styles.sectionLabel}>SCALE 増え方のスケール感</h2>
         <p className={styles.paragraph}>
           言葉だけでは実感しづらいので、「1秒間に10億回(10<sup>9</sup>)の演算ができるコンピュータ」を仮定し、入力サイズ<code className={styles.code}>n</code>を増やしたときの各計算量クラスの所要時間を計算してみます。
         </p>
@@ -264,7 +264,7 @@ export default function BasicsPage() {
       </section>
 
       <section className={styles.section}>
-        <h2 className={styles.sectionLabel}>■ NEXT 次に読むと良いページ</h2>
+        <h2 className={styles.sectionLabel}>NEXT 次に読むと良いページ</h2>
         <p className={styles.paragraph}>
           準備ができたら、
           <Link href="/" className={styles.link}>

@@ -68,7 +68,7 @@ export function AlgorithmPager({
           title={`前: ${prev.name}(キー [ )`}
         >
           <span className={styles.label}>
-            <span aria-hidden="true">← </span>前へ
+            <span aria-hidden="true">{"<- "}</span>前へ
           </span>
           {full ? <span className={styles.name}>{prev.name}</span> : null}
         </Link>
@@ -79,7 +79,7 @@ export function AlgorithmPager({
           aria-disabled="true"
         >
           <span className={styles.label}>
-            <span aria-hidden="true">← </span>前へ
+            <span aria-hidden="true">{"<- "}</span>前へ
           </span>
           {full ? <span className={styles.name}>最初のアルゴリズムです</span> : null}
         </span>
@@ -92,7 +92,7 @@ export function AlgorithmPager({
           title={`次: ${next.name}(キー ] )`}
         >
           <span className={styles.label}>
-            次へ<span aria-hidden="true"> →</span>
+            次へ<span aria-hidden="true">{" ->"}</span>
           </span>
           {full ? <span className={styles.name}>{next.name}</span> : null}
         </Link>
@@ -103,7 +103,7 @@ export function AlgorithmPager({
           aria-disabled="true"
         >
           <span className={styles.label}>
-            次へ<span aria-hidden="true"> →</span>
+            次へ<span aria-hidden="true">{" ->"}</span>
           </span>
           {full ? <span className={styles.name}>最後のアルゴリズムです</span> : null}
         </span>

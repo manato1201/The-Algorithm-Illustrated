@@ -10,7 +10,7 @@
 .timeline {
   position: relative;
   height: 2.5rem;
-  border-bottom: 1px solid var(--color-line);
+  border-bottom: 1px dashed var(--ascii-frame);
 }
 
 .timeline:has(.timelineInput:focus-visible) {
@@ -167,7 +167,16 @@
 }
 
 .stepCount {
+  display: inline-flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
   font-variant-numeric: tabular-nums;
+}
+
+/* ASCII: 再生位置は [########--------] の文字のバー(タイムラインの目盛りとは別の、全体の進み具合) */
+.stepBar {
+  font-size: 0.75rem;
 }
 
 /* めくれるカウンタ。数字は半角・等幅・右揃え(決めごと表)。 */
@@ -221,8 +230,8 @@
   font-family: var(--font-mono);
   font-size: 0.8125rem;
   padding: var(--space-2) var(--space-4);
-  border-radius: 4px;
-  border: 1px solid var(--color-line);
+  border-radius: 0;
+  border: 1px dashed var(--ascii-frame);
   background: transparent;
   color: var(--color-text);
   cursor: pointer;
@@ -231,6 +240,7 @@
 
 .button:hover:not(:disabled),
 .buttonPrimary:hover {
+  border-style: solid;
   border-color: var(--color-accent-amber);
 }
 
@@ -241,6 +251,7 @@
 
 /* 主ボタンは発光させない(発光は確定・比較中の状態だけ)。枠線と文字色のamberで主従を示す。 */
 .buttonPrimary {
+  border-style: solid;
   border-color: var(--color-accent-amber);
   color: var(--color-accent-amber);
 }
@@ -285,12 +296,13 @@
 .speedButton {
   font-family: var(--font-mono);
   font-size: 0.75rem;
-  padding: var(--space-1) var(--space-2);
-  border-radius: 4px;
-  border: 1px solid var(--color-line);
+  padding: var(--space-1) var(--space-1);
+  border-radius: 0;
+  border: 1px solid transparent;
   background: transparent;
   color: var(--color-text-muted);
   cursor: pointer;
+  white-space: nowrap;
   transition:
     border-color 0.15s ease,
     color 0.15s ease;
@@ -298,12 +310,33 @@
 
 .speedButton:hover {
   color: var(--color-text);
-  border-color: var(--color-accent-amber);
+  border-color: var(--ascii-frame);
+  border-style: dashed;
 }
 
 .speedButton[data-active="true"] {
   color: var(--color-accent-amber);
-  border-color: var(--color-accent-amber);
+}
+
+/* ASCII: 速度は 1 つだけ選ぶ (*) / ( )、表示の切り替え(残像・文字表示・譜面・音・予想)は [x] / [ ] */
+.speedButton::before {
+  content: "( ) " / "";
+  white-space: pre;
+  color: var(--ascii-frame);
+}
+
+.speedButton[data-active="true"]::before {
+  content: "(*) " / "";
+  color: var(--color-accent-amber);
+}
+
+.speedButton[aria-pressed]::before {
+  content: "[ ] " / "";
+}
+
+.speedButton[aria-pressed="true"]::before {
+  content: "[x] " / "";
+  color: var(--color-accent-amber);
 }
 
 /* 動きを減らす設定では、数字は切り替えだけ・波紋と完了の掃引は出さない。 */
@@ -345,8 +378,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--color-line);
-  border-radius: 4px;
+  border: 1px dashed var(--ascii-frame);
+  border-radius: 0;
   background: transparent;
   color: var(--color-text);
   font-family: var(--font-mono);
@@ -378,8 +411,8 @@
 .speedBadge {
   margin-left: 0.5rem;
   padding: 0 0.4rem;
-  border: 1px solid currentColor;
-  border-radius: 999px;
+  border: 1px dashed currentColor;
+  border-radius: 0;
   font-family: var(--font-mono), monospace;
   font-size: 0.7rem;
   color: var(--color-accent-amber);

@@ -62,7 +62,7 @@ export function ScrollScrubToggle() {
       onClick={() => setEnabled((current) => !current)}
       title="解説を読み進めるのに合わせて、左の可視化のステップを進めます"
     >
-      <span aria-hidden="true">{enabled ? "■" : "□"}</span> 解説のスクロールで再生を進める
+      <span aria-hidden="true">{enabled ? "[x]" : "[ ]"}</span> 解説のスクロールで再生を進める
     </button>
   );
 }

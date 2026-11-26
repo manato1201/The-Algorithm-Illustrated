@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { AsciiBar, Leader } from "@/components/ascii/Ascii";
 import styles from "./AlgorithmCatalog.module.css";
 import { AlgorithmStackBrowser } from "./AlgorithmStackBrowser";
 import { CategoryRail } from "./CategoryRail";
@@ -231,7 +232,12 @@ export function AlgorithmCatalog({
     <div className={styles.page}>
       <section className={styles.hero}>
         <div className={styles.heroText}>
-        <p className={styles.eyebrow}>■ CATALOG アルゴリズム図鑑</p>
+        <p className={styles.eyebrow}>
+          <span className={styles.eyebrowMark} aria-hidden="true">
+            {"// "}
+          </span>
+          CATALOG アルゴリズム図鑑
+        </p>
         <h1 className={styles.heroTitle}>
           アルゴリズムを、
           <br />
@@ -252,7 +258,16 @@ export function AlgorithmCatalog({
             <dd className={styles.statValue}>{categoryCounts.size}</dd>
           </div>
           <div className={styles.stat}>
-            <dt className={styles.statLabel}>可視化対応</dt>
+            <dt className={styles.statLabel}>
+              可視化対応
+              <AsciiBar
+                className={styles.statBar}
+                value={visualizedCount}
+                max={algorithms.length}
+                width={12}
+                label="可視化対応の割合"
+              />
+            </dt>
             <dd className={styles.statValue}>{visualizedCount}</dd>
           </div>
         </dl>
@@ -336,7 +351,7 @@ export function AlgorithmCatalog({
           {!isFiltering && recentAlgorithms.length > 0 ? (
             <section className={styles.recent} aria-labelledby="recent-heading">
               <h2 id="recent-heading" className={styles.sectionLabel}>
-                ■ RECENT 最近見た
+                RECENT 最近見た
               </h2>
               <div className={styles.chipRow}>
                 {recentAlgorithms.map((algorithm) => (
@@ -355,7 +370,7 @@ export function AlgorithmCatalog({
           {!isFiltering && entryPoints ? (
             <section className={styles.entry} aria-label="入口">
               <div className={styles.entryBlock}>
-                <h2 className={styles.sectionLabel}>■ START まずはここから</h2>
+                <h2 className={styles.sectionLabel}>START まずはここから</h2>
                 <p className={styles.entryLead}>
                   はじめてなら、まず基本の探索・整列・グラフ探索から。
                   <Link href="/basics" className={styles.entryInlineLink}>
@@ -368,14 +383,16 @@ export function AlgorithmCatalog({
                       <Link href={`/algorithms/${algorithm.id}`} className={styles.startCard}>
                         <LivePreview algorithmId={algorithm.id} variant="card" />
                         <span className={styles.startName}>{algorithm.name}</span>
-                        <span className={styles.startMeta}>{algorithm.complexity}</span>
+                        <Leader className={styles.startMeta} label="計算量">
+                          {algorithm.complexity}
+                        </Leader>
                       </Link>
                     </li>
                   ))}
                 </ul>
               </div>
               <div className={styles.entryBlock}>
-                <h2 className={styles.sectionLabel}>■ BY USE 用途から</h2>
+                <h2 className={styles.sectionLabel}>BY USE 用途から</h2>
                 <ul className={styles.useCaseList}>
                   {entryPoints.useCases.map((group) => (
                     <li key={group.label} className={styles.useCase}>
@@ -402,7 +419,7 @@ export function AlgorithmCatalog({
             <section className={styles.results} aria-labelledby="results-heading">
               <div className={styles.resultsHeader}>
                 <h2 id="results-heading" className={styles.sectionLabel}>
-                  ■ RESULTS {filterLabel}の絞り込み結果 — {filteredResults.length}件
+                  RESULTS {filterLabel}の絞り込み結果 — {filteredResults.length}件
                 </h2>
                 {isMobile ? (
                   <button
@@ -464,7 +481,7 @@ export function AlgorithmCatalog({
                 aria-labelledby="featured-heading"
               >
                 <h2 id="featured-heading" className={styles.sectionLabel}>
-                  ■ FEATURED 代表アルゴリズム
+                  FEATURED 代表アルゴリズム
                 </h2>
                 <Link
                   href={`/algorithms/${featured.id}`}
@@ -492,7 +509,7 @@ export function AlgorithmCatalog({
 
               <section id="catalog-index" className={styles.list} aria-labelledby="list-heading">
                 <h2 id="list-heading" className={styles.sectionLabel}>
-                  ■ INDEX 一覧
+                  INDEX 一覧
                 </h2>
                 <CategoryRail containerId="catalog-index" items={railItems} />
                 {groupedByCategory.map(({ category, items }, index) => (

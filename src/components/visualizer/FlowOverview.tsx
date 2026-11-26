@@ -40,7 +40,7 @@ export function FlowOverview({
           {flow.input}
         </p>
         <span className={styles.arrow} aria-hidden="true">
-          →
+          {"-->"}
         </span>
         <ol
           className={styles.phases}
@@ -62,7 +62,7 @@ export function FlowOverview({
           ))}
         </ol>
         <span className={styles.arrow} aria-hidden="true">
-          →
+          {"-->"}
         </span>
         <p className={styles.endpoint}>
           <span className={styles.endpointLabel}>出力</span>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { AsciiBar } from "@/components/ascii/Ascii";
 import styles from "./PlaybackControls.module.css";
 import {
   PauseIcon,
@@ -206,6 +207,13 @@ export function PlaybackControls({
           ))}
         </ul>
         <span className={styles.stepCount}>
+          <AsciiBar
+            className={styles.stepBar}
+            value={stepIndex + 1}
+            max={frameCount}
+            width={16}
+            label="再生位置"
+          />
           STEP <FlipNumber value={stepIndex + 1} /> / {frameCount}
           {speed !== 1 ? (
             <span className={styles.speedBadge} role="img" aria-label={`再生速度 ${speed}倍`}>

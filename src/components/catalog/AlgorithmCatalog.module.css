@@ -29,6 +29,8 @@
 }
 
 .eyebrow {
+  composes: typeIn from "../ascii/ascii.module.css";
+  width: fit-content;
   font-family: var(--font-mono);
   font-size: 0.75rem;
   letter-spacing: 0.12em;
@@ -36,9 +38,15 @@
   margin-bottom: var(--space-4);
 }
 
+/* ASCII: 小見出しは端末のコメント「// 」で始める */
+.eyebrowMark {
+  color: var(--ascii-frame);
+}
+
 /* サイズでヒエラルキーを作る(AlgorithmDESIGN.md参考: 80-160px級のディスプレイタイプ+タイトな行間・字間)。
    和文はフルセル字形のため英字ほど字間を詰められない — 負のトラッキングは控えめ(-0.02em)に留める。 */
 .heroTitle {
+  composes: cursor from "../ascii/ascii.module.css";
   font-family: var(--font-display);
   font-weight: 900;
   font-size: clamp(2.75rem, 8vw, 6.5rem);
@@ -75,29 +83,55 @@
 
 /* 主要数値(ストーリー型の入口 U2)。数字は半角・等幅・右揃えの大きい表示、ラベルは小さい追跡付き文字。
    等幅の数字だけなので和文と違い強めの負トラッキングでも字が潰れない。 */
+/* ASCII: 主要数値は「ラベル ....... 値」の点線のリーダーで並べる。可視化対応の割合は [#####-----] の文字のバー */
 .stats {
   display: flex;
-  flex-wrap: wrap;
-  gap: var(--space-6) var(--space-12);
+  flex-direction: column;
+  gap: var(--space-2);
+  max-width: 34rem;
   margin-bottom: var(--space-6);
 }
 
 .stat {
   display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
+  align-items: baseline;
+  gap: 0.6ch;
+  min-width: 0;
 }
 
 .statLabel {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6ch;
+  flex: 1 1 auto;
+  min-width: 0;
   font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  letter-spacing: 0.1em;
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
   color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.statLabel::after {
+  content: "........................................................................................................" / "";
+  flex: 1 1 2ch;
+  min-width: 2ch;
+  overflow: hidden;
+  letter-spacing: 0;
+  color: var(--ascii-dim);
+}
+
+.statBar {
+  font-size: 0.8125rem;
+  letter-spacing: 0;
 }
 
 .statValue {
+  flex-shrink: 0;
+  min-width: 3ch;
+  text-align: right;
   font-family: var(--font-display-en);
-  font-size: 3rem;
+  font-size: 2rem;
   font-weight: 700;
   line-height: 1;
   letter-spacing: -0.03em;
@@ -118,8 +152,8 @@
   font-family: var(--font-mono);
   font-size: 0.8125rem;
   letter-spacing: 0.08em;
+  composes: bracket from "../ascii/ascii.module.css";
   color: var(--color-text);
-  border-bottom: 1px solid var(--color-accent-amber);
   padding-bottom: var(--space-1);
 }
 
@@ -146,8 +180,8 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-  border: 1px solid var(--color-line);
-  border-radius: 4px;
+  border: 1px dashed var(--ascii-frame);
+  border-radius: 0;
   padding: var(--space-3) var(--space-4);
   flex: 1 1 18rem;
   min-width: 0;
@@ -158,6 +192,7 @@
 }
 
 .searchBar:focus-within {
+  border-style: solid;
   border-color: var(--color-accent-amber);
   box-shadow: var(--glow-amber);
 }
@@ -168,6 +203,13 @@
   letter-spacing: 0.1em;
   color: var(--color-text-muted);
   flex-shrink: 0;
+}
+
+/* ASCII: 検索は端末のプロンプト「$」 */
+.searchLabel::before {
+  content: "$ " / "";
+  color: var(--color-accent-amber);
+  font-weight: 700;
 }
 
 .searchInput {
@@ -204,9 +246,9 @@
   align-items: center;
   gap: var(--space-2);
   flex-shrink: 0;
-  border: 1px solid var(--color-line);
-  border-radius: 999px;
-  padding: var(--space-2) var(--space-4);
+  border: 1px solid transparent;
+  border-radius: 0;
+  padding: var(--space-2) var(--space-2);
   background: transparent;
   color: var(--color-text-muted);
   font-family: var(--font-mono);
@@ -219,8 +261,34 @@
 }
 
 .chip:hover {
-  border-color: var(--color-text-muted);
+  border-color: var(--ascii-frame);
+  border-style: dashed;
   color: var(--color-text);
+}
+
+/* ASCII: 切り替えのチップは [x] / [ ]、リンクのチップは [ 名前 ] */
+.chip::before {
+  content: "[" / "";
+  color: var(--ascii-frame);
+}
+
+.chip::after {
+  content: "]" / "";
+  color: var(--ascii-frame);
+}
+
+.chip[aria-pressed]::before {
+  content: "[ ]" / "";
+  white-space: pre;
+}
+
+.chip[aria-pressed="true"]::before {
+  content: "[x]" / "";
+  color: var(--color-accent-amber);
+}
+
+.chip[aria-pressed]::after {
+  content: none;
 }
 
 .chip:disabled {
@@ -243,7 +311,7 @@
 /* 可視化対応フィルタ専用チップ。greenは「オンライン・完了・確定」の意味に限定使用(ui-design.md 2.1節)なので、
    絞り込みチップの中でもこれだけ静的なgreenのドットを常時表示する(選択時だけamberの通常チップ強調も併用)。 */
 .chipVisualized {
-  border-style: dashed;
+  border-style: solid;
 }
 
 .chipVisualizedDot {
@@ -262,21 +330,31 @@
   font-family: var(--font-mono);
   font-size: 0.6875rem;
   color: var(--color-accent-green);
-  border: 1px solid var(--color-accent-green);
-  border-radius: 999px;
-  padding: 0.0625rem var(--space-2);
+  border: 0;
+  border-radius: 0;
+  padding: 0.0625rem 0;
   letter-spacing: 0.02em;
+}
+
+/* ASCII: 「可視化対応」は [● 可視化対応] の括弧(緑は「完了」の意味のまま) */
+.visualizedBadge::before {
+  content: "[" / "";
+}
+
+.visualizedBadge::after {
+  content: "]" / "";
 }
 
 .visualizedDot {
   width: 5px;
   height: 5px;
-  border-radius: 999px;
+  border-radius: 0;
   flex-shrink: 0;
   background: var(--color-accent-green);
 }
 
 .sectionLabel {
+  composes: rule from "../ascii/ascii.module.css";
   font-family: var(--font-mono);
   font-size: 0.75rem;
   letter-spacing: 0.1em;
@@ -289,7 +367,7 @@
 .body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  border-top: 1px solid var(--color-line);
+  border-top: 1px dashed var(--ascii-frame);
 }
 
 .content {
@@ -326,13 +404,13 @@
 
 .showcase {
   padding: var(--space-8) var(--space-6);
-  border-top: 1px solid var(--color-line);
+  border-top: 1px dashed var(--color-line);
 }
 
 .featuredCard {
+  composes: box from "../ascii/ascii.module.css";
+  position: relative;
   display: block;
-  border: 1px solid var(--color-line);
-  border-radius: 8px;
   padding: var(--space-8);
   background: var(--color-bg-surface);
   transition:
@@ -342,6 +420,7 @@
 
 .featuredCard:hover,
 .featuredCard:focus-visible {
+  border-style: solid;
   border-color: var(--color-accent-amber);
   box-shadow: var(--glow-amber);
 }
@@ -381,7 +460,7 @@
 .list,
 .results {
   padding: var(--space-8) var(--space-6) var(--space-16);
-  border-top: 1px solid var(--color-line);
+  border-top: 1px dashed var(--color-line);
 }
 
 .resultsHeader {
@@ -408,8 +487,8 @@
 
 .sortControl select {
   background: transparent;
-  border: 1px solid var(--color-line);
-  border-radius: 4px;
+  border: 1px dashed var(--ascii-frame);
+  border-radius: 0;
   padding: var(--space-1) var(--space-2);
   color: var(--color-text);
   font-family: var(--font-mono);
@@ -427,8 +506,8 @@
   font-size: 0.75rem;
   color: var(--color-text-muted);
   background: transparent;
-  border: 1px solid var(--color-line);
-  border-radius: 999px;
+  border: 1px dashed var(--ascii-frame);
+  border-radius: 0;
   padding: var(--space-1) var(--space-3);
   cursor: pointer;
   transition:
@@ -472,6 +551,24 @@
   margin-bottom: var(--space-2);
 }
 
+/* ASCII: カテゴリ見出しは「## ソート [25]」 */
+.categoryHeading::before {
+  content: "##" / "";
+  font-family: var(--font-mono);
+  font-weight: 400;
+  color: var(--ascii-frame);
+}
+
+.categoryCount::before {
+  content: "[" / "";
+  color: var(--ascii-frame);
+}
+
+.categoryCount::after {
+  content: "]" / "";
+  color: var(--ascii-frame);
+}
+
 .categoryCount {
   font-family: var(--font-mono);
   font-size: 0.75rem;
@@ -481,7 +578,7 @@
 
 .listItems {
   list-style: none;
-  border-top: 1px solid var(--color-line);
+  border-top: 1px dashed var(--ascii-frame);
   display: grid;
   grid-template-columns: 1fr;
   gap: var(--space-4);
@@ -502,8 +599,8 @@
 }
 
 .listRow {
-  border: 1px solid var(--color-line);
-  border-radius: 8px;
+  border: 1px dashed var(--color-line);
+  border-radius: 0;
   padding: var(--space-4);
   transition:
     border-color 0.15s ease,
@@ -512,6 +609,7 @@
 
 .listRow:hover,
 .listRow:focus-within {
+  border-style: solid;
   border-color: var(--color-accent-amber);
   box-shadow: var(--glow-amber);
 }
@@ -544,6 +642,22 @@
   color: var(--color-accent-amber);
 }
 
+/* ASCII: 名前の前に「>」を置く場所を常に取り、指しているときだけ見せる(幅を変えない) */
+.listName::before {
+  content: ">" / "";
+  display: inline-block;
+  width: 1.4ch;
+  font-family: var(--font-mono);
+  color: var(--color-accent-amber);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.listRowHead:hover .listName::before,
+.listRowHead:focus-visible .listName::before {
+  opacity: 1;
+}
+
 .listName {
   font-family: var(--font-body);
   font-size: 0.9375rem;
@@ -568,8 +682,8 @@
 
 /* 検索結果0件(2.6節: 破線パネル=プレースホルダ領域の言語を転用) */
 .emptyState {
-  border: 1px dashed var(--color-line);
-  border-radius: 8px;
+  composes: box from "../ascii/ascii.module.css";
+  position: relative;
   padding: var(--space-8);
   text-align: center;
   font-family: var(--font-body);
@@ -619,7 +733,7 @@
   align-items: baseline;
   gap: var(--space-1) var(--space-4);
   padding: var(--space-2) 0;
-  border-bottom: 1px solid var(--color-line);
+  border-bottom: 1px dashed var(--color-line);
 }
 
 @media (max-width: 640px) {
@@ -629,9 +743,31 @@
 }
 
 .useCaseLabel {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6ch;
+  min-width: 0;
   font-family: var(--font-body);
   font-size: 0.875rem;
   color: var(--color-text);
+}
+
+/* ASCII: 用途のラベルから右の列へ、点線のリーダーでつなぐ */
+.useCaseLabel::after {
+  content: "........................................................................" / "";
+  flex: 1 1 2ch;
+  min-width: 2ch;
+  overflow: hidden;
+  white-space: nowrap;
+  font-family: var(--font-mono);
+  letter-spacing: 0;
+  color: var(--ascii-dim);
+}
+
+@media (max-width: 640px) {
+  .useCaseLabel::after {
+    content: none;
+  }
 }
 
 .useCaseItems {
@@ -664,6 +800,7 @@
 
 /* ---- 入口: ライブプレビュー付きカード(まずはここから) ---- */
 .startGrid {
+  counter-reset: start-card;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
   gap: var(--space-3);
@@ -671,20 +808,38 @@
 }
 
 .startCard {
+  composes: box from "../ascii/ascii.module.css";
+  position: relative;
+  counter-increment: start-card;
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
   height: 100%;
   padding: var(--space-2);
-  border: 1px solid var(--color-line);
-  border-radius: 8px;
   background: var(--color-bg-surface);
   transition: border-color 0.15s ease;
 }
 
 .startCard:hover,
 .startCard:focus-visible {
+  border-style: solid;
   border-color: var(--color-accent-amber);
+}
+
+/* ASCII: 入口のカードに 01・02… の番号札(琥珀の地に、地の色の文字) */
+.startCard::before {
+  content: counter(start-card, decimal-leading-zero);
+  position: absolute;
+  top: -0.6rem;
+  left: var(--space-3);
+  z-index: 3;
+  padding: 0 0.5ch;
+  background: var(--color-accent-amber);
+  color: var(--color-bg-void);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  line-height: 1.4;
 }
 
 .startName {
@@ -697,6 +852,7 @@
 
 .startMeta {
   font-family: var(--font-mono);
+  overflow-wrap: anywhere;
   font-size: 0.6875rem;
   color: var(--color-text-muted);
   padding: 0 var(--space-1) var(--space-1);

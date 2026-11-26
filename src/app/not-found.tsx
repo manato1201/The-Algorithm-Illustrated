@@ -9,7 +9,7 @@ import { LostDotMaze } from "@/components/not-found/LostDotMaze";
 export default function NotFound() {
   return (
     <div className={styles.page}>
-      <p className={styles.eyebrow}>■ 404 NOT FOUND</p>
+      <p className={styles.eyebrow}>404 NOT FOUND</p>
       <h1 className={styles.title}>
         ページが
         <span className={styles.accent}>迷子</span>

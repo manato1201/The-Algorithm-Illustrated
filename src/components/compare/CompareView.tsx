@@ -198,7 +198,7 @@ export function CompareView({ algorithms }: CompareViewProps) {
 
       {selected.length > 0 ? (
         <div className={styles.visualSection}>
-          <h2 className={styles.visualSectionLabel}>■ VISUALIZE 実行の可視化を見比べる</h2>
+          <h2 className={styles.visualSectionLabel}>VISUALIZE 実行の可視化を見比べる</h2>
           {selected.some((a) => hasVisualizer(a.id)) ? (
             <div className={styles.visualGrid}>
               {selected

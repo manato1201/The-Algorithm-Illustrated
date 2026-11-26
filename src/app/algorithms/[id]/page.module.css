@@ -8,6 +8,7 @@
 
 /* ページ末尾の「カテゴリの一覧へ戻る」(前へ/次への下) */
 .backLink {
+  composes: bracket from "../../../components/ascii/ascii.module.css";
   display: inline-block;
   font-family: var(--font-mono);
   font-size: 0.8125rem;
@@ -39,7 +40,15 @@
   letter-spacing: 0.06em;
 }
 
+/* ASCII: 分類は端末のコメント「// 」 */
+.category::before {
+  content: "// " / "";
+  color: var(--ascii-frame);
+}
+
+/* ASCII: 題名は文字の打ち出し(幕を段々に縮める)+末尾のカーソル。動きを減らす設定では、どちらも動かない */
 .title {
+  composes: typeIn cursor from "../../../components/ascii/ascii.module.css";
   font-family: var(--font-display);
   font-size: clamp(2rem, 5vw, 3.5rem);
   font-weight: 700;
@@ -49,6 +58,7 @@
 }
 
 .sectionLabel {
+  composes: rule from "../../../components/ascii/ascii.module.css";
   font-family: var(--font-mono);
   font-size: 0.75rem;
   letter-spacing: 0.1em;
@@ -93,18 +103,40 @@
     scrollbar-width: thin;
     padding: var(--space-2) 0;
     background: var(--color-bg-void);
-    border-bottom: 1px solid var(--color-line);
+    border-bottom: 1px dashed var(--ascii-frame);
   }
 }
 
 .placeholder {
-  border: 1px dashed var(--color-line);
-  border-radius: 8px;
+  composes: box from "../../../components/ascii/ascii.module.css";
+  position: relative;
   padding: var(--space-8);
   font-family: var(--font-body);
   color: var(--color-text-muted);
   text-align: center;
   line-height: 1.8;
+}
+
+.placeholderStatus {
+  max-width: 22rem;
+  margin: 0 auto var(--space-4);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+}
+
+.placeholderBadge::before {
+  content: "[" / "";
+  color: var(--ascii-frame);
+}
+
+.placeholderBadge::after {
+  content: "]" / "";
+  color: var(--ascii-frame);
+}
+
+.placeholderBadge {
+  color: var(--color-accent-amber);
 }
 
 .placeholderLink {
@@ -129,7 +161,7 @@
 .related {
   margin-top: var(--space-8);
   padding-top: var(--space-6);
-  border-top: 1px solid var(--color-line);
+  border-top: 1px dashed var(--color-line);
 }
 
 .relatedList {
@@ -145,17 +177,31 @@
   font-family: var(--font-mono);
   font-size: 0.8125rem;
   color: var(--color-text-muted);
-  border: 1px solid var(--color-line);
-  border-radius: 999px;
-  padding: var(--space-1) var(--space-3);
+  border: 1px solid transparent;
+  border-radius: 0;
+  padding: var(--space-1) var(--space-1);
   transition:
     color 0.15s ease,
     border-color 0.15s ease;
 }
 
+/* ASCII: 関連のリンクは [ 名前 ] の括弧 */
+.relatedLink::before {
+  content: "[ " / "";
+  white-space: pre;
+  color: var(--ascii-frame);
+}
+
+.relatedLink::after {
+  content: " ]" / "";
+  white-space: pre;
+  color: var(--ascii-frame);
+}
+
 .relatedLink:hover {
   color: var(--color-accent-amber);
-  border-color: var(--color-accent-amber);
+  border-color: var(--ascii-frame);
+  border-style: dashed;
 }
 
 /* content/algorithms/*.md をmarked経由でHTML化したものの表示スタイル */
@@ -173,6 +219,21 @@
   color: var(--color-accent-amber);
   margin-top: var(--space-8);
   margin-bottom: var(--space-3);
+}
+
+/* ASCII: 本文の見出しは「## 概要」(記号だけ等幅。見出しの文字は今の書体のまま) */
+.markdownBody h2::before {
+  content: "## " / "";
+  font-family: var(--font-mono);
+  font-weight: 400;
+  color: var(--ascii-frame);
+}
+
+.markdownBody h3::before {
+  content: "### " / "";
+  font-family: var(--font-mono);
+  font-weight: 400;
+  color: var(--ascii-frame);
 }
 
 .markdownBody h2:first-child {
@@ -198,7 +259,7 @@
   color: var(--color-text);
   background: var(--color-bg-surface);
   padding: 0.125em 0.375em;
-  border-radius: 3px;
+  border-radius: 0;
 }
 
 .markdownBody strong {
@@ -208,8 +269,8 @@
 /* 「## 実装例」セクションの言語別コードブロック(markedのレンダラー拡張が生成する生HTML) */
 .markdownBody :global(.codeBlock) {
   margin: 0 0 var(--space-4);
-  border: 1px solid var(--color-line);
-  border-radius: 4px;
+  border: 1px dashed var(--ascii-frame);
+  border-radius: 0;
   overflow: hidden;
 }
 
@@ -220,7 +281,22 @@
   gap: var(--space-2);
   background: var(--color-bg-surface);
   padding: var(--space-1) var(--space-2) var(--space-1) var(--space-3);
-  border-bottom: 1px solid var(--color-line);
+  border-bottom: 1px dashed var(--ascii-frame);
+}
+
+/* ASCII: 言語名は +--[ TypeScript ] の札 */
+.markdownBody :global(.codeLangLabel)::before {
+  content: "+--[ " / "";
+  font-family: var(--font-mono);
+  font-weight: 400;
+  color: var(--ascii-frame);
+}
+
+.markdownBody :global(.codeLangLabel)::after {
+  content: " ]" / "";
+  font-family: var(--font-mono);
+  font-weight: 400;
+  color: var(--ascii-frame);
 }
 
 .markdownBody :global(.codeLangLabel) {
@@ -236,8 +312,8 @@
   font-size: 0.6875rem;
   color: var(--color-text-muted);
   background: transparent;
-  border: 1px solid var(--color-line);
-  border-radius: 3px;
+  border: 1px dashed var(--ascii-frame);
+  border-radius: 0;
   padding: 0.125rem var(--space-2);
   cursor: pointer;
   transition:
@@ -277,6 +353,13 @@
   margin-bottom: var(--space-6);
 }
 
+/* ASCII: パンくずは端末のプロンプト「$ cd カタログ / ソート / …」 */
+.breadcrumbList::before {
+  content: "$ cd" / "";
+  color: var(--color-accent-amber);
+  font-weight: 700;
+}
+
 .breadcrumbList {
   display: flex;
   flex-wrap: wrap;
@@ -289,7 +372,7 @@
 
 .breadcrumbLink {
   color: var(--color-text-muted);
-  border-bottom: 1px solid var(--color-line);
+  border-bottom: 1px dashed var(--ascii-frame);
   transition:
     color 0.15s ease,
     border-color 0.15s ease;
@@ -328,7 +411,7 @@
 
 /* ---- アコーディオン(設計書 パーツ04): 長い節は <details> で開閉する ---- */
 .markdownBody :global(.accordion) {
-  border-top: 1px solid var(--color-line);
+  border-top: 1px dashed var(--color-line);
   margin-top: var(--space-6);
 }
 
@@ -351,14 +434,15 @@
 }
 
 /* 開閉の矢印は下向き(決めごと: 開閉=下向き)。閉じているとき↓、開いているとき↑に反転する。 */
+/* ASCII: [v] 閉じている / [^] 開いている(下向き=開く の決めごとは、文字の矢印で保つ) */
 .markdownBody :global(.accordionSummary)::after {
-  content: "↓";
+  content: "[v]" / "";
   font-family: var(--font-mono);
   color: var(--color-text-muted);
 }
 
 .markdownBody :global(.accordion[open] > .accordionSummary)::after {
-  content: "↑";
+  content: "[^]" / "";
 }
 
 .markdownBody :global(.accordionSummary):hover::after {
@@ -379,13 +463,38 @@
   flex-direction: column;
   gap: var(--space-4);
   margin-top: var(--space-8);
+  position: relative;
   padding: var(--space-4);
-  border: 1px dashed var(--color-line);
-  border-radius: 8px;
+  border: 1px dashed var(--ascii-frame);
+  border-radius: 0;
   font-family: var(--font-body);
   font-size: 0.8125rem;
   line-height: 1.7;
   color: var(--color-text-muted);
+}
+
+/* ASCII: 枠の四隅の + */
+.standardNotes::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  pointer-events: none;
+  background: var(--ascii-frame);
+  -webkit-mask:
+    var(--ascii-plus) left top / 9px 9px no-repeat,
+    var(--ascii-plus) right top / 9px 9px no-repeat,
+    var(--ascii-plus) left bottom / 9px 9px no-repeat,
+    var(--ascii-plus) right bottom / 9px 9px no-repeat;
+  mask:
+    var(--ascii-plus) left top / 9px 9px no-repeat,
+    var(--ascii-plus) right top / 9px 9px no-repeat,
+    var(--ascii-plus) left bottom / 9px 9px no-repeat,
+    var(--ascii-plus) right bottom / 9px 9px no-repeat;
+}
+
+.standardNotesTitle::before {
+  content: "> " / "";
+  color: var(--ascii-frame);
 }
 
 .standardNotesTitle {
@@ -405,8 +514,8 @@
   padding: var(--space-1) var(--space-3);
   font-family: var(--font-mono);
   font-size: 0.75rem;
-  border: 1px solid var(--color-line);
-  border-radius: 999px;
+  border: 1px dashed var(--ascii-frame);
+  border-radius: 0;
   background: transparent;
   color: var(--color-text-muted);
   cursor: pointer;

@@ -14,7 +14,8 @@
   flex-wrap: nowrap;
   gap: var(--space-4);
   padding: var(--space-4) var(--space-6);
-  border-bottom: 1px solid var(--color-line);
+  /* ASCII: 下の罫線は - の並び(破線) */
+  border-bottom: 1px dashed var(--ascii-frame);
 }
 
 .brand {
@@ -25,17 +26,17 @@
   white-space: nowrap;
 }
 
-.brandDot {
-  width: 8px;
-  height: 8px;
-  border-radius: 50%;
-  background: var(--color-accent-amber);
-  box-shadow: var(--glow-amber);
-  align-self: center;
+/* ASCII: ブランドの点を、端末のプロンプト「>」にする */
+.brandPrompt {
   flex-shrink: 0;
+  font-family: var(--font-mono);
+  font-weight: 700;
+  font-size: 1rem;
+  color: var(--color-accent-amber);
 }
 
 .brandName {
+  composes: cursor from "../ascii/ascii.module.css";
   font-family: var(--font-display-en);
   font-weight: 700;
   font-size: 1.0625rem;
@@ -67,12 +68,43 @@
   letter-spacing: 0.04em;
   color: var(--color-text-muted);
   /* 選択中のピルで幅が変わらないよう、非選択でも透明な枠を持たせる */
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid transparent;
-  border-radius: 999px;
-  transition:
-    color 0.15s ease,
-    border-color 0.15s ease;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: 0;
+  transition: color 0.15s ease;
+}
+
+/* ASCII: 選択中のページは [ カタログ ] の括弧+色で示す。非選択でも括弧の幅を持たせ、幅が変わらないようにする */
+.navLink::before,
+.navLink::after {
+  color: var(--ascii-frame);
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.navLink::before {
+  content: "[ " / "";
+  white-space: pre;
+}
+
+.navLink::after {
+  content: " ]" / "";
+  white-space: pre;
+}
+
+.navLink:hover::before,
+.navLink:hover::after,
+.navLink:focus-visible::before,
+.navLink:focus-visible::after {
+  opacity: 0.6;
+}
+
+.navLinkActive::before,
+.navLinkActive::after,
+.navLinkActive:hover::before,
+.navLinkActive:hover::after {
+  color: var(--color-accent-amber);
+  opacity: 1;
 }
 
 button.navLink {
@@ -88,7 +120,6 @@ button.navLink {
 /* 選択中のページだけをピルで示す(決めごと: 選択中は枠+色の両方で示す) */
 .navLinkActive {
   color: var(--color-accent-amber);
-  border-color: var(--color-accent-amber);
 }
 
 .themeToggle {
@@ -98,9 +129,9 @@ button.navLink {
   font-family: var(--font-mono);
   font-size: 0.6875rem;
   letter-spacing: 0.08em;
-  padding: var(--space-1) var(--space-3);
-  border: 1px solid var(--color-line);
-  border-radius: 999px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px dashed var(--ascii-frame);
+  border-radius: 0;
   background: transparent;
   color: var(--color-text-muted);
   cursor: pointer;
@@ -136,6 +167,7 @@ button.navLink {
 }
 
 .menu {
+  composes: box from "../ascii/ascii.module.css";
   position: absolute;
   top: calc(100% + var(--space-2));
   right: 0;
@@ -144,14 +176,25 @@ button.navLink {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
-  padding: var(--space-2);
-  border: 1px solid var(--color-line);
-  border-radius: 8px;
+  padding: var(--space-3) var(--space-2);
   background: var(--color-bg-surface);
 }
 
-.menu .navLink {
-  border-radius: 6px;
+/* メニューの中は、括弧でなく行頭の「> 」で選択中・指している行を示す */
+.menu .navLink::before {
+  content: "  " / "";
+  opacity: 1;
+}
+
+.menu .navLink::after {
+  content: none;
+}
+
+.menu .navLink:hover::before,
+.menu .navLink:focus-visible::before,
+.menu .navLinkActive::before {
+  content: "> " / "";
+  color: var(--color-accent-amber);
 }
 
 /* 幅が足りないときは、飾り(サブタイトル)から先に省く。機能(ナビ・関連サイト・テーマ切替)は残す */
@@ -182,7 +225,7 @@ button.navLink {
   gap: 0.125rem;
   padding: var(--space-2) var(--space-3);
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: 0;
   color: var(--color-text-muted);
 }
 
@@ -193,7 +236,20 @@ button.navLink {
 .siteLink:hover,
 .siteLink:focus-visible {
   color: var(--color-accent-amber);
-  border-color: var(--color-accent-amber);
+  border-color: var(--ascii-frame);
+  border-style: dashed;
+}
+
+/* ASCII: いま見ているサイトは (*)、ほかは ( ) */
+.siteName::before {
+  content: "( ) " / "";
+  white-space: pre;
+  color: var(--ascii-frame);
+}
+
+.siteItem[aria-current="true"] .siteName::before {
+  content: "(*) " / "";
+  color: var(--color-accent-amber);
 }
 
 .siteName {

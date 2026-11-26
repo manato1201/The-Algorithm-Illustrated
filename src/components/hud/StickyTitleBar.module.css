@@ -7,7 +7,7 @@
   z-index: 40;
   height: var(--titlebar-h, 2.75rem);
   background: var(--color-bg-surface);
-  border-bottom: 1px solid var(--color-line);
+  border-bottom: 1px dashed var(--ascii-frame);
   transform: translateY(-100%);
   opacity: 0;
   visibility: hidden;
@@ -43,6 +43,13 @@
   font-family: var(--font-display);
   font-size: 1rem;
   font-weight: 700;
+}
+
+/* ASCII: いま読んでいる題名は「> 題名」 */
+.name::before {
+  content: "> " / "";
+  font-family: var(--font-mono);
+  color: var(--color-accent-amber);
 }
 
 @media (max-width: 639px) {

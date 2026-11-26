@@ -30,12 +30,42 @@ a.item:focus-visible {
 }
 
 /* ---- compact: ヘッダー・固定バー ---- */
+/* ASCII: [ <- 前へ ] の括弧。無効のときは括弧を点線の枠に替え、薄くする(形でも区別する) */
 .compact .item {
+  flex-direction: row;
+  align-items: baseline;
+  border-color: transparent;
   justify-content: center;
-  padding: var(--space-1) var(--space-3);
-  border-radius: 999px;
+  padding: var(--space-1) var(--space-2);
+  border-radius: 0;
   font-size: 0.8125rem;
   white-space: nowrap;
+}
+
+.compact .item::before {
+  content: "[ " / "";
+  white-space: pre;
+  color: var(--ascii-frame);
+}
+
+.compact .item::after {
+  content: " ]" / "";
+  white-space: pre;
+  color: var(--ascii-frame);
+}
+
+.compact a.item:hover::before,
+.compact a.item:hover::after {
+  color: var(--color-accent-amber);
+}
+
+.compact .disabled {
+  border: 1px dotted var(--ascii-frame);
+}
+
+.compact .disabled::before,
+.compact .disabled::after {
+  content: none;
 }
 
 /* ---- full: ページ末尾(名前つき) ---- */
@@ -43,14 +73,49 @@ a.item:focus-visible {
   flex-wrap: wrap;
   margin-top: var(--space-8);
   padding-top: var(--space-6);
-  border-top: 1px solid var(--color-line);
+  border-top: 1px dashed var(--ascii-frame);
 }
 
 .full .item {
   flex: 1 1 14rem;
   gap: var(--space-1);
   padding: var(--space-3) var(--space-4);
-  border-radius: 8px;
+  border-radius: 0;
+}
+
+/* ASCII: 移動できる側は +--+ の枠(破線+四隅の +)、無効の側は点線だけ */
+.full a.item {
+  position: relative;
+  border-style: dashed;
+  border-color: var(--ascii-frame);
+}
+
+.full a.item::after {
+  content: "";
+  position: absolute;
+  inset: -5px;
+  pointer-events: none;
+  background: currentColor;
+  opacity: 0.55;
+  -webkit-mask:
+    var(--ascii-plus) left top / 9px 9px no-repeat,
+    var(--ascii-plus) right top / 9px 9px no-repeat,
+    var(--ascii-plus) left bottom / 9px 9px no-repeat,
+    var(--ascii-plus) right bottom / 9px 9px no-repeat;
+  mask:
+    var(--ascii-plus) left top / 9px 9px no-repeat,
+    var(--ascii-plus) right top / 9px 9px no-repeat,
+    var(--ascii-plus) left bottom / 9px 9px no-repeat,
+    var(--ascii-plus) right bottom / 9px 9px no-repeat;
+}
+
+.full a.item:hover,
+.full a.item:focus-visible {
+  border-style: solid;
+}
+
+.full .disabled {
+  border-style: dotted;
 }
 
 .full .next {
@@ -84,8 +149,8 @@ a.item:focus-visible {
 
 .hint kbd {
   padding: 0 0.375em;
-  border: 1px solid var(--color-line);
-  border-radius: 3px;
+  border: 1px dashed var(--ascii-frame);
+  border-radius: 0;
   font-family: var(--font-mono);
   font-size: 0.75rem;
   color: var(--color-text);

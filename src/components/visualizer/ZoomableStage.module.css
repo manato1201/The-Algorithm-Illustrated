@@ -26,8 +26,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border: 1px solid var(--color-line);
-  border-radius: 4px;
+  border: 1px dashed var(--ascii-frame);
+  border-radius: 0;
   background: var(--color-bg-surface);
   color: var(--color-text);
   font-family: var(--font-mono);
@@ -37,6 +37,7 @@
 }
 
 .zoomButton:hover:not(:disabled) {
+  border-style: solid;
   border-color: var(--color-accent-amber);
   color: var(--color-accent-amber);
 }
@@ -55,8 +56,8 @@
 }
 
 .resetButton {
-  border: 1px solid var(--color-line);
-  border-radius: 4px;
+  border: 1px dashed var(--ascii-frame);
+  border-radius: 0;
   background: none;
   color: var(--color-text-muted);
   font-family: var(--font-mono);
@@ -68,6 +69,41 @@
 .resetButton:hover {
   color: var(--color-accent-amber);
   border-color: var(--color-accent-amber);
+}
+
+/* ASCII: 描画領域の枠。四隅に + を置き、中の canvas の枠は角を落とす(図の中身=棒・マス・状態色は変えない) */
+.frame {
+  position: relative;
+}
+
+.frame::after {
+  content: "";
+  position: absolute;
+  inset: -4px;
+  z-index: 2;
+  pointer-events: none;
+  background: var(--ascii-frame);
+  -webkit-mask:
+    var(--ascii-plus) left top / 9px 9px no-repeat,
+    var(--ascii-plus) right top / 9px 9px no-repeat,
+    var(--ascii-plus) left bottom / 9px 9px no-repeat,
+    var(--ascii-plus) right bottom / 9px 9px no-repeat;
+  mask:
+    var(--ascii-plus) left top / 9px 9px no-repeat,
+    var(--ascii-plus) right top / 9px 9px no-repeat,
+    var(--ascii-plus) left bottom / 9px 9px no-repeat,
+    var(--ascii-plus) right bottom / 9px 9px no-repeat;
+}
+
+/* 狭い画面では左ペインが縦スクロールの領域になり、外へはみ出した + が切れるので、内側に置く */
+@media (max-width: 768px) {
+  .frame::after {
+    inset: 0;
+  }
+}
+
+.viewport :global(canvas) {
+  border-radius: 0;
 }
 
 .viewport {
@@ -95,9 +131,21 @@
   font-size: 0.6875rem;
   letter-spacing: 0.08em;
   color: var(--color-text-muted);
-  /* 左右の縦線(コーナーブラケット風) */
-  border-left: 1px solid var(--color-line);
-  border-right: 1px solid var(--color-line);
+}
+
+/* ASCII: いまの種別は [○ STANDBY 待機]、位置は STEP 001/123 [#---------] */
+.hudKind::before {
+  content: "[" / "";
+  color: var(--ascii-frame);
+}
+
+.hudKind::after {
+  content: "]" / "";
+  color: var(--ascii-frame);
+}
+
+.hudBar {
+  margin-left: var(--space-2);
 }
 
 .hudKind {

@@ -28,11 +28,20 @@
 }
 
 .title {
+  composes: rule from "../ascii/ascii.module.css";
+  flex: 1 1 auto;
+  min-width: 0;
   font-family: var(--font-mono);
   font-size: 0.75rem;
   font-weight: 400;
   letter-spacing: 0.1em;
   color: var(--color-text-muted);
+}
+
+/* ASCII: 大分類は「# 基礎アルゴリズム」 */
+.groupLabel::before {
+  content: "# " / "";
+  color: var(--ascii-frame);
 }
 
 /* 閉じるボタンはシートのときだけ */
@@ -64,7 +73,7 @@
 .subList {
   margin: var(--space-1) 0 var(--space-2) var(--space-3);
   padding-left: var(--space-2);
-  border-left: 1px solid var(--color-line);
+  border-left: 1px dashed var(--ascii-frame);
 }
 
 /* 選択中は枠+色の両方で示す(決めごと)。非選択でも透明な枠を持たせて、幅が変わらないようにする */
@@ -76,7 +85,7 @@
   width: 100%;
   padding: 0.3125rem var(--space-2);
   border: 1px solid transparent;
-  border-radius: 6px;
+  border-radius: 0;
   background: transparent;
   color: var(--color-text-muted);
   font-family: var(--font-body);
@@ -94,9 +103,33 @@
   color: var(--color-text);
 }
 
+/* ASCII: 選択は (*)、ほかは ( )(1 つだけ選べる絞り込み)。選択中は破線の枠+色+記号で示す */
+.name {
+  display: flex;
+  align-items: baseline;
+  min-width: 0;
+}
+
+.name::before {
+  content: "( )" / "";
+  flex-shrink: 0;
+  margin-right: 0.8ch;
+  font-family: var(--font-mono);
+  font-size: 0.75em;
+  white-space: pre;
+  color: var(--ascii-frame);
+}
+
+.row[data-active="true"] .name::before {
+  content: "(*)" / "";
+  color: var(--color-accent-amber);
+}
+
 .row[data-active="true"] {
   color: var(--color-accent-amber);
-  border-color: var(--color-accent-amber);
+  border-color: var(--ascii-frame);
+  border-style: dashed;
+  background: color-mix(in srgb, var(--color-accent-amber) 6%, transparent);
 }
 
 .row[data-dim="true"] {
@@ -116,12 +149,21 @@
   opacity: 0.75;
 }
 
+/* ASCII: 件数は [25] */
+.count::before {
+  content: "[" / "";
+}
+
+.count::after {
+  content: "]" / "";
+}
+
 /* カテゴリが 0 件のときの空状態(破線パネル=プレースホルダ領域の言語を転用) */
 .empty {
   margin-top: var(--space-4);
   padding: var(--space-4);
-  border: 1px dashed var(--color-line);
-  border-radius: 8px;
+  border: 1px dashed var(--ascii-frame);
+  border-radius: 0;
   font-size: 0.8125rem;
   line-height: 1.6;
   color: var(--color-text-muted);
@@ -140,8 +182,8 @@
     min-width: 0;
     max-width: 100%;
     padding: var(--space-2) var(--space-3);
-    border: 1px solid var(--color-line);
-    border-radius: 999px;
+    border: 1px dashed var(--ascii-frame);
+    border-radius: 0;
     background: transparent;
     color: var(--color-text);
     font-family: var(--font-mono);
@@ -195,8 +237,8 @@
     max-height: 78dvh;
     padding: 0 var(--space-4) var(--space-6);
     background: var(--color-bg-surface);
-    border-top: 1px solid var(--color-line);
-    border-radius: 12px 12px 0 0;
+    border-top: 1px dashed var(--ascii-frame);
+    border-radius: 0;
     /* 閉じている間は見えず、フォーカスも受けない(visibility) */
     visibility: hidden;
     transform: translateY(100%);
@@ -218,15 +260,15 @@
     margin: 0 calc(var(--space-4) * -1) var(--space-2);
     padding: var(--space-3) var(--space-4);
     background: var(--color-bg-surface);
-    border-bottom: 1px solid var(--color-line);
+    border-bottom: 1px dashed var(--ascii-frame);
   }
 
   .close {
     display: inline-flex;
     align-items: center;
     padding: var(--space-1) var(--space-3);
-    border: 1px solid var(--color-line);
-    border-radius: 999px;
+    border: 1px dashed var(--ascii-frame);
+    border-radius: 0;
     background: transparent;
     color: var(--color-text);
     font-family: var(--font-mono);

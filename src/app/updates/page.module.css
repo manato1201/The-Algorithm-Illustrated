@@ -21,6 +21,12 @@
   max-width: 42rem;
 }
 
+/* ASCII: 小見出しは端末のコメント「// 」で始める */
+.eyebrow::before {
+  content: "// " / "";
+  color: var(--ascii-frame);
+}
+
 .eyebrow {
   font-family: var(--font-mono);
   font-size: 0.75rem;

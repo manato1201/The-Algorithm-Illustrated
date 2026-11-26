@@ -13,7 +13,7 @@ export default function UpdatesPage() {
         ← カタログに戻る
       </Link>
       <header className={styles.header}>
-        <p className={styles.eyebrow}>■ UPDATES 更新情報</p>
+        <p className={styles.eyebrow}>UPDATES 更新情報</p>
         <h1 className={styles.title}>外部の技術記事フィード</h1>
         <p className={styles.lead}>
           Vercel Edge

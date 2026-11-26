@@ -126,7 +126,7 @@ export function CategorySidebar({
         id="category-panel"
       >
         <div className={styles.head}>
-          <h2 className={styles.title}>■ CATEGORY カテゴリ</h2>
+          <h2 className={styles.title}>CATEGORY カテゴリ</h2>
           <button type="button" className={styles.close} ref={closeRef} onClick={closeSheet}>
             閉じる
           </button>
@@ -142,7 +142,7 @@ export function CategorySidebar({
               closeSheet();
             }}
           >
-            <span>すべて</span>
+            <span className={styles.name}>すべて</span>
             <span className={styles.count}>{totalCount}</span>
           </button>
           {groups.length === 0 ? (
@@ -167,7 +167,7 @@ export function CategorySidebar({
                           disabled={category.count === 0 && !selected}
                           onClick={() => handleCategory(category.name, category.subcategories.length > 0)}
                         >
-                          <span>{category.name}</span>
+                          <span className={styles.name}>{category.name}</span>
                           <span className={styles.count}>{category.count}</span>
                         </button>
                         {expanded ? (
@@ -185,7 +185,7 @@ export function CategorySidebar({
                                     disabled={sub.count === 0 && !subSelected}
                                     onClick={() => handleSubcategory(category.name, sub.name)}
                                   >
-                                    <span>{sub.name}</span>
+                                    <span className={styles.name}>{sub.name}</span>
                                     <span className={styles.count}>{sub.count}</span>
                                   </button>
                                 </li>

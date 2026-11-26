@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import { AsciiBar } from "@/components/ascii/Ascii";
 import styles from "./ZoomableStage.module.css";
 import { STEP_KIND_LABELS, type StepKind } from "./step-timeline";
 
@@ -47,6 +48,13 @@ export function ZoomableStage({ children, hud }: ZoomableStageProps) {
             </span>
             <span className={styles.hudStep}>
               STEP {String(hud.step + 1).padStart(3, "0")}/{String(hud.total).padStart(3, "0")}
+              <AsciiBar
+                className={styles.hudBar}
+                value={hud.step + 1}
+                max={hud.total}
+                width={10}
+                label="再生位置"
+              />
             </span>
           </div>
         ) : null}
@@ -78,9 +86,12 @@ export function ZoomableStage({ children, hud }: ZoomableStageProps) {
         </div>
       </div>
       {/* 可視化の描画領域は、テーマに関わらず常にダークの値を使う(globals.cssの data-surface="dark" 参照)。 */}
-      <div className={styles.viewport} data-surface="dark">
-        <div className={styles.content} style={{ transform: `scale(${zoom})` }}>
-          {children}
+      {/* ASCII: 四隅の + は、スクロールする描画領域の外側(frame)に描く(内側に描くとスクロールで切れる) */}
+      <div className={styles.frame}>
+        <div className={styles.viewport} data-surface="dark">
+          <div className={styles.content} style={{ transform: `scale(${zoom})` }}>
+            {children}
+          </div>
         </div>
       </div>
     </div>

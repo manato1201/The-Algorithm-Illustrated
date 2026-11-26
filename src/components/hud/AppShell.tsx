@@ -34,7 +34,9 @@ export function AppShell({ children }: AppShellProps) {
       <CornerBrackets />
       <header className={styles.header}>
         <div className={styles.brand}>
-          <span className={styles.brandDot} aria-hidden="true" />
+          <span className={styles.brandPrompt} aria-hidden="true">
+            &gt;
+          </span>
           <span className={styles.brandName}>
             <span className={styles.brandThe}>THE </span>ALGORITHM ILLUSTRATED
           </span>

@@ -14,7 +14,7 @@ export default function ComparePage() {
         ← カタログに戻る
       </Link>
       <header className={styles.header}>
-        <p className={styles.eyebrow}>■ COMPARE 比較</p>
+        <p className={styles.eyebrow}>COMPARE 比較</p>
         <h1 className={styles.title}>アルゴリズムを並べて比較する</h1>
         <p className={styles.lead}>
           速さのランキングではなく、カテゴリ・計算量・特性の違いを並べて眺めるための画面です。最大4件まで選択できます。
