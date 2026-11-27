@@ -43,3 +43,12 @@ export function getAdjacentAlgorithms<T extends PagingSource>(
     next: index < sorted.length - 1 ? sorted[index + 1] : null,
   };
 }
+
+/** `id` が前後移動の並び(カテゴリ順)の何番目か(1 始まり)と全体の件数。存在しない id は index 0。 */
+export function getAlgorithmPosition<T extends PagingSource>(
+  id: string,
+  all: readonly T[],
+): { index: number; total: number } {
+  const sorted = sortForPaging(all);
+  return { index: sorted.findIndex((item) => item.id === id) + 1, total: sorted.length };
+}

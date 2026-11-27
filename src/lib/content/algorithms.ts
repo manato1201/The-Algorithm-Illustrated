@@ -51,6 +51,129 @@ const ACCORDION_SECTIONS: Record<string, { open: boolean }> = {
   実装例: { open: false },
 };
 
+/**
+ * 詳細画面のパネル(ITEM・SPEC・NOTES・METHODS・RELATED。DETAIL_LAYOUT_UNIFY_DESIGN_2026-11-27)へ
+ * 本文を振り分けるための見出し。前方一致(「## 実装例(Lomuto分割方式)」なども対象)。
+ * どれにも当たらない節(概要・仕組み・特性・トレードオフ・その他)は、今までどおり解説(ABOUT)に残す。
+ */
+const CAUTION_HEADINGS = ["使うときの注意", "よくある誤解"] as const;
+const METHODS_HEADING = "実装例";
+
+export type CautionSection = { title: string; html: string };
+export type MethodBlock = { lang: string; label: string; code: string };
+export type MethodsSection = {
+  /** 見出しの補足(「実装例(…)」の括弧の中身など)。無ければ空文字。 */
+  note: string;
+  /** コード以外の文章(説明の1行など)を HTML にしたもの。無ければ空文字。 */
+  introHtml: string;
+  blocks: MethodBlock[];
+};
+export type DetailSections = {
+  /** 解説(概要・仕組み・特性・トレードオフ ほか)。見出しが無い記事は本文の全体。 */
+  aboutHtml: string;
+  /** 「使うときの注意」「よくある誤解」(書いてある記事だけ)。 */
+  cautions: CautionSection[];
+  /** 「実装例」のコード(書いてある記事だけ)。 */
+  methods: MethodsSection | null;
+};
+
+type RawSection = { title: string | null; markdown: string; body: string };
+
+/**
+ * Markdown を「## 見出し」ごとに分ける(コードフェンスの中の行は見出しとみなさない)。
+ * 最初の見出しより前の文章は title: null の節になる。見出しが無い記事は 1 節だけ返す。
+ */
+function splitByH2(markdown: string): RawSection[] {
+  const sections: RawSection[] = [];
+  let current: { title: string | null; lines: string[]; bodyStart: number } = {
+    title: null,
+    lines: [],
+    bodyStart: 0,
+  };
+  let fence: string | null = null;
+  const flush = () => {
+    const markdownText = current.lines.join("\n");
+    const bodyText = current.lines.slice(current.bodyStart).join("\n");
+    if (current.title !== null || markdownText.trim() !== "") {
+      sections.push({ title: current.title, markdown: markdownText, body: bodyText });
+    }
+  };
+  for (const line of markdown.split(/\r?\n/)) {
+    const fenceMatch = line.match(/^ {0,3}(`{3,}|~{3,})/);
+    if (fenceMatch) {
+      const marker = fenceMatch[1];
+      if (fence === null) fence = marker;
+      else if (marker[0] === fence[0] && marker.length >= fence.length) fence = null;
+    }
+    const heading = fence === null && !fenceMatch ? line.match(/^ {0,3}##[ \t]+(.+?)[ \t#]*$/) : null;
+    if (heading) {
+      flush();
+      current = { title: heading[1].trim(), lines: [line], bodyStart: 1 };
+    } else {
+      current.lines.push(line);
+    }
+  }
+  flush();
+  return sections;
+}
+
+function startsWithAny(title: string, prefixes: readonly string[]): boolean {
+  return prefixes.some((prefix) => title.startsWith(prefix));
+}
+
+function parseMethods(sections: RawSection[]): MethodsSection | null {
+  if (sections.length === 0) return null;
+  const blocks: MethodBlock[] = [];
+  const prose: string[] = [];
+  for (const section of sections) {
+    for (const token of marked.lexer(section.body)) {
+      if (token.type === "code") {
+        const lang = typeof token.lang === "string" ? token.lang.trim().split(/\s+/)[0] ?? "" : "";
+        blocks.push({ lang, label: lang ? (CODE_LANGUAGE_LABELS[lang] ?? lang) : "コード", code: token.text });
+      } else if (token.type !== "space") {
+        prose.push(token.raw);
+      }
+    }
+  }
+  // 見出しの補足: 「実装例(…)」の括弧の中身(全角・半角どちらも)
+  const first = sections[0].title ?? "";
+  const rest = first.slice(METHODS_HEADING.length).trim();
+  const note = rest.replace(/^[((](.*)[))]$/, "$1").trim();
+  const introMarkdown = prose.join("\n\n").trim();
+  return {
+    note,
+    introHtml: introMarkdown ? (marked.parse(introMarkdown, { async: false }) as string) : "",
+    blocks,
+  };
+}
+
+/** 本文を、詳細画面のパネルへ振り分ける。見出しが無い・想定外の見出しの記事でも、全文が解説に残る。 */
+export function splitDetailSections(markdown: string): DetailSections {
+  const about: string[] = [];
+  const cautions: CautionSection[] = [];
+  const methodSections: RawSection[] = [];
+  for (const section of splitByH2(markdown)) {
+    const title = section.title;
+    if (title !== null && startsWithAny(title, CAUTION_HEADINGS) && section.body.trim() !== "") {
+      cautions.push({ title, html: marked.parse(section.body, { async: false }) as string });
+    } else if (title !== null && title.startsWith(METHODS_HEADING)) {
+      methodSections.push(section);
+    } else {
+      about.push(section.markdown);
+    }
+  }
+  const methods = parseMethods(methodSections);
+  // 実装例の節にコードが 1 つも無いときは、文章ごと解説に戻す(何も失わない)
+  if (methods && methods.blocks.length === 0) {
+    about.push(...methodSections.map((section) => section.markdown));
+  }
+  return {
+    aboutHtml: wrapAccordions(marked.parse(about.join("\n\n"), { async: false }) as string),
+    cautions,
+    methods: methods && methods.blocks.length > 0 ? methods : null,
+  };
+}
+
 /** markedが出力したHTMLを<h2>ごとに分け、対象の節だけ <details> で包む。 */
 function wrapAccordions(html: string): string {
   return html
@@ -85,7 +208,8 @@ export type AlgorithmMeta = AlgorithmFrontmatter & {
 };
 
 export type AlgorithmDetail = AlgorithmMeta & {
-  bodyHtml: string;
+  /** 本文を詳細画面のパネルへ振り分けたもの(解説・注意・実装例)。 */
+  sections: DetailSections;
 };
 
 /**
@@ -162,6 +286,6 @@ export function getAlgorithmDetail(id: string): AlgorithmDetail | null {
     id,
     ...parsed.frontmatter,
     hasVisualizer: hasVisualizer(id),
-    bodyHtml: wrapAccordions(marked.parse(parsed.content, { async: false }) as string),
+    sections: splitDetailSections(parsed.content),
   };
 }

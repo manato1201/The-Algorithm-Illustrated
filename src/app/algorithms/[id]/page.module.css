@@ -6,34 +6,8 @@
   margin: 0 auto;
 }
 
-/* ページ末尾の「カテゴリの一覧へ戻る」(前へ/次への下) */
-.backLink {
-  composes: bracket from "../../../components/ascii/ascii.module.css";
-  display: inline-block;
-  font-family: var(--font-mono);
-  font-size: 0.8125rem;
-  color: var(--color-text-muted);
-  margin-top: var(--space-6);
-}
-
-/* 前へ/次へ(ヘッダーの右端。狭い画面では折り返す) */
-.headerPager {
-  margin-left: auto;
-}
-
-.backLink:hover {
-  color: var(--color-accent-amber);
-}
-
-.header {
-  display: flex;
-  align-items: center;
-  gap: var(--space-3);
-  flex-wrap: wrap;
-  margin-bottom: var(--space-8);
-}
-
 .category {
+  margin-bottom: var(--space-2);
   font-family: var(--font-mono);
   font-size: 0.75rem;
   color: var(--color-text-muted);
@@ -50,11 +24,11 @@
 .title {
   composes: typeIn cursor from "../../../components/ascii/ascii.module.css";
   font-family: var(--font-display);
-  font-size: clamp(2rem, 5vw, 3.5rem);
+  font-size: clamp(1.75rem, 3.2vw, 2.5rem);
   font-weight: 700;
-  line-height: 1.05;
+  line-height: 1.15;
   letter-spacing: -0.015em;
-  flex-basis: 100%;
+  overflow-wrap: anywhere;
 }
 
 .sectionLabel {
@@ -66,24 +40,401 @@
   margin-bottom: var(--space-4);
 }
 
-/* スティッキーサイド(ui-design.md 4.1節の転用: 左固定=可視化+コントロール、右スクロール=説明文) */
+/* スティッキーサイド(ui-design.md 4.1節の転用: 左固定=可視化+コントロール、右スクロール=パネルの列)。
+   並び(DETAIL_LAYOUT_UNIFY_DESIGN_2026-11-27): 右の上から ITEM → SPEC → NOTES → ABOUT → METHODS → RELATED。
+   可視化は 2 行にまたがる(sticky の範囲が右の列の全体になる)。 */
 .layout {
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  gap: var(--space-8);
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "visual item"
+    "visual info";
+  column-gap: var(--space-8);
+  row-gap: var(--space-6);
   align-items: start;
 }
 
+.itemPanel {
+  grid-area: item;
+}
+
+.infoColumn {
+  grid-area: info;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+  min-width: 0;
+}
+
+/* 狭い画面(1列): ITEM → 可視化(上端に貼り付く) → パネルの列。
+   grid の 1 列だと sticky の範囲が可視化の行だけになるので、縦の flex にする */
 @media (max-width: 768px) {
   .layout {
-    grid-template-columns: minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
+    /* start のままだと、コードの最長行(min-content)まで列が広がり画面からはみ出す */
+    align-items: stretch;
+    gap: var(--space-6);
   }
+}
+
+/* ---- パネル(ITEM・SPEC・NOTES・ABOUT・METHODS・RELATED): 破線の枠と四隅の +、見出しは +--[ 名前 ]---+ ---- */
+.panel {
+  composes: box from "../../../components/ascii/ascii.module.css";
+  position: relative;
+  min-width: 0;
+  padding: var(--space-4);
+}
+
+.panelLabel {
+  composes: sectionLabel;
+  margin-bottom: var(--space-3);
+}
+
+/* パネルの出入り: 下から少しだけ浮き上がる(transform と opacity だけ)。
+   fill は backwards(終わった後に transform を残さない)。動きを減らす設定では出さない(globals.css の全体の規則でも即時) */
+@media (prefers-reduced-motion: no-preference) {
+  .panel {
+    animation: detail-panel-in var(--dur-enter) var(--ease-out) backwards;
+    animation-delay: calc(var(--i, 0) * 60ms);
+  }
+}
+
+@keyframes detail-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+/* ITEM: 前後の項目・n / N・お気に入り・一覧へ */
+.itemNav {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+  padding-bottom: var(--space-3);
+  border-bottom: 1px dashed var(--color-line);
+}
+
+.itemPos {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+
+.itemNavGrow {
+  flex: 1 1 0;
+}
+
+.itemBack {
+  composes: bracket from "../../../components/ascii/ascii.module.css";
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  color: var(--color-text-muted);
+  white-space: nowrap;
+  transition: color 0.15s ease;
+}
+
+.itemBack:hover {
+  color: var(--color-accent-amber);
+}
+
+.summary {
+  margin-top: var(--space-3);
+  font-family: var(--font-body);
+  font-size: 0.9375rem;
+  line-height: 1.8;
+  color: var(--color-text-muted);
+}
+
+/* SPEC: 仕様の表(項目 ....... 値 ではなく、行を破線で区切る)と数値チップ */
+.specList {
+  display: flex;
+  flex-direction: column;
+}
+
+.specRow {
+  display: grid;
+  grid-template-columns: 5.5rem minmax(0, 1fr);
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-top: 1px dashed var(--color-line);
+}
+
+.specRow:last-child {
+  border-bottom: 1px dashed var(--color-line);
+}
+
+.specRow dt {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.08em;
+  color: var(--color-text-muted);
+  padding-top: 0.15em;
+}
+
+.specRow dt::before {
+  content: "> " / "";
+  color: var(--ascii-frame);
+}
+
+.specRow dd {
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  line-height: 1.6;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.specSource {
+  display: block;
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-3);
+  list-style: none;
+}
+
+/* ASCII: 数値チップは [ O(n log n) ] の括弧 */
+.chips li {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--color-accent-amber);
+  padding: 0.125rem var(--space-1);
+  border: 1px dashed var(--ascii-frame);
+  overflow-wrap: anywhere;
+}
+
+.chips li::before {
+  content: "[ " / "";
+  white-space: pre;
+  color: var(--ascii-frame);
+}
+
+.chips li::after {
+  content: " ]" / "";
+  white-space: pre;
+  color: var(--ascii-frame);
+}
+
+/* NOTES: 見るポイント/使うときの注意 のカード */
+.noteCards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+}
+
+.noteCard {
+  padding: var(--space-3) var(--space-3) var(--space-3) var(--space-4);
+  border-left: 2px solid var(--ascii-frame);
+  background: var(--color-bg-surface);
+  font-family: var(--font-body);
+  font-size: 0.8125rem;
+  line-height: 1.7;
+  color: var(--color-text-muted);
+}
+
+/* 注意のカードは左の線を差し色に(色だけでなく、見出しの語でも区別する) */
+.noteCaution {
+  border-left-color: var(--color-accent-amber);
+}
+
+.noteBody p,
+.noteBody ul,
+.noteBody ol {
+  margin-bottom: var(--space-2);
+}
+
+.noteBody ul,
+.noteBody ol {
+  margin-left: var(--space-6);
+}
+
+.noteBody > :last-child {
+  margin-bottom: 0;
+}
+
+.noteBody code {
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+  color: var(--color-text);
+}
+
+.noteBody strong {
+  color: var(--color-text);
+}
+
+/* ABOUT の末尾: 動きを減らす場合(全記事に共通の定型) */
+.motionNote {
+  margin-top: var(--space-6);
+  padding-top: var(--space-4);
+  border-top: 1px dashed var(--color-line);
+  font-family: var(--font-body);
+  font-size: 0.8125rem;
+  line-height: 1.7;
+  color: var(--color-text-muted);
+}
+
+/* METHODS: 言語のタブ+コピー */
+.methodsNote {
+  margin-bottom: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+.methodsNote::before {
+  content: "// " / "";
+  color: var(--ascii-frame);
+}
+
+.methodsIntro {
+  margin-bottom: var(--space-3);
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  line-height: 1.8;
+  color: var(--color-text-muted);
+}
+
+.methodsIntro code {
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+  color: var(--color-text);
+}
+
+.methods {
+  min-width: 0;
+}
+
+.methodsBar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.methodTabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.methodTab {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 0;
+  padding: 0.125rem var(--space-1);
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.methodTab::before {
+  content: "[ " / "";
+  white-space: pre;
+  color: var(--ascii-frame);
+}
+
+.methodTab::after {
+  content: " ]" / "";
+  white-space: pre;
+  color: var(--ascii-frame);
+}
+
+.methodTab:hover {
+  color: var(--color-accent-amber);
+}
+
+/* 選んでいるタブ: 差し色+破線の枠(色だけでなく枠でも区別する) */
+.methodTab[aria-selected="true"] {
+  color: var(--color-accent-amber);
+  border-color: var(--ascii-frame);
+  border-style: dashed;
+}
+
+.copyStatus {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: var(--color-accent-green);
+}
+
+.methodCopy {
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  color: var(--color-text-muted);
+  background: transparent;
+  border: 1px dashed var(--ascii-frame);
+  border-radius: 0;
+  padding: 0.125rem var(--space-2);
+  cursor: pointer;
+  transition:
+    color 0.15s ease,
+    border-color 0.15s ease;
+}
+
+.methodCopy:hover {
+  color: var(--color-accent-amber);
+  border-color: var(--color-accent-amber);
+}
+
+.methodCopy[data-copied="true"] {
+  color: var(--color-accent-green);
+  border-color: var(--color-accent-green);
+}
+
+.methodPanel {
+  border: 1px dashed var(--ascii-frame);
+}
+
+.methodPanel pre {
+  margin: 0;
+  padding: var(--space-3);
+  overflow-x: auto;
+  background: var(--color-bg-void);
+}
+
+.methodPanel code {
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+  color: var(--color-text);
+  white-space: pre;
+}
+
+/* RELATED */
+.relatedGroup + .relatedGroup {
+  margin-top: var(--space-4);
+  padding-top: var(--space-4);
+  border-top: 1px dashed var(--color-line);
+}
+
+.mapGroupTitle {
+  margin-top: var(--space-3);
+  font-family: var(--font-mono);
+  font-size: 0.6875rem;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
 }
 
 /* 左ペイン(可視化+全体図+操作列+擬似コード)は貼り付いたまま見せる。内側のスクロールは持たない
    (スクロールバーが二重になるため)。1 画面に収まるよう中の間隔を詰める。
    position: sticky を効かせるため、祖先に overflow: hidden/auto を付けない。 */
 .visualPane {
+  grid-area: visual;
   position: sticky;
   /* 固定のタイトルバー(StickyTitleBar)の下に貼り付く */
   top: calc(var(--titlebar-h) + var(--space-2));
@@ -147,21 +498,11 @@
   text-decoration: underline;
 }
 
-.explainPane {
-  padding-top: var(--space-1);
-}
-
 .mapNote {
   font-size: 0.8125rem;
   line-height: 1.7;
   color: var(--color-text-muted);
   margin-bottom: var(--space-3);
-}
-
-.related {
-  margin-top: var(--space-8);
-  padding-top: var(--space-6);
-  border-top: 1px dashed var(--color-line);
 }
 
 .relatedList {
@@ -457,41 +798,7 @@
   margin-top: 0;
 }
 
-/* ---- 記事の定型項目(見るポイント / 動きを減らす場合) ---- */
-.standardNotes {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  margin-top: var(--space-8);
-  position: relative;
-  padding: var(--space-4);
-  border: 1px dashed var(--ascii-frame);
-  border-radius: 0;
-  font-family: var(--font-body);
-  font-size: 0.8125rem;
-  line-height: 1.7;
-  color: var(--color-text-muted);
-}
-
-/* ASCII: 枠の四隅の + */
-.standardNotes::after {
-  content: "";
-  position: absolute;
-  inset: -5px;
-  pointer-events: none;
-  background: var(--ascii-frame);
-  -webkit-mask:
-    var(--ascii-plus) left top / 9px 9px no-repeat,
-    var(--ascii-plus) right top / 9px 9px no-repeat,
-    var(--ascii-plus) left bottom / 9px 9px no-repeat,
-    var(--ascii-plus) right bottom / 9px 9px no-repeat;
-  mask:
-    var(--ascii-plus) left top / 9px 9px no-repeat,
-    var(--ascii-plus) right top / 9px 9px no-repeat,
-    var(--ascii-plus) left bottom / 9px 9px no-repeat,
-    var(--ascii-plus) right bottom / 9px 9px no-repeat;
-}
-
+/* ---- 記事の定型項目・パネルの中の小見出し(> 見るポイント など) ---- */
 .standardNotesTitle::before {
   content: "> " / "";
   color: var(--ascii-frame);
@@ -532,7 +839,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .breadcrumbLink,
-  .scrubToggle {
+  .scrubToggle,
+  .itemBack,
+  .methodTab,
+  .methodCopy {
     transition: none;
   }
 }

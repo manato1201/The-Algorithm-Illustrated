@@ -5,6 +5,11 @@ import { useEffect, useRef } from "react";
 type MarkdownBodyProps = {
   html: string;
   className: string;
+  /**
+   * 解説の本文(「解説のスクロールで再生を進める」が読む位置の基準)には true。
+   * 注意のカードなど、本文以外に使うときは false にして、基準を 1 か所に保つ。
+   */
+  marker?: boolean;
 };
 
 const COPIED_LABEL = "コピーしました";
@@ -17,7 +22,7 @@ const RESET_DELAY_MS = 1600;
  * 個々にonClickを付けられない。コンテナに1つだけクリックリスナーを置き、
  * .codeCopyButtonへのクリックを委譲で拾う。
  */
-export function MarkdownBody({ html, className }: MarkdownBodyProps) {
+export function MarkdownBody({ html, className, marker = true }: MarkdownBodyProps) {
   const containerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -61,7 +66,7 @@ export function MarkdownBody({ html, className }: MarkdownBodyProps) {
     <div
       ref={containerRef}
       className={className}
-      data-markdown-body
+      data-markdown-body={marker ? "" : undefined}
       // content/algorithms/*.md はリポジトリで管理する信頼済みコンテンツのみ(外部入力なし)
       dangerouslySetInnerHTML={{ __html: html }}
     />
