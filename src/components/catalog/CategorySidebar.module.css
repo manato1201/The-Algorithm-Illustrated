@@ -6,10 +6,7 @@
   top: var(--space-4);
   align-self: start;
   margin-top: var(--space-6);
-  max-height: calc(100dvh - var(--space-8));
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
+  /* 中でスクロールさせない(下のカテゴリが見切れるため)。画面より背が高いときは追従をやめる(data-tall、下の規則) */
   padding: var(--space-2) var(--space-2) var(--space-4) var(--space-1);
   font-family: var(--font-body);
 }
@@ -235,6 +232,9 @@
     z-index: 60;
     margin-top: 0;
     max-height: 78dvh;
+    /* 下からのシート(モーダル)の中だけはスクロールする */
+    overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 0 var(--space-4) var(--space-6);
     background: var(--color-bg-surface);
     border-top: 1px dashed var(--ascii-frame);
@@ -295,5 +295,12 @@
   .panel,
   .backdrop {
     transition: none !important;
+  }
+}
+
+/* デスクトップの列: 画面より背が高いときは追従をやめてページと流す(useFitSticky)。シート(639px 以下)には効かせない */
+@media (min-width: 640px) {
+  .panel[data-tall] {
+    position: static;
   }
 }

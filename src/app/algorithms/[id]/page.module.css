@@ -442,16 +442,17 @@
   --stage-max: calc(100dvh - 33rem);
 }
 
-/* 狭い画面(1列): 解説を読んでいる間も可視化と操作が上に残るよう、上端に貼り付ける(画面の半分弱まで) */
+/* 画面より背が高いとき(画面の低いブラウザなど)は追従をやめ、下の操作列が見切れないようにする(StickyFit の data-tall) */
+.visualPane[data-tall] {
+  position: static;
+}
+
+/* 狭い画面(1列): 追従させず、ページと一緒に流す。以前は上端に貼り付けて中でスクロールさせていたが、
+   可視化の下半分と操作列が見切れていた(2026-12-02 の見切れの点検)。 */
 @media (max-width: 768px) {
   .visualPane {
-    top: var(--titlebar-h);
-    z-index: 5;
+    position: static;
     --stage-max: 9999px;
-    max-height: 46dvh;
-    overflow-y: auto;
-    overscroll-behavior: contain;
-    scrollbar-width: thin;
     padding: var(--space-2) 0;
     background: var(--color-bg-void);
     border-bottom: 1px dashed var(--ascii-frame);
@@ -844,5 +845,12 @@
   .methodTab,
   .methodCopy {
     transition: none;
+  }
+}
+
+/* 狭い画面: 固定タイトルバーは名前を 2 行まで出すので高くする */
+@media (max-width: 640px) {
+  .page {
+    --titlebar-h: 3.5rem;
   }
 }

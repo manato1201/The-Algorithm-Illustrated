@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import styles from "./CategorySidebar.module.css";
 import { useMediaQuery } from "@/lib/use-media-query";
+import { useFitSticky } from "@/lib/use-fit-sticky";
 
 export type SidebarSubcategory = { name: string; count: number };
 export type SidebarCategory = {
@@ -44,6 +45,7 @@ export function CategorySidebar({
 }: CategorySidebarProps) {
   const isMobile = useMediaQuery("(max-width: 639px)");
   const panelRef = useRef<HTMLDivElement>(null);
+  useFitSticky(panelRef);
   const closeRef = useRef<HTMLButtonElement>(null);
   const open = isMobile && sheetOpen;
 

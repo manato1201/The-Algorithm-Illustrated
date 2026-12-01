@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { Leader } from "@/components/ascii/Ascii";
+import { StickyFit } from "@/components/hud/StickyFit";
 import styles from "./page.module.css";
 import { MarkdownBody } from "./MarkdownBody";
 import { MethodsTabs } from "./MethodsTabs";
@@ -150,7 +151,7 @@ export default async function AlgorithmDetailPage({
           </section>
 
           {/* ---- 主役: 可視化(左ペインは sticky。祖先に overflow: hidden/auto を付けない) ---- */}
-          <section className={styles.visualPane} aria-labelledby="visual-heading">
+          <StickyFit as="section" className={styles.visualPane} aria-labelledby="visual-heading">
             <h2 id="visual-heading" className={styles.sectionLabel}>
               VISUALIZE 実行の可視化
             </h2>
@@ -171,7 +172,7 @@ export default async function AlgorithmDetailPage({
                 で対応済みのアルゴリズムを確認できます。
               </div>
             )}
-          </section>
+          </StickyFit>
 
           <div className={styles.infoColumn}>
             {/* ---- SPEC: 仕様の表+数値チップ ---- */}

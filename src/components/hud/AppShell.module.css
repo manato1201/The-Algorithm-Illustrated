@@ -322,9 +322,11 @@ button.navLink {
     min-width: 0;
   }
 
+  /* 狭い画面でも省略記号で切らず、2 行に折り返す */
   .brandName {
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.2;
   }
 
   .header {

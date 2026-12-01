@@ -64,3 +64,14 @@
     transition: none;
   }
 }
+
+/* 狭い画面: 名前を省略記号で切らず、小さめの文字で 2 行まで折り返す(バーの高さは --titlebar-h、ページ側で 3.5rem) */
+@media (max-width: 640px) {
+  .name {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    font-size: 0.875rem;
+    line-height: 1.25;
+    text-overflow: clip;
+  }
+}
