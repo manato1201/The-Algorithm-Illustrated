@@ -1,28 +1,13 @@
 "use client";
 
-import { useId, useMemo } from "react";
 import shell from "./FigureShell.module.css";
 import styles from "./ArrayTreeVisualizer.module.css";
-import { FigureShell } from "./FigureShell";
-import {
-  ArrowDefs,
-  glowFilter,
-  inkVar,
-  StateMark,
-  stateVar,
-  useStageSize,
-} from "./figure-svg";
-import { arrayTreeEntities, buildStepKinds } from "./step-timeline";
-import { useStepPlayer } from "./useStepPlayer";
-import { useWorkerFrames } from "./useWorkerFrames";
+import { FigureShell, useFigureFrames } from "./FigureShell";
+import { ArrowDefs, CellGlyph, cellStyle, glowFilter, inkVar, StateMark, stateVar } from "./figure-svg";
+import { arrayTreeEntities } from "./step-timeline";
 import { lowbit, type ArrayTreeRow } from "@/lib/arraytree";
-import {
-  ARRAYTREE_META,
-  type ArrayTreeFrame,
-  type ArrayTreeMeta,
-} from "@/lib/arraytree-visualizers";
+import { ARRAYTREE_META, type ArrayTreeFrame, type ArrayTreeMeta } from "@/lib/arraytree-visualizers";
 import type { StateColorKey } from "@/lib/design-tokens";
-import type { WorkerRequest } from "@/workers/algorithm-worker";
 
 type ArrayTreeVisualizerProps = { algorithmId: string };
 
@@ -33,50 +18,13 @@ type ArrayTreeVisualizerProps = { algorithmId: string };
  */
 export function ArrayTreeVisualizer({ algorithmId }: ArrayTreeVisualizerProps) {
   const meta = ARRAYTREE_META[algorithmId];
-  const request = useMemo<WorkerRequest>(
-    () => ({ kind: "arraytree", algorithmId }),
-    [algorithmId],
-  );
-  const { frames, isComputing } = useWorkerFrames<ArrayTreeFrame>(request);
-  const player = useStepPlayer(frames.length);
-  const stepKinds = useMemo(
-    () => buildStepKinds(frames, arrayTreeEntities),
-    [frames],
-  );
-  const readoutRows = useMemo(
-    () => Math.max(0, ...frames.map((f) => f.readout.length)),
-    [frames],
-  );
-  const { ref: stageRef, probeRef, width: stageWidth } = useStageSize();
-  const markerPrefix = `atree${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const figure = useFigureFrames<ArrayTreeFrame>("arraytree", algorithmId, arrayTreeEntities);
   if (!meta) return null;
-  const frame = frames[player.stepIndex];
-
   return (
-    <FigureShell
-      chips={meta.chips}
-      stepKinds={stepKinds}
-      frameCount={frames.length}
-      player={player}
-      isComputing={isComputing}
-      description={frame?.description}
-      readout={frame?.readout}
-      readoutRows={readoutRows}
-      legend={meta.legend}
-    >
-      <div ref={stageRef} className={shell.stage}>
-        <div ref={probeRef} className={shell.probe} aria-hidden="true" />
-        {frame ? (
-          <ArrayTreeSvg
-            frame={frame}
-            meta={meta}
-            width={stageWidth}
-            markerPrefix={markerPrefix}
-          />
-        ) : (
-          <div style={{ height: 260 }} />
-        )}
-      </div>
+    <FigureShell figure={figure} chips={meta.chips} legend={meta.legend} placeholderHeight={260}>
+      {({ frame, width, idPrefix }) => (
+        <ArrayTreeSvg frame={frame} meta={meta} width={width} markerPrefix={idPrefix} />
+      )}
     </FigureShell>
   );
 }
@@ -109,14 +57,13 @@ function ArrayRow({
 }) {
   return (
     <g>
-      <text className={styles.rowLabel} x={x0} y={top - (showIndex ? 16 : 5)}>
+      <text className={shell.svgCaption} x={x0} y={top - (showIndex ? 16 : 5)}>
         {label}
       </text>
       {cells.map((cell, i) => {
         const x = x0 + i * cw;
-        const state = cell.state;
-        const tinted = !!state && state !== "idle";
         const empty = cell.value === null;
+        const look = cellStyle(cell.state, empty, 22);
         return (
           <g key={i}>
             {showIndex ? (
@@ -137,24 +84,11 @@ function ArrayRow({
               y={top}
               width={cw - 3}
               height={ch}
-              strokeDasharray={empty && !tinted ? "3 3" : undefined}
-              style={{
-                stroke: tinted
-                  ? stateVar(state)
-                  : empty
-                    ? "var(--color-line)"
-                    : "var(--color-text-muted)",
-                strokeWidth: tinted ? 1.75 : 1,
-                fill: tinted
-                  ? `color-mix(in srgb, ${stateVar(state)} 22%, var(--color-bg-void))`
-                  : empty
-                    ? "transparent"
-                    : "var(--color-bg-surface-2)",
-                filter: tinted ? glowFilter(state, 3) : undefined,
-              }}
+              strokeDasharray={look.dash}
+              style={look.style}
             />
-            {tinted && cw >= 30 ? (
-              <StateMark x={x + 7} y={top + 6.5} state={state} r={2.5} />
+            {look.tinted && cell.state ? (
+              <CellGlyph x={x} top={top} width={cw} state={cell.state} />
             ) : null}
             <text
               className={styles.cellValue}

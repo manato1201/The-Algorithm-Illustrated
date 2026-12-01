@@ -29,7 +29,7 @@ export const STEP_KIND_LABELS: Record<StepKind, { glyph: string; ja: string; en:
   settled: { glyph: "■", ja: "確定", en: "SETTLED" },
 };
 
-type EntityStates = Map<string, StepKind>;
+export type EntityStates = Map<string, StepKind>;
 
 /** 同じステップで複数の状態が混在したときの優先順位(注目すべき順)。 */
 const PRIORITY: readonly StepKind[] = [
@@ -274,12 +274,20 @@ export function fieldEntities(frame: FieldFrame): EntityStates {
   return map;
 }
 
-/** 配列と暗黙の木: 添字ごとの状態と、強調した親子の線。 */
+/**
+ * 配列と暗黙の木: 添字ごとの状態・強調した親子の線・添えた行(取り出した順・元の a など)の状態。
+ * 添えた行も数えるのは、最後のフレーム(取り出した順・求めた区間だけが確定)を「確定」と読むため。
+ */
 export function arrayTreeEntities(frame: ArrayTreeFrame): EntityStates {
   const map: EntityStates = new Map();
   for (const [index, kind] of Object.entries(frame.states)) {
     if (kind && kind !== "idle") map.set(index, kind);
   }
   for (const e of frame.edges) map.set(`e:${e.parent}-${e.child}`, e.state);
+  for (const row of frame.rows) {
+    for (const [index, kind] of Object.entries(row.states ?? {})) {
+      if (kind && kind !== "idle") map.set(`r:${row.id}:${index}`, kind);
+    }
+  }
   return map;
 }

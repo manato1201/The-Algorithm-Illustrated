@@ -246,7 +246,7 @@ export function fenwickRun(): FenwickRun {
   const sl = query(l - 1, `累積和(${l - 1})`);
   const rangeSum = sr - sl;
   push(
-    `a[${l}..${r}] の和 = 累積和(${r}) − 累積和(${l - 1}) = ${sr} − ${sl} = ${rangeSum}。どの操作も辿る添字は高々 log₂${n}+1 = ${Math.log2(n) + 1} 個`,
+    `a[${l}..${r}] の和 = 累積和(${r}) − 累積和(${l - 1}) = ${sr} − ${sl} = ${rangeSum}。どの操作も辿る添字は高々 ⌊log₂${n}⌋+1 = ${Math.floor(Math.log2(n)) + 1} 個`,
     {},
     [],
     [

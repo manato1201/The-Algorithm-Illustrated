@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import {
   shouldGlow,
   stateColors,
@@ -86,6 +86,58 @@ export function StateMark({
       style={style}
       strokeWidth={state === "idle" ? 1.5 : 1}
     />
+  );
+}
+
+/**
+ * 表・配列のマス(四角)の塗りと枠。状態のあるマスは状態色の枠+薄い塗り、空きは点線、値のあるマスは地の色。
+ * ハッシュ表のスロットと、配列と木の配列の行で共通に使う。
+ */
+export function cellStyle(
+  state: StateColorKey | undefined,
+  empty: boolean,
+  tintPercent: number,
+): { tinted: boolean; dash: string | undefined; style: CSSProperties } {
+  const tinted = !!state && state !== "idle";
+  return {
+    tinted,
+    dash: empty && !tinted ? "3 3" : undefined,
+    style: {
+      stroke: tinted
+        ? stateVar(state)
+        : empty
+          ? "var(--color-line)"
+          : "var(--color-text-muted)",
+      strokeWidth: tinted ? 1.75 : 1,
+      fill: tinted
+        ? `color-mix(in srgb, ${stateVar(state)} ${tintPercent}%, var(--color-bg-void))`
+        : empty
+          ? "transparent"
+          : "var(--color-bg-surface-2)",
+      filter: tinted ? glowFilter(state, 3) : undefined,
+    },
+  };
+}
+
+/**
+ * マスの左上に置く、状態の形の印(色だけに頼らない)。狭いマスでも省かず、小さくして角に寄せる
+ * (中央の値の文字とは重ならない)。
+ */
+export function CellGlyph({
+  x,
+  top,
+  width,
+  state,
+}: {
+  x: number;
+  top: number;
+  width: number;
+  state: StateColorKey;
+}) {
+  return width >= 26 ? (
+    <StateMark x={x + 7} y={top + 6.5} state={state} r={2.5} />
+  ) : (
+    <StateMark x={x + 5} y={top + 5} state={state} r={2} />
   );
 }
 

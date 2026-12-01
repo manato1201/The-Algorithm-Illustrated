@@ -1,15 +1,11 @@
 "use client";
 
-import { useId, useMemo } from "react";
 import shell from "./FigureShell.module.css";
 import styles from "./HashVisualizer.module.css";
-import { FigureShell } from "./FigureShell";
-import { ArrowDefs, glowFilter, inkVar, StateMark, stateVar, textWidth, useStageSize } from "./figure-svg";
-import { buildStepKinds, hashEntities } from "./step-timeline";
-import { useStepPlayer } from "./useStepPlayer";
-import { useWorkerFrames } from "./useWorkerFrames";
+import { FigureShell, useFigureFrames } from "./FigureShell";
+import { ArrowDefs, CellGlyph, cellStyle, glowFilter, inkVar, StateMark, stateVar, textWidth } from "./figure-svg";
+import { hashEntities } from "./step-timeline";
 import { HASH_META, type HashFrame, type HashMeta } from "@/lib/hash-visualizers";
-import type { WorkerRequest } from "@/workers/algorithm-worker";
 
 type HashVisualizerProps = { algorithmId: string };
 
@@ -20,38 +16,16 @@ type HashVisualizerProps = { algorithmId: string };
  */
 export function HashVisualizer({ algorithmId }: HashVisualizerProps) {
   const meta = HASH_META[algorithmId];
-  const request = useMemo<WorkerRequest>(() => ({ kind: "hash", algorithmId }), [algorithmId]);
-  const { frames, isComputing } = useWorkerFrames<HashFrame>(request);
-  const player = useStepPlayer(frames.length);
-  const stepKinds = useMemo(() => buildStepKinds(frames, hashEntities), [frames]);
-  const readoutRows = useMemo(() => Math.max(0, ...frames.map((f) => f.readout.length)), [frames]);
-  const { ref: stageRef, probeRef, width: stageWidth } = useStageSize();
-  const markerPrefix = `hash${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const figure = useFigureFrames<HashFrame>("hash", algorithmId, hashEntities);
   if (!meta) return null;
-  const frame = frames[player.stepIndex];
-
   return (
-    <FigureShell
-      chips={meta.chips}
-      stepKinds={stepKinds}
-      frameCount={frames.length}
-      player={player}
-      isComputing={isComputing}
-      description={frame?.description}
-      readout={frame?.readout}
-      readoutRows={readoutRows}
-      legend={meta.legend}
-    >
-      <div ref={stageRef} className={shell.stage}>
-        <div ref={probeRef} className={shell.probe} aria-hidden="true" />
-        {frame ? <HashSvg frame={frame} meta={meta} width={stageWidth} markerPrefix={markerPrefix} /> : <div style={{ height: 220 }} />}
-      </div>
+    <FigureShell figure={figure} chips={meta.chips} legend={meta.legend} placeholderHeight={220}>
+      {({ frame, width, idPrefix }) => <HashSvg frame={frame} meta={meta} width={width} markerPrefix={idPrefix} />}
     </FigureShell>
   );
 }
 
 const KEY_GAP = 6;
-
 
 function HashSvg({ frame, meta, width, markerPrefix }: { frame: HashFrame; meta: HashMeta; width: number; markerPrefix: string }) {
   // 幅に余裕があれば、キーと注記を 1 行に並べて縦を詰める(注記の長さで幅を変えると、再生中に図が揺れるので幅だけで決める)
@@ -64,7 +38,6 @@ function HashSvg({ frame, meta, width, markerPrefix }: { frame: HashFrame; meta:
   const cw = Math.max(16, Math.min(48, Math.floor((width - tableLeft - 8) / maxSlots)));
   const svgW = Math.max(width, tableLeft + cw * maxSlots + 8);
   const ch = Math.round(Math.min(40, Math.max(26, cw)));
-  const showGlyph = cw >= 26;
   const valueSize = cw >= 30 ? 12 : 10;
 
   // 行の縦の並び: 見出し | 矢印の通り道 | マス | 添字 | 注記 | 余白
@@ -97,7 +70,7 @@ function HashSvg({ frame, meta, width, markerPrefix }: { frame: HashFrame; meta:
       <ArrowDefs prefix={markerPrefix} />
 
       {/* キーの一覧 */}
-      <text className={styles.sectionTitle} x={0} y={14}>
+      <text className={shell.svgCaption} x={0} y={14}>
         {meta.keysTitle}
       </text>
       {frame.keys.map((k, i) => {
@@ -141,13 +114,13 @@ function HashSvg({ frame, meta, width, markerPrefix }: { frame: HashFrame; meta:
         const ry = rowById.get(row.id)!;
         return (
           <g key={row.id}>
-            <text className={styles.rowLabel} x={tableLeft} y={ry.label + 12}>
+            <text className={shell.svgCaption} x={tableLeft} y={ry.label + 12}>
               {row.label}
             </text>
             {row.slots.map((slot, i) => {
               const x = slotX(i);
               const empty = slot.value === null;
-              const tinted = slot.state !== "idle";
+              const cell = cellStyle(slot.state, empty, 20);
               return (
                 <g key={i}>
                   <rect
@@ -156,21 +129,16 @@ function HashSvg({ frame, meta, width, markerPrefix }: { frame: HashFrame; meta:
                     y={ry.cellTop + 0.5}
                     width={cw - 3}
                     height={ch}
-                    strokeDasharray={empty && !tinted ? "3 3" : undefined}
-                    style={{
-                      stroke: tinted ? stateVar(slot.state) : empty ? "var(--color-line)" : "var(--color-text-muted)",
-                      strokeWidth: tinted ? 1.75 : 1,
-                      fill: tinted ? `color-mix(in srgb, ${stateVar(slot.state)} 20%, var(--color-bg-void))` : empty ? "transparent" : "var(--color-bg-surface-2)",
-                      filter: glowFilter(slot.state, 3),
-                    }}
+                    strokeDasharray={cell.dash}
+                    style={cell.style}
                   />
-                  {showGlyph && tinted ? <StateMark x={x + 7} y={ry.cellTop + 6.5} state={slot.state} r={2.5} /> : null}
+                  {cell.tinted ? <CellGlyph x={x} top={ry.cellTop} width={cw} state={slot.state} /> : null}
                   <text
                     className={styles.slotValue}
                     x={x + cw / 2}
                     y={ry.cellTop + ch / 2 + valueSize * 0.36}
                     textAnchor="middle"
-                    style={{ fontSize: valueSize, fill: slot.value === 0 && !tinted ? "var(--color-text-muted)" : "var(--color-text)" }}
+                    style={{ fontSize: valueSize, fill: slot.value === 0 && !cell.tinted ? "var(--color-text-muted)" : "var(--color-text)" }}
                   >
                     {empty ? "" : String(slot.value)}
                   </text>

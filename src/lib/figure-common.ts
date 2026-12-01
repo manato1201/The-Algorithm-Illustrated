@@ -5,6 +5,9 @@ import type { StateColorKey } from "./design-tokens.ts";
  * ※ 相対importに拡張子(.ts)を付けているのは、Node の型除去実行(scripts/*.mjs)からも直接読めるようにするため。
  */
 
+/** 新しい図の型の kind(Worker の要求・描画の枠で共通に使う)。 */
+export type FigureKind = "plot" | "hash" | "field" | "arraytree";
+
 /** 図の下に出す数値の読み取り(ラベル …… 値)。色に頼らず、数で状態を読めるようにする。 */
 export type ReadoutLine = { label: string; value: string };
 

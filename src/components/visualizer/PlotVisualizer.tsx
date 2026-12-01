@@ -1,17 +1,13 @@
 "use client";
 
-import { useId, useMemo } from "react";
 import shell from "./FigureShell.module.css";
 import styles from "./PlotVisualizer.module.css";
-import { FigureShell } from "./FigureShell";
-import { ArrowDefs, glowFilter, inkVar, niceTicks, overlaps, StateMark, stateVar, textWidth, tickText, useStageSize, type Box } from "./figure-svg";
-import { buildStepKinds, plotEntities } from "./step-timeline";
-import { useStepPlayer } from "./useStepPlayer";
-import { useWorkerFrames } from "./useWorkerFrames";
+import { FigureShell, useFigureFrames } from "./FigureShell";
+import { glowFilter, inkVar, niceTicks, overlaps, StateMark, stateVar, textWidth, tickText, type Box } from "./figure-svg";
+import { plotEntities } from "./step-timeline";
 import { PLOT_META, type PlotFrame, type PlotMeta } from "@/lib/plot-visualizers";
 import type { PlotAxis, PlotPanelMeta, PlotPanelFrame, PlotXY } from "@/lib/plot";
 import type { StateColorKey } from "@/lib/design-tokens";
-import type { WorkerRequest } from "@/workers/algorithm-worker";
 
 const PAD = { left: 46, right: 14, top: 14, bottom: 34 };
 /** 状態の優先順(ラベルが重なったとき、先に置くもの)。 */
@@ -68,37 +64,18 @@ type PlotVisualizerProps = { algorithmId: string };
  */
 export function PlotVisualizer({ algorithmId }: PlotVisualizerProps) {
   const meta = PLOT_META[algorithmId];
-  const request = useMemo<WorkerRequest>(() => ({ kind: "plot", algorithmId }), [algorithmId]);
-  const { frames, isComputing } = useWorkerFrames<PlotFrame>(request);
-  const player = useStepPlayer(frames.length);
-  const stepKinds = useMemo(() => buildStepKinds(frames, plotEntities), [frames]);
-  const readoutRows = useMemo(() => Math.max(0, ...frames.map((f) => f.readout.length)), [frames]);
-  const { ref: stageRef, probeRef, width: stageWidth, maxHeight: stageMaxHeight } = useStageSize();
-  const markerPrefix = `plot${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const figure = useFigureFrames<PlotFrame>("plot", algorithmId, plotEntities);
   if (!meta) return null;
-  const frame = frames[player.stepIndex];
-
   return (
-    <FigureShell
-      chips={meta.chips}
-      stepKinds={stepKinds}
-      frameCount={frames.length}
-      player={player}
-      isComputing={isComputing}
-      description={frame?.description}
-      readout={frame?.readout}
-      readoutRows={readoutRows}
-      legend={meta.legend}
-    >
-      <div ref={stageRef} className={shell.stage}>
-        <div ref={probeRef} className={shell.probe} aria-hidden="true" />
-        {frame ? <PlotSvg frame={frame} meta={meta} width={stageWidth} maxHeight={stageMaxHeight} markerPrefix={markerPrefix} /> : <div style={{ height: 260 }} />}
-      </div>
+    <FigureShell figure={figure} chips={meta.chips} legend={meta.legend} placeholderHeight={260}>
+      {({ frame, width, maxHeight, idPrefix }) => (
+        <PlotSvg frame={frame} meta={meta} width={width} maxHeight={maxHeight} idPrefix={idPrefix} />
+      )}
     </FigureShell>
   );
 }
 
-function PlotSvg({ frame, meta, width, maxHeight, markerPrefix }: { frame: PlotFrame; meta: PlotMeta; width: number; maxHeight: number; markerPrefix: string }) {
+function PlotSvg({ frame, meta, width, maxHeight, idPrefix }: { frame: PlotFrame; meta: PlotMeta; width: number; maxHeight: number; idPrefix: string }) {
   const narrow = width < 480;
   const panelH = narrow ? 92 : 104;
   // 系列の凡例が題名の行に入りきらないパネルは、凡例の行(14px)を足す
@@ -116,7 +93,7 @@ function PlotSvg({ frame, meta, width, maxHeight, markerPrefix }: { frame: PlotF
   const bottom = mainH - PAD.bottom;
   const sx = linearScale(meta.x, left, right);
   const sy = linearScale(meta.y, bottom, top);
-  const clipId = `${markerPrefix}-clip`;
+  const clipId = `${idPrefix}-clip`;
   const xTicks = niceTicks(meta.x.min, meta.x.max, narrow ? 4 : 7);
   const yTicks = niceTicks(meta.y.min, meta.y.max, 5);
   const zeroInY = meta.y.min < 0 && meta.y.max > 0;
@@ -166,7 +143,6 @@ function PlotSvg({ frame, meta, width, maxHeight, markerPrefix }: { frame: PlotF
   return (
     <svg className={shell.svg} width={width} height={height} viewBox={`0 0 ${width} ${height}`} role="img" aria-label={label}>
       <title>{label}</title>
-      <ArrowDefs prefix={markerPrefix} />
       <defs>
         <clipPath id={clipId}>
           <rect x={left} y={top} width={right - left} height={bottom - top} />
@@ -313,9 +289,9 @@ function SeriesPanel({ meta, panel, top, height, width }: { meta: PlotPanelMeta;
     : [meta.y.min, meta.y.max];
   const xStep = Math.max(1, Math.ceil(meta.count / (width < 480 ? 6 : 12)));
   // 系列の凡例: 題名と同じ行の右寄せ。入りきらなければ、グラフの中の左上に置く
-  const legendW = panel.series.length > 1 ? panel.series.reduce((sum, s) => sum + textWidth(s.label, 10) + 22, 0) : 0;
+  const legendW = panel.series.length > 1 ? legendWidth(panel.series) : 0;
   const legendStart = inline ? right - legendW : left;
-  const legendXs = panel.series.map((_, k) => legendStart + panel.series.slice(0, k).reduce((sum, s) => sum + textWidth(s.label, 10) + 22, 0));
+  const legendXs = panel.series.map((_, k) => legendStart + legendWidth(panel.series.slice(0, k)));
   const legendY = inline ? top + 14 : top + 14 + LEGEND_ROW;
   return (
     <g>

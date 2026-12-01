@@ -1,49 +1,77 @@
 "use client";
 
-import type { CSSProperties, ReactNode } from "react";
+import { useId, useMemo, type CSSProperties, type ReactNode } from "react";
 import styles from "./FigureShell.module.css";
+import { useStageSize } from "./figure-svg";
 import { PlaybackControls } from "./PlaybackControls";
-import { STEP_KIND_LABELS, type StepKind } from "./step-timeline";
+import { buildStepKinds, STEP_KIND_LABELS, type EntityStates } from "./step-timeline";
+import { useStepPlayer } from "./useStepPlayer";
+import { useWorkerFrames } from "./useWorkerFrames";
 import { ZoomableStage } from "./ZoomableStage";
-import type { useStepPlayer } from "./useStepPlayer";
 import { Leader } from "@/components/ascii/Ascii";
-import type { LegendItem, ReadoutLine } from "@/lib/figure-common";
+import type { FigureKind, LegendItem, ReadoutLine } from "@/lib/figure-common";
+import type { WorkerRequest } from "@/workers/algorithm-worker";
 
-type FigureShellProps = {
+/** 4 つの型のフレームに共通する部分(説明と数値の読み取り)。 */
+type FigureFrameBase = { description: string; readout: readonly ReadoutLine[] };
+
+/**
+ * 新しい図の型の共通の読み込み: Worker でフレームを作り、再生の状態・ステップごとの状態種別・
+ * 読み取りの最大行数(高さを空けておく分)を求める。`toEntities` はモジュールの関数(参照が安定)を渡す。
+ */
+export function useFigureFrames<F extends FigureFrameBase>(
+  kind: FigureKind,
+  algorithmId: string,
+  toEntities: (frame: F) => EntityStates,
+) {
+  const request = useMemo<WorkerRequest>(() => ({ kind, algorithmId }), [kind, algorithmId]);
+  const { frames, isComputing } = useWorkerFrames<F>(request);
+  const player = useStepPlayer(frames.length);
+  const stepKinds = useMemo(() => buildStepKinds(frames, toEntities), [frames, toEntities]);
+  const readoutRows = useMemo(() => Math.max(0, ...frames.map((f) => f.readout.length)), [frames]);
+  const frame: F | undefined = frames[player.stepIndex];
+  return { frames, frame, isComputing, player, stepKinds, readoutRows };
+}
+
+/** 描画領域の中身に渡す寸法。width は測った実際の幅(1 単位 = 1px で描く)。 */
+export type FigureStage<F> = {
+  frame: F;
+  width: number;
+  maxHeight: number;
+  /** SVG の id(矢印の先・切り抜き)の接頭辞。ページ内で一意。 */
+  idPrefix: string;
+};
+
+type FigureShellProps<F extends FigureFrameBase> = {
+  figure: ReturnType<typeof useFigureFrames<F>>;
   chips: readonly string[];
-  stepKinds: StepKind[];
-  frameCount: number;
-  player: ReturnType<typeof useStepPlayer>;
-  isComputing: boolean;
-  description: string | undefined;
-  readout: readonly ReadoutLine[] | undefined;
-  /** 読み取りの行数の最大(全フレーム)。行数が変わっても描画領域の高さが跳ねないよう、その分の高さを空けておく。 */
-  readoutRows: number;
   legend: readonly LegendItem[];
   /** 凡例の下に足すもの(濃淡の段の見本など)。 */
   legendExtra?: ReactNode;
-  /** 描画領域の中身(SVG)。 */
-  children: ReactNode;
+  /** フレームが届く前・幅を測る前に空けておく高さ。 */
+  placeholderHeight: number;
+  /** 描画領域の中身(SVG)。幅を測ってから呼ぶ。 */
+  children: (stage: FigureStage<F>) => ReactNode;
 };
 
 /**
  * 新しい図の型(plot・hash・field・arraytree)の共通の枠: 条件のチップ → 描画領域(HUD・ズーム) → 数値の読み取り →
  * 説明 → 再生コントロール → 凡例。ほかの可視化(信号・幾何)と同じ並び・同じ部品を使う。
+ * 描画領域の幅は ResizeObserver で測り、測り終えるまで SVG を描かない(仮の幅で一瞬はみ出さないように)。
  */
-export function FigureShell({
+export function FigureShell<F extends FigureFrameBase>({
+  figure,
   chips,
-  stepKinds,
-  frameCount,
-  player,
-  isComputing,
-  description,
-  readout,
-  readoutRows,
   legend,
   legendExtra,
+  placeholderHeight,
   children,
-}: FigureShellProps) {
+}: FigureShellProps<F>) {
+  const { frames, frame, isComputing, player, stepKinds, readoutRows } = figure;
   const { stepIndex, isFinished, showPause, speed, setSpeed, handlePlayPause, handleStep, handleScrub, reset } = player;
+  const { ref: stageRef, probeRef, width, maxHeight, measured } = useStageSize();
+  const idPrefix = `fig${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const readout = frame?.readout;
   return (
     <div className={styles.visualizer}>
       {chips.length > 0 ? (
@@ -55,8 +83,15 @@ export function FigureShell({
           ))}
         </ul>
       ) : null}
-      <ZoomableStage hud={{ kind: stepKinds[stepIndex] ?? "idle", step: stepIndex, total: frameCount }}>
-        {children}
+      <ZoomableStage hud={{ kind: stepKinds[stepIndex] ?? "idle", step: stepIndex, total: frames.length }}>
+        <div ref={stageRef} className={styles.stage}>
+          <div ref={probeRef} className={styles.probe} aria-hidden="true" />
+          {frame && measured ? (
+            children({ frame, width, maxHeight, idPrefix })
+          ) : (
+            <div style={{ height: placeholderHeight }} />
+          )}
+        </div>
         {readoutRows > 0 ? (
           <div className={styles.readoutWrap}>
             <ul
@@ -64,8 +99,8 @@ export function FigureShell({
               aria-label="いまの値"
               style={{ "--rows-1": readoutRows, "--rows-2": Math.ceil(readoutRows / 2) } as CSSProperties}
             >
-              {readout?.map((line) => (
-                <li key={line.label} className={styles.readoutLine}>
+              {readout?.map((line, i) => (
+                <li key={`${i}:${line.label}`} className={styles.readoutLine}>
                   <Leader label={line.label} valueClassName={styles.readoutValue}>
                     {line.value}
                   </Leader>
@@ -76,11 +111,11 @@ export function FigureShell({
         ) : null}
       </ZoomableStage>
       <p className={styles.description} role="status">
-        {isComputing ? "Web Workerで計算中…" : description}
+        {isComputing ? "Web Workerで計算中…" : frame?.description}
       </p>
       <PlaybackControls
         stepIndex={stepIndex}
-        frameCount={frameCount}
+        frameCount={frames.length}
         showPause={showPause}
         isFinished={isFinished}
         speed={speed}

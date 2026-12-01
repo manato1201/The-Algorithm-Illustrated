@@ -15,6 +15,15 @@ import { PLOT_VISUALIZERS } from "../lib/plot-visualizers";
 import { HASH_VISUALIZERS } from "../lib/hash-visualizers";
 import { FIELD_VISUALIZERS } from "../lib/field-visualizers";
 import { ARRAYTREE_VISUALIZERS } from "../lib/arraytree-visualizers";
+import type { FigureKind } from "../lib/figure-common";
+
+/** 新しい図の型(plot・hash・field・arraytree)は、どれも引数なしで生成するので 1 つの表で引く。 */
+const FIGURE_VISUALIZERS: Record<FigureKind, Record<string, () => unknown[]>> = {
+  plot: PLOT_VISUALIZERS,
+  hash: HASH_VISUALIZERS,
+  field: FIELD_VISUALIZERS,
+  arraytree: ARRAYTREE_VISUALIZERS,
+};
 
 export type WorkerRequest =
   | { kind: "sort"; algorithmId: string; input: number[] }
@@ -29,10 +38,7 @@ export type WorkerRequest =
   | { kind: "lanes"; algorithmId: string; size?: number }
   | { kind: "signal"; algorithmId: string }
   | { kind: "scene3d"; algorithmId: string }
-  | { kind: "plot"; algorithmId: string }
-  | { kind: "hash"; algorithmId: string }
-  | { kind: "field"; algorithmId: string }
-  | { kind: "arraytree"; algorithmId: string };
+  | { kind: FigureKind; algorithmId: string };
 
 export type WorkerResponse = {
   /** どのrequestに対する結果かをpostMessageの往復越しに相関させるためエコーバックする。 */
@@ -92,17 +98,9 @@ ctx.onmessage = (event) => {
   } else if (request.kind === "scene3d") {
     const generate = SCENE3D_VISUALIZERS[request.algorithmId];
     frames = generate ? generate() : [];
-  } else if (request.kind === "plot") {
-    const generate = PLOT_VISUALIZERS[request.algorithmId];
-    frames = generate ? generate() : [];
-  } else if (request.kind === "hash") {
-    const generate = HASH_VISUALIZERS[request.algorithmId];
-    frames = generate ? generate() : [];
-  } else if (request.kind === "field") {
-    const generate = FIELD_VISUALIZERS[request.algorithmId];
-    frames = generate ? generate() : [];
-  } else if (request.kind === "arraytree") {
-    const generate = ARRAYTREE_VISUALIZERS[request.algorithmId];
+  } else {
+    // 残りは新しい図の型(FigureKind)だけ
+    const generate = FIGURE_VISUALIZERS[request.kind][request.algorithmId];
     frames = generate ? generate() : [];
   }
 

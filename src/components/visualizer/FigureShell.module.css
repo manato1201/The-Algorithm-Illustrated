@@ -133,6 +133,13 @@
   overflow: visible;
 }
 
+/* SVG の中の見出し(キーの一覧・表の行・配列の行) */
+.svgCaption {
+  fill: var(--color-text-muted);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
 /* 位置の移り変わりは transform だけで動かす。動きを減らす設定では globals.css の規則で即時に切り替わる。 */
 .move {
   transition: transform var(--dur-open) var(--ease-move);

@@ -54,6 +54,13 @@ export async function loadFigurePreview(
   return null;
 }
 
+/** 値の入ったマス(状態なし)の塗り。空きのマス(bgSurface)より一段明るい。 */
+const FILLED = "#2c313d";
+
+/** 状態のあるマスの塗り。なければ、値の有無で FILLED か空き。 */
+const cellFill = (state: StateColorKey | undefined, filled: boolean) =>
+  state && state !== "idle" ? stateColors[state] : filled ? FILLED : coreColors.bgSurface;
+
 const ink = (state: StateColorKey) =>
   state === "idle" ? coreColors.textMuted : stateColors[state];
 
@@ -139,12 +146,7 @@ export function drawFigurePreview(
       row.slots.forEach((slot, c) => {
         const x = pad + c * (cw + gap);
         const y = oy + r * (ch + gap);
-        if (slot.state !== "idle") ctx.fillStyle = stateColors[slot.state];
-        else
-          ctx.fillStyle =
-            slot.value === null || slot.value === 0
-              ? coreColors.bgSurface
-              : "#2c313d";
+        ctx.fillStyle = cellFill(slot.state, slot.value !== null && slot.value !== 0);
         ctx.fillRect(x, y, cw, ch);
       });
     });
@@ -197,13 +199,7 @@ export function drawFigurePreview(
   const ch = Math.min(18, h * 0.22);
   const arrayY = y0 + h - ch;
   frame.values.forEach((v, i) => {
-    const st = frame.states[i];
-    ctx.fillStyle =
-      st && st !== "idle"
-        ? stateColors[st]
-        : v === null
-          ? coreColors.bgSurface
-          : "#2c313d";
+    ctx.fillStyle = cellFill(frame.states[i], v !== null);
     ctx.fillRect(pad + i * cw + 1, arrayY, cw - 2, ch);
   });
   // 添えた行(取り出した順など)は、配列のすぐ上に細く並べる
@@ -211,8 +207,7 @@ export function drawFigurePreview(
   const extraH = extra ? Math.min(10, ch * 0.6) : 0;
   if (extra) {
     extra.values.forEach((v, i) => {
-      const st = extra.states?.[i];
-      ctx.fillStyle = st && st !== "idle" ? stateColors[st] : v === null ? coreColors.bgSurface : "#2c313d";
+      ctx.fillStyle = cellFill(extra.states?.[i], v !== null);
       ctx.fillRect(pad + i * cw + 1, arrayY - extraH - 4, cw - 2, extraH);
     });
   }
@@ -257,7 +252,7 @@ export function drawFigurePreview(
     const lb = lowbit(i);
     const lvl = Math.log2(lb);
     const st = frame.states[i - 1];
-    ctx.fillStyle = st && st !== "idle" ? stateColors[st] : "#2c313d";
+    ctx.fillStyle = cellFill(st, true);
     ctx.fillRect(
       pad + (i - lb) * cw + 2,
       y0 + (levels - 1 - lvl) * (bh + 3),

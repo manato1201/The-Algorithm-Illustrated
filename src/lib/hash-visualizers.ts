@@ -38,13 +38,14 @@ export function bloomRun(): BloomRun {
     label: `ビット列(m=${BLOOM_M})`,
     slots: bits.map((b, i) => ({ value: b, state: states[i] ?? (b ? "settled" : "idle"), note: notes[i] })),
   });
-  const keys = (active = -1, targets: number[] = [], targetState: StateColorKey = "pivot"): HashKey[] =>
+  // 矢印の色は、指すビットのマスの色と同じにする(位置ごとに「既に 1」「0 だった」などが違うため)
+  const keys = (active = -1, targets: number[] = [], stateAt: (index: number) => StateColorKey = () => "pivot"): HashKey[] =>
     allKeys.map((k, i) => ({
       id: `k${i}`,
       key: k.query ? `${k.key} ?` : k.key,
       state: keyState[i],
       note: keyNote[i],
-      targets: i === active ? targets.map((index) => ({ row: "bits", index, state: targetState })) : undefined,
+      targets: i === active ? targets.map((index) => ({ row: "bits", index, state: stateAt(index) })) : undefined,
     }));
   const frames: HashFrame[] = [
     {
@@ -77,7 +78,8 @@ export function bloomRun(): BloomRun {
       links: [],
       readout: pos.map((p, i) => ({ label: `h${i + 1}(${key})`, value: String(p) })),
     });
-    const already = pos.filter((p) => bits[p] === 1);
+    const distinct = [...new Set(pos)];
+    const already = distinct.filter((p) => bits[p] === 1);
     const set: Partial<Record<number, StateColorKey>> = {};
     const notes: Partial<Record<number, string>> = {};
     for (const p of pos) {
@@ -100,11 +102,11 @@ export function bloomRun(): BloomRun {
           ? `位置 ${pos.join("・")} のビットを 1 にする`
           : `位置 ${pos.join("・")} のビットを 1 にする(${already.join("・")} は他のキーで既に 1。ビットは共有されるので、どのキーが立てたかは残らない)`,
       rows: [row(set, notes)],
-      keys: keys(ki, pos, "swapping"),
+      keys: keys(ki, pos, (p) => set[p] ?? "swapping"),
       links: [],
       readout: [
         { label: "1 のビット", value: `${bits.filter(Boolean).length} / ${BLOOM_M}` },
-        { label: "新しく立てた", value: String(pos.length - already.length) },
+        { label: "新しく立てた", value: String(distinct.length - already.length) },
       ],
     });
   });
@@ -122,7 +124,7 @@ export function bloomRun(): BloomRun {
     frames.push({
       description: `「${key}」は入っているか? 位置 ${pos.join("・")} のビットを調べる`,
       rows: [row(look, Object.fromEntries(pos.map((p, i) => [p, `h${i + 1}`])))],
-      keys: keys(ki, pos, "comparing"),
+      keys: keys(ki, pos, () => "comparing"),
       links: [],
       readout: pos.map((p, i) => ({ label: `h${i + 1}(${key}) → ビット`, value: `${p} → ${bits[p]}` })),
     });
@@ -145,7 +147,7 @@ export function bloomRun(): BloomRun {
     frames.push({
       description: `「${key}」: ${verdict}`,
       rows: [row(res, notes)],
-      keys: keys(ki, pos, maybe ? "settled" : "swapping"),
+      keys: keys(ki, pos, (p) => res[p] ?? "swapping"),
       links: [],
       readout: [
         { label: "判定", value: maybe ? "たぶん入っている" : "入っていない" },
@@ -241,6 +243,7 @@ export function cuckooRun(): CuckooRun {
     let kicks = 0;
     const links: HashLink[] = [];
     let prev: { row: string; index: number } | null = null;
+    let placed = false;
     for (let step = 0; step <= CUCKOO_MAX_KICKS; step++) {
       const idx = t === 0 ? cuckooH1(cur) : cuckooH2(cur);
       const here = { row: rowIds[t], index: idx };
@@ -263,6 +266,7 @@ export function cuckooRun(): CuckooRun {
             { label: "追い出しの回数", value: String(kicks) },
           ],
         });
+        placed = true;
         break;
       }
       const evicted = tables[t][idx] as number;
@@ -289,6 +293,9 @@ export function cuckooRun(): CuckooRun {
       cur = evicted;
       t = nt;
     }
+    // 循環して置けないときは表を作り直す(再ハッシュ)必要がある。見本のキーは循環しない組を選んであり、
+    // 黙ってキーを落とした図にならないよう、ここで止める(npm run verify が気づく)
+    if (!placed) throw new Error(`cuckoo-hashing: キー ${key} の追い出しが ${CUCKOO_MAX_KICKS} 回を超えた(再ハッシュが必要)`);
     chains.push(kicks);
   });
 

@@ -1,10 +1,4 @@
 /* 配列と暗黙の木の型(arraytree)。描画領域は常にダーク(data-surface="dark")。 */
-.rowLabel {
-  fill: var(--color-text-muted);
-  font-size: 11px;
-  letter-spacing: 0.04em;
-}
-
 .index {
   fill: var(--color-text-muted);
   font-size: 9px;

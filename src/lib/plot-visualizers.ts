@@ -32,8 +32,8 @@ export const NEWTON_ERROR_FLOOR = 1e-16;
 
 export type NewtonRun = { frames: PlotFrame[]; iterates: number[] };
 
-export function newtonRun(): NewtonRun {
-  const curve = { id: "f", label: "f(x) = x² − 2", points: sampleCurve(NEWTON_F, NEWTON_VIEW.xMin, NEWTON_VIEW.xMax) };
+/** 反復の列 x₀, x₁, …(更新幅が NEWTON_TOLERANCE 未満になるか、NEWTON_MAX_ITER 回で止める)。 */
+export function newtonIterates(): number[] {
   const iterates = [NEWTON_X0];
   for (let k = 0; k < NEWTON_MAX_ITER; k++) {
     const x = iterates[k];
@@ -41,6 +41,12 @@ export function newtonRun(): NewtonRun {
     iterates.push(next);
     if (Math.abs(next - x) < NEWTON_TOLERANCE) break;
   }
+  return iterates;
+}
+
+export function newtonRun(): NewtonRun {
+  const curve = { id: "f", label: "f(x) = x² − 2", points: sampleCurve(NEWTON_F, NEWTON_VIEW.xMin, NEWTON_VIEW.xMax) };
+  const iterates = newtonIterates();
   const count = iterates.length;
   const errors = iterates.map((x) => Math.max(Math.abs(x - Math.SQRT2), NEWTON_ERROR_FLOOR));
   const errorSeries = (upTo: number) => ({
@@ -121,9 +127,10 @@ export function newtonRun(): NewtonRun {
   }
 
   const root = iterates[count - 1];
+  const converged = Math.abs(root - iterates[count - 2]) < NEWTON_TOLERANCE;
   frames.push(
     plotFrame({
-      description: `更新幅が ${NEWTON_TOLERANCE} 未満になったので止める。${count - 1} 回の反復で x = ${root.toPrecision(16)}(√2 = ${Math.SQRT2.toPrecision(16)})。誤差は反復ごとにおよそ 2 乗で小さくなった(2 次収束)`,
+      description: `${converged ? `更新幅が ${NEWTON_TOLERANCE} 未満になったので止める` : `上限の ${NEWTON_MAX_ITER} 回に達したので止める`}。${count - 1} 回の反復で x = ${root.toPrecision(16)}(√2 = ${Math.SQRT2.toPrecision(16)})。誤差は反復ごとにおよそ 2 乗で小さくなった(2 次収束)`,
       curves: [curve],
       points: [...trail(count - 1), { id: "root", x: root, y: 0, state: "settled", label: "√2" }],
       markers: [{ id: "sqrt2", x: Math.SQRT2, state: "settled", label: "x = √2" }],
@@ -320,7 +327,7 @@ export const PLOT_META: Record<string, PlotMeta> = {
       {
         id: "error",
         title: "誤差 |xₖ − √2|(対数の目盛り)",
-        count: newtonRun().iterates.length,
+        count: newtonIterates().length,
         xLabel: "反復 k",
         y: { min: NEWTON_ERROR_FLOOR, max: 10, label: "誤差", scale: "log" },
       },

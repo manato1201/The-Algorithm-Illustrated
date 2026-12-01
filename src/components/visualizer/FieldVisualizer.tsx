@@ -1,17 +1,13 @@
 "use client";
 
-import { useId, useMemo } from "react";
 import shell from "./FigureShell.module.css";
 import styles from "./FieldVisualizer.module.css";
-import { FigureShell } from "./FigureShell";
-import { ArrowDefs, glowFilter, inkVar, StateMark, stateVar, useStageSize } from "./figure-svg";
-import { buildStepKinds, fieldEntities } from "./step-timeline";
-import { useStepPlayer } from "./useStepPlayer";
-import { useWorkerFrames } from "./useWorkerFrames";
+import { FigureShell, useFigureFrames } from "./FigureShell";
+import { ArrowDefs, glowFilter, inkVar, StateMark, stateVar } from "./figure-svg";
+import { fieldEntities } from "./step-timeline";
 import { readableTextColor } from "@/lib/design-tokens";
 import { FIELD_RAMP, rampColor, rampT } from "@/lib/field";
 import { FIELD_META, type FieldFrame, type FieldMeta } from "@/lib/field-visualizers";
-import type { WorkerRequest } from "@/workers/algorithm-worker";
 
 type FieldVisualizerProps = { algorithmId: string };
 
@@ -28,28 +24,16 @@ function cellText(value: number, decimals: number): string {
  */
 export function FieldVisualizer({ algorithmId }: FieldVisualizerProps) {
   const meta = FIELD_META[algorithmId];
-  const request = useMemo<WorkerRequest>(() => ({ kind: "field", algorithmId }), [algorithmId]);
-  const { frames, isComputing } = useWorkerFrames<FieldFrame>(request);
-  const player = useStepPlayer(frames.length);
-  const stepKinds = useMemo(() => buildStepKinds(frames, fieldEntities), [frames]);
-  const readoutRows = useMemo(() => Math.max(0, ...frames.map((f) => f.readout.length)), [frames]);
-  const { ref: stageRef, probeRef, width: stageWidth, maxHeight: stageMaxHeight } = useStageSize();
-  const markerPrefix = `field${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
+  const figure = useFigureFrames<FieldFrame>("field", algorithmId, fieldEntities);
   if (!meta) return null;
-  const frame = frames[player.stepIndex];
   const gradient = `linear-gradient(90deg, ${(meta.range.reverse ? [...FIELD_RAMP].reverse() : FIELD_RAMP).join(", ")})`;
 
   return (
     <FigureShell
+      figure={figure}
       chips={meta.chips}
-      stepKinds={stepKinds}
-      frameCount={frames.length}
-      player={player}
-      isComputing={isComputing}
-      description={frame?.description}
-      readout={frame?.readout}
-      readoutRows={readoutRows}
       legend={meta.legend}
+      placeholderHeight={240}
       legendExtra={
         <div className={styles.ramp}>
           <span className={styles.rampLabel}>{meta.range.label}</span>
@@ -62,10 +46,9 @@ export function FieldVisualizer({ algorithmId }: FieldVisualizerProps) {
         </div>
       }
     >
-      <div ref={stageRef} className={shell.stage}>
-        <div ref={probeRef} className={shell.probe} aria-hidden="true" />
-        {frame ? <FieldSvg frame={frame} meta={meta} width={stageWidth} maxHeight={stageMaxHeight} markerPrefix={markerPrefix} /> : <div style={{ height: 240 }} />}
-      </div>
+      {({ frame, width, maxHeight, idPrefix }) => (
+        <FieldSvg frame={frame} meta={meta} width={width} maxHeight={maxHeight} markerPrefix={idPrefix} />
+      )}
     </FigureShell>
   );
 }
@@ -165,9 +148,14 @@ function FieldSvg({ frame, meta, width, maxHeight, markerPrefix }: { frame: Fiel
           <line x1={e.x1} y1={e.y1} x2={e.x2} y2={e.y2} className={styles.outline} style={{ stroke: stateVar(e.state) }} />
         </g>
       ))}
-      {cell >= 22
-        ? outlineMarks.map((o) => <StateMark key={`om${o.r},${o.c}`} x={px(o.c) + 6} y={py(o.r) + 6} state={o.state} r={2.5} />)
-        : null}
+      {/* 枠の状態の形の印(色だけに頼らない)。狭い画面の小さなマスでも省かず、小さくして角に置く */}
+      {outlineMarks.map((o) =>
+        cell >= 22 ? (
+          <StateMark key={`om${o.r},${o.c}`} x={px(o.c) + 6} y={py(o.r) + 6} state={o.state} r={2.5} />
+        ) : (
+          <StateMark key={`om${o.r},${o.c}`} x={px(o.c) + 5} y={py(o.r) + 5} state={o.state} r={2} />
+        ),
+      )}
 
       {/* 矢印(勾配ベクトルなど) */}
       {frame.arrows.map((a, i) => (

@@ -87,6 +87,8 @@ export function runFigureKindChecks({ check, section, checkWellFormed }) {
       check(`${id}: 数値の読み取りの各行にラベルと値がある`, frames.every((f) => f.readout.every((r) => r.label.length > 0 && r.value.length > 0)));
       const kinds = buildStepKinds(frames, entities);
       check(`${id}: 状態種別のアダプタが全フレームで状態の語彙を返す`, kinds.length === frames.length && kinds.every((k) => STATES.has(k)));
+      // 最後のフレーム(結果)が HUD・タイムラインで「待機」にならないこと(添えた行だけが確定のときも数える)
+      check(`${id}: 最後のフレームの状態種別が「待機」でない(実際は ${kinds.at(-1)})`, kinds.at(-1) !== "idle");
       check(`${id}: 凡例が状態の語彙で、重複なし`, meta[id].legend.every((l) => STATES.has(l.key)) && new Set(meta[id].legend.map((l) => l.key)).size === meta[id].legend.length);
       check(`${id}: 条件のチップがある`, meta[id].chips.length > 0 && meta[id].chips.every((c) => c.length > 0));
     }
@@ -169,6 +171,8 @@ export function runFigureKindChecks({ check, section, checkWellFormed }) {
       const x = iterates[k];
       return Math.abs(tan.from[0] - x) < 1e-15 && Math.abs(tan.from[1] - (x * x - 2)) < 1e-12 && tan.to[0] === iterates[k + 1] && tan.to[1] === 0;
     }) && frames.filter((f) => f.segments.some((s) => s.extend)).length === iterates.length - 1);
+    check(`newton-method: 止めた理由の説明が、実際の止まり方(更新幅 ${Math.abs(root - iterates.at(-2))})と一致`, Math.abs(root - iterates.at(-2)) < PLOT.NEWTON_TOLERANCE ? last.description.includes("未満になったので止める") : last.description.includes("上限"));
+    check("newton-method: 推移のパネルの長さ(メタ情報)が反復の列の長さと一致", PLOT.PLOT_META["newton-method"].panels[0].count === iterates.length);
     check("newton-method: 最後の点が確定(settled)で、√2 の目印がある", last.points.some((p) => p.state === "settled" && p.x === root) && last.markers.some((mk) => Math.abs(mk.x - Math.SQRT2) < 1e-15));
   }
 
@@ -226,6 +230,11 @@ export function runFigureKindChecks({ check, section, checkWellFormed }) {
       return v.inserted ? d.includes("真陽性") && !d.includes("偽陽性") : d.includes("偽陽性");
     }));
     check("bloom-filter: 見本に、全部 1 のビットに当たる問い合わせ(偽陽性)が含まれる", verdicts.some((v) => v.maybe && !v.inserted));
+    // キーからビットへの矢印の色は、指すビットのマスの色と同じ(1 だったビットへ「0 だった」色の矢印を引かない)
+    check("bloom-filter: キーからの矢印の状態が、どのフレームでも指すビットのマスの状態と一致", frames.every((fr) => fr.keys.every((k) => (k.targets ?? []).every((t) => fr.rows[0].slots[t.index].state === t.state))));
+    // 「新しく立てた」の数は、そのフレームで 0→1 にしたビットの数(重複する位置は 1 回)
+    const setFrames = frames.filter((fr) => fr.readout.some((r) => r.label === "新しく立てた"));
+    check("bloom-filter: 「新しく立てた」の数が、そのフレームで 0→1 にしたマスの数と一致", setFrames.length === HASH.BLOOM_INSERT.length && setFrames.every((fr) => Number(fr.readout.find((r) => r.label === "新しく立てた").value) === fr.rows[0].slots.filter((sl) => sl.note === "0→1").length));
   }
 
   // ---- カッコウハッシュ ----
@@ -376,6 +385,8 @@ export function runFigureKindChecks({ check, section, checkWellFormed }) {
       return j === i + (i & -i) || j === i - (i & -i);
     }));
     check("fenwick-tree: どのフレームでも、辿った添字の列が i ± lowbit(i) で進む", pathsOk);
+    const bound = Math.floor(Math.log2(a.length)) + 1;
+    check(`fenwick-tree: 辿る添字の数が高々 ⌊log₂n⌋+1 = ${bound} 個で、最後の説明の数と一致`, frames.every((f) => f.path.length <= bound) && frames.at(-1).description.includes(`= ${bound} 個`));
     const lowbit = (i) => i & -i;
     const naiveTree = Array.from({ length: a.length }, (_, k) => naive(k + 2 - lowbit(k + 1), k + 1));
     check("fenwick-tree: 最後のフレームの T の行が、素朴に作った木と一致", same(frames.at(-1).values, naiveTree));
