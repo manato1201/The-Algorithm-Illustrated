@@ -369,88 +369,10 @@ export function ucb1Run(): BanditRun {
 
 export const ucb1Steps = (): SearchFrame[] => ucb1Run().frames;
 
-// ===========================================================================
-// トンプソンサンプリング: 棒=各腕の事後分布 Beta(当たり+1, はずれ+1) から引いた標本。最大の腕を引く
-// ===========================================================================
-
-/** Marsaglia-Tsang 法の Gamma(shape, 1) と、それを使った Beta(a, b) の標本。乱数は引数の一様乱数から。 */
-export function makeBetaSampler(rng: () => number): (a: number, b: number) => number {
-  const normal = () => Math.sqrt(-2 * Math.log(rng() + 1e-12)) * Math.cos(2 * Math.PI * rng());
-  const gamma = (shape: number): number => {
-    if (shape < 1) return gamma(shape + 1) * rng() ** (1 / shape);
-    const d = shape - 1 / 3;
-    const c = 1 / Math.sqrt(9 * d);
-    for (;;) {
-      const x = normal();
-      const v = (1 + c * x) ** 3;
-      if (v <= 0) continue;
-      const u = rng();
-      if (Math.log(u + 1e-300) < 0.5 * x * x + d - d * v + d * Math.log(v)) return d * v;
-    }
-  };
-  return (a, b) => {
-    const x = gamma(a);
-    return x / (x + gamma(b));
-  };
-}
-
-export type ThompsonRun = BanditRun & { samples: number[][] };
-
-export function thompsonRun(): ThompsonRun {
-  const k = BANDIT_PROBS.length;
-  const rng = makeRng(BANDIT_SEED + 100);
-  const beta = makeBetaSampler(rng);
-  const wins = Array<number>(k).fill(1);
-  const losses = Array<number>(k).fill(1);
-  const history: BanditHistory = [];
-  const samples: number[][] = [];
-  const posterior = () => wins.map((w, i) => `${(w / (w + losses[i])).toFixed(2)}`).join(" / ");
-  const frames = [
-    frame(
-      Array<number>(k).fill(0),
-      {},
-      `当たり確率が分からない3つの腕(真の確率は ${BANDIT_PROBS.join("・")}。アルゴリズムは知らない)を ${BANDIT_ROUNDS} 回引く。各腕の当たり確率を、これまでの結果から作った分布 Beta(当たり+1, はずれ+1) で持ち、毎回そこから標本を1つずつ引いて、最大の腕を選ぶ。棒は引いた標本`,
-    ),
-  ];
-  for (let t = 1; t <= BANDIT_ROUNDS; t++) {
-    const drawn = wins.map((w, i) => beta(w, losses[i]));
-    const arm = drawn.indexOf(Math.max(...drawn));
-    const reward = rng() < BANDIT_PROBS[arm] ? 1 : 0;
-    const highlight: Highlight = {};
-    drawn.forEach((_, i) => (highlight[i] = i === arm ? "pivot" : "comparing"));
-    samples.push(drawn);
-    history.push({ arm, reward });
-    wins[arm] += reward;
-    losses[arm] += 1 - reward;
-    frames.push(
-      frame(
-        drawn,
-        highlight,
-        `ラウンド${t}: 標本 ${drawn.map((s) => s.toFixed(2)).join(" / ")} → 最大の腕${arm + 1}を引く。報酬 ${reward} → 腕${arm + 1}の分布が Beta(${wins[arm]}, ${losses[arm]}) に(各腕の事後平均 ${posterior()})`,
-      ),
-    );
-  }
-  const means = wins.map((w, i) => w / (w + losses[i]));
-  const all: Highlight = {};
-  means.forEach((_, i) => (all[i] = "settled"));
-  const pulls = [0, 1, 2].map((a) => history.filter((h) => h.arm === a).length);
-  frames.push(
-    frame(
-      means,
-      all,
-      `完了: 引いた回数は 腕1=${pulls[0]}・腕2=${pulls[1]}・腕3=${pulls[2]}。棒は各腕の事後平均(真の確率 ${BANDIT_PROBS.join("・")})。データが少ない腕は分布が広く、たまたま高い標本を引いて試される。探索の量を決めるパラメータは要らない`,
-    ),
-  );
-  return { frames, history, samples };
-}
-
-export const thompsonSamplingSteps = (): SearchFrame[] => thompsonRun().frames;
-
 export const ESTIMATE_VISUALIZERS: Record<string, () => SearchFrame[]> = {
   "sprague-grundy-nim": spragueGrundySteps,
   "isolation-forest": isolationForestSteps,
   "gauss-seidel-method": gaussSeidelSteps,
   "stride-scheduling": strideSchedulingSteps,
   "ucb1-bandit": ucb1Steps,
-  "thompson-sampling": thompsonSamplingSteps,
 };

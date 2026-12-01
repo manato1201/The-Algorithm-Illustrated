@@ -12,7 +12,6 @@ import * as SX from "../src/lib/string-extra-visualizers.ts";
 import { GEOMETRY_VISUALIZERS, GEOMETRY_DATASETS } from "../src/lib/geometry-visualizers.ts";
 import * as GEX from "../src/lib/geometry-extra-visualizers.ts";
 import * as EST from "../src/lib/estimate-visualizers.ts";
-import * as RANKV from "../src/lib/ranking-visualizers.ts";
 import { SIGNAL_VISUALIZERS, SIGNAL_META } from "../src/lib/signal-visualizers.ts";
 import * as SGX from "../src/lib/signal-extra-visualizers.ts";
 
@@ -390,7 +389,7 @@ export function runAddedChecks({ check, section, checkWellFormed }) {
 
 
   // =========================================================================
-  section("追加分(3): スプレイグ・グランディ・Isolation Forest・ウィルソンスコア");
+  section("追加分(3): スプレイグ・グランディ・Isolation Forest");
   // =========================================================================
   {
     const est = BAR.BAR_GROUPS.estimate;
@@ -471,34 +470,6 @@ export function runAddedChecks({ check, section, checkWellFormed }) {
       check("isolation-forest: 途中の棒が、そこまでの木の平均経路長と一致", running);
       check("isolation-forest: 最終の棒が スコア×100(小数1桁)", frames.at(-1).array.every((v, i) => Math.abs(v - Math.round(scores[i] * 1000) / 10) < 1e-9));
       check("isolation-forest: スコアがすべて 0 と 1 の間", scores.every((s) => s > 0 && s < 1));
-    }
-    // ---- ウィルソンスコア ----
-    {
-      const id = "wilson-score-interval";
-      const group = BAR.BAR_GROUPS.ranking;
-      const frames = group[id]();
-      checkWellFormed(id, frames);
-      check(`${id}: 棒グラフのグループ ranking に登録され、種類は search`, BAR.barGroupOf(id) === "ranking" && VK.visualKindOf(id) === "search");
-      const items = RANKV.WILSON_ITEMS;
-      const z = RANKV.WILSON_Z;
-      // 別の導出: 二次方程式 (1+z²/n)p² − (2p̂+z²/n)p + p̂² = 0 の小さい方の解が下限
-      const lowerByQuadratic = (k, n) => {
-        const ph = k / n;
-        const a = 1 + (z * z) / n;
-        const b = -(2 * ph + (z * z) / n);
-        const cc = ph * ph;
-        return (-b - Math.sqrt(b * b - 4 * a * cc)) / (2 * a);
-      };
-      const last = frames.at(-1);
-      check("wilson-score-interval: 最終の棒が、二次方程式の解として独立に求めた下限(%)と一致(小数1桁)", items.every((it, i) => Math.abs(last.array[i] - lowerByQuadratic(it.positive, it.total) * 100) <= 0.05 + 1e-9), String(last.array));
-      check("wilson-score-interval: 下限が観測した割合より小さい", items.every((it, i) => last.array[i] < (it.positive / it.total) * 100));
-      const rankNaive = items.map((it, i) => i).sort((a, b) => items[b].positive / items[b].total - items[a].positive / items[a].total);
-      const rankWilson = items.map((it, i) => i).sort((a, b) => last.array[b] - last.array[a]);
-      check("wilson-score-interval: 割合の順の1位は A(2件の満点)、下限の順の1位は E(1000件の92%)", items[rankNaive[0]].name === "A" && items[rankWilson[0]].name === "E");
-      // 同じ割合(90%)なら、評価が多いほど下限が大きい
-      const ninety = items.map((it, i) => [it, last.array[i]]).filter(([it]) => Math.abs(it.positive / it.total - 0.9) < 1e-9).sort((a, b) => a[0].total - b[0].total);
-      check("wilson-score-interval: 同じ割合(90%)の項目では、評価が多いほど下限が大きい", ninety.length >= 3 && ninety.every(([, v], i) => i === 0 || v > ninety[i - 1][1]));
-      check("wilson-score-interval: フレーム数が 1+項目数+1", frames.length === items.length + 2);
     }
   }
 
@@ -614,12 +585,12 @@ export function runAddedChecks({ check, section, checkWellFormed }) {
 
 
   // =========================================================================
-  section("追加分(5): ストライド・UCB1・トンプソン・Zバッファ・α-β・ゲルツェル・FM合成");
+  section("追加分(5): ストライド・UCB1・Zバッファ・α-β・ゲルツェル・FM合成");
   // =========================================================================
   {
     const est = BAR.BAR_GROUPS.estimate;
     const structure = BAR.BAR_GROUPS.structure;
-    for (const id of ["stride-scheduling", "ucb1-bandit", "thompson-sampling"]) {
+    for (const id of ["stride-scheduling", "ucb1-bandit"]) {
       checkWellFormed(id, est[id]());
       check(`${id}: 棒グラフのグループ estimate に登録され、種類は search`, BAR.barGroupOf(id) === "estimate" && VK.visualKindOf(id) === "search");
     }
@@ -679,39 +650,6 @@ export function runAddedChecks({ check, section, checkWellFormed }) {
       check(`ucb1-bandit: 最も当たりやすい腕(確率0.7)が最も多く引かれ、全部の腕が2回以上は引かれている(${counts})`, counts.indexOf(Math.max(...counts)) === EST.BANDIT_PROBS.indexOf(Math.max(...EST.BANDIT_PROBS)) && counts.every((c) => c >= 2));
       const last = frames.at(-1);
       check("ucb1-bandit: 最終の棒が、履歴から求めた各腕の平均報酬", last.array.every((v, i) => Math.abs(v - sums[i] / counts[i]) < 1e-12));
-    }
-    // ---- トンプソンサンプリング ----
-    {
-      const { frames, history, samples } = EST.thompsonRun();
-      const k = EST.BANDIT_PROBS.length;
-      let argmaxOk = true;
-      let barsOk = true;
-      const wins = Array(k).fill(1);
-      const losses = Array(k).fill(1);
-      history.forEach(({ arm, reward }, idx) => {
-        if (arm !== samples[idx].indexOf(Math.max(...samples[idx]))) argmaxOk = false;
-        if (!samples[idx].every((v, i) => same(v, frames[idx + 1].array[i]) && v > 0 && v < 1)) barsOk = false;
-        wins[arm] += reward;
-        losses[arm] += 1 - reward;
-      });
-      check("thompson-sampling: 全ラウンドで、引いた標本が最大の腕が選ばれている", argmaxOk);
-      check("thompson-sampling: 各フレームの棒が引いた標本で、すべて 0 と 1 の間", barsOk);
-      const last = frames.at(-1);
-      check("thompson-sampling: 最終の棒が、履歴から求めた事後平均 (当たり+1)/(試行+2)", last.array.every((v, i) => Math.abs(v - wins[i] / (wins[i] + losses[i])) < 1e-12));
-      const pulls = [0, 1, 2].map((a) => history.filter((h) => h.arm === a).length);
-      check(`thompson-sampling: 最も当たりやすい腕が最も多く引かれる(${pulls})`, pulls.indexOf(Math.max(...pulls)) === 2 && history.length === EST.BANDIT_ROUNDS);
-      // Beta標本器そのものの検証: 平均 a/(a+b)、分散 ab/((a+b)²(a+b+1)) に近い
-      let momentsOk = true;
-      for (const [a, b] of [[1, 1], [3, 7], [0.5, 0.5], [20, 5]]) {
-        const sample = EST.makeBetaSampler(EST.makeRng(2024));
-        const xs = Array.from({ length: 40000 }, () => sample(a, b));
-        const mean = xs.reduce((s, v) => s + v, 0) / xs.length;
-        const variance = xs.reduce((s, v) => s + (v - mean) ** 2, 0) / xs.length;
-        const em = a / (a + b);
-        const ev = (a * b) / ((a + b) ** 2 * (a + b + 1));
-        if (Math.abs(mean - em) > 0.01 || Math.abs(variance - ev) > 0.005 || xs.some((v) => v < 0 || v > 1)) momentsOk = false;
-      }
-      check("thompson-sampling: Beta標本器の平均・分散が、Beta(1,1)・(3,7)・(0.5,0.5)・(20,5) の理論値に近い(4万個)", momentsOk);
     }
     // ---- Zバッファ ----
     {

@@ -30,10 +30,6 @@ import {
   KNN_QUERY,
   KNN_K,
   INTEGRATION_TRUE_VALUE,
-  eulersMethodSteps,
-  rungeKuttaMethodSteps,
-  trapezoidalRuleSteps,
-  simpsonsRuleSteps,
   monteCarloIntegrationSteps,
 } from "../src/lib/search-visualizers.ts";
 import {
@@ -296,7 +292,6 @@ section("SEARCH (21件)");
 const SHARED_SEARCH_IDS = [
   "linear-search",
   "binary-search",
-  "ternary-search",
   "galloping-search",
   "jump-search",
   "interpolation-search",
@@ -356,22 +351,6 @@ for (const id of SHARED_SEARCH_IDS) {
   );
 }
 
-// hill-climbing: 局所最適(標高12)で停止することを確認
-{
-  const frames = SEARCH_VISUALIZERS["hill-climbing"]();
-  checkWellFormed("hill-climbing", frames);
-  const lastDesc = frames[frames.length - 1].description;
-  check("hill-climbing: 局所最適(標高12)で停止", lastDesc.includes("12"), lastDesc);
-}
-
-// tabu-search: 大域最適(標高15)へ到達することを確認
-for (const id of ["tabu-search"]) {
-  const frames = SEARCH_VISUALIZERS[id]();
-  checkWellFormed(id, frames);
-  const lastDesc = frames[frames.length - 1].description;
-  check(`${id}: 大域最適(標高15)へ到達`, lastDesc.includes("15"), lastDesc);
-}
-
 // gradient-descent: x=3付近へ収束
 {
   const frames = SEARCH_VISUALIZERS["gradient-descent"]();
@@ -405,19 +384,6 @@ for (const id of ["tabu-search"]) {
   }
   const lastDesc = frames[frames.length - 1].description;
   check(`manacher: 最長回文部分文字列(brute-force="${longest}")が報告に含まれる`, lastDesc.includes(longest), lastDesc);
-}
-
-// bisection-method / secant-method: f(x)=x^3-x-2 の根(約1.521380)へ収束
-{
-  const trueRoot = 1.521380;
-  for (const id of ["bisection-method", "secant-method"]) {
-    const frames = SEARCH_VISUALIZERS[id]();
-    checkWellFormed(id, frames);
-    const lastDesc = frames[frames.length - 1].description;
-    const match = lastDesc.match(/-?\d+\.\d+/g);
-    const foundClose = match?.some((numStr) => Math.abs(Number(numStr) - trueRoot) < 0.01);
-    check(`${id}: 真の根(≈${trueRoot})付近の値を報告`, !!foundClose, lastDesc);
-  }
 }
 
 // ===========================================================================
@@ -1118,20 +1084,6 @@ section("DP追加分B: 数値計算・線形代数12件");
   const frames = DP_VISUALIZERS["multivariate-newton-method"]();
   const lastDesc = frames[frames.length - 1].description;
   check("multivariate-newton-method: 既知の解√2≈1.41421に収束", lastDesc.includes("1.41421"), lastDesc);
-}
-{
-  const eulerFrames = eulersMethodSteps();
-  const rkFrames = rungeKuttaMethodSteps();
-  const eErr = parseFloat(eulerFrames[eulerFrames.length - 1].description.match(/誤差(\d+\.\d+)/)?.[1] ?? "NaN");
-  const rkErr = parseFloat(rkFrames[rkFrames.length - 1].description.match(/誤差(\d+\.\d+)/)?.[1] ?? "NaN");
-  check(`eulers-method/runge-kutta-method: RK4の誤差(${rkErr})がオイラー法の誤差(${eErr})より小さい`, rkErr < eErr, `euler=${eErr}, rk4=${rkErr}`);
-}
-{
-  const trapFrames = trapezoidalRuleSteps();
-  const simpFrames = simpsonsRuleSteps();
-  const trapErr = parseFloat(trapFrames[trapFrames.length - 1].description.match(/誤差(\d+\.\d+)/)?.[1] ?? "NaN");
-  const simpErr = parseFloat(simpFrames[simpFrames.length - 1].description.match(/誤差(\d+\.\d+)/)?.[1] ?? "NaN");
-  check(`trapezoidal-rule/simpsons-rule: シンプソンの公式の誤差(${simpErr})が台形則の誤差(${trapErr})より小さい(真の値=${INTEGRATION_TRUE_VALUE.toFixed(4)})`, simpErr < trapErr, `trap=${trapErr}, simpson=${simpErr}`);
 }
 {
   const frames = monteCarloIntegrationSteps();
@@ -2796,10 +2748,10 @@ section("文字表示(ascii-view): 段データ");
 }
 
 // ===========================================================================
-// BAR (3件): 配列の棒グラフで描く情報検索(SimHash)・ゲームの手続き型生成(中点変位・ウォーリー)。
+// BAR (2件): 配列の棒グラフで描く情報検索(SimHash)・ゲームの手続き型生成(ウォーリー。中点変位は plot へ移した)。
 // 定義式どおりに別途書いた再計算(固定シード乱数・FNVハッシュも別実装)と、アルゴリズムごとの性質で確認する。
 // ===========================================================================
-section("BAR (3件): SimHash・中点変位・ウォーリーノイズ");
+section("BAR (2件): SimHash・ウォーリーノイズ");
 {
   const near = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps;
   const lastOf = (registry, id) => {
@@ -2860,35 +2812,6 @@ section("BAR (3件): SimHash・中点変位・ウォーリーノイズ");
     check("simhash: 確定(settled)の印は指紋が1のビットと一致", last.array.every((_, b) => (last.highlight[b] === "settled") === (bitsA[b] === 1)));
     check("simhash: 重み1の語を1つ替えても、合計の絶対値が2を超えるビットは変わらない", sumsA.every((s, b) => Math.abs(s) <= 2 || bitsA[b] === bitsB[b]));
     check("simhash: ハッシュが決定的(同じ語は同じ値)", RANK.tokenHash("graph") === RANK.tokenHash("graph") && RANK.tokenHash("graph") === fnv("graph"));
-  }
-
-  // ---- midpoint-displacement ----
-  {
-    const rng = makeRng(5);
-    const size = 17;
-    const h = Array(size).fill(0);
-    h[0] = 40;
-    h[16] = 60;
-    for (let span = 16, level = 1; span >= 2; span /= 2, level++) {
-      for (let left = 0; left < 16; left += span) {
-        const mid = left + span / 2;
-        const shift = (rng() * 2 - 1) * (40 / 2 ** (level - 1));
-        h[mid] = round2(Math.min(100, Math.max(0, (h[left] + h[left + span]) / 2 + shift)));
-      }
-    }
-    const { frames, last } = lastOf(BAR.BAR_GROUPS.procedural, "midpoint-displacement");
-    check("midpoint-displacement: 最終の高さが参照の中点変位(別実装のLCG)と一致", last.array.every((v, i) => near(v, h[i], 1e-9)), `${last.array}`);
-    check("midpoint-displacement: 両端は最初から最後まで変わらない", frames.every((f) => f.array[0] === 40 && f.array[16] === 60));
-    check("midpoint-displacement: 高さが0〜100に収まる", last.array.every((v) => v >= 0 && v <= 100));
-    let withinBound = true;
-    for (let span = 16, level = 1; span >= 2; span /= 2, level++) {
-      for (let left = 0; left < 16; left += span) {
-        const avg = (last.array[left] + last.array[left + span]) / 2;
-        if (Math.abs(last.array[left + span / 2] - avg) > 40 / 2 ** (level - 1) + 0.01) withinBound = false;
-      }
-    }
-    check("midpoint-displacement: 各中点が「両端の平均 ± 段階ごとの振幅(半分ずつ)」の範囲内", withinBound);
-    check("midpoint-displacement: 中点15個を1つずつ決める(フレームは15+2)", frames.length === 17);
   }
 
   // ---- worley-noise ----

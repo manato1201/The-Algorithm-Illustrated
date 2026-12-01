@@ -24,51 +24,6 @@ function lcg(seed: number): () => number {
 }
 
 // ===========================================================================
-// 中点変位法: 棒=地形の高さ。区間の中点を「両端の平均 + 乱数のずれ」で決め、ずれを半分ずつにして細かくする
-// ===========================================================================
-
-export const MIDPOINT_SIZE = 17;
-export const MIDPOINT_ENDS: [number, number] = [40, 60];
-export const MIDPOINT_AMPLITUDE = 40;
-export const MIDPOINT_SEED = 5;
-
-/** 中点を決める順番([左端, 中点, 右端] の列)。区間を半分ずつにしていく。 */
-export function midpointOrder(size = MIDPOINT_SIZE): { left: number; mid: number; right: number; level: number }[] {
-  const order: { left: number; mid: number; right: number; level: number }[] = [];
-  for (let step = size - 1, level = 1; step >= 2; step /= 2, level++) {
-    for (let left = 0; left + step < size; left += step) {
-      order.push({ left, mid: left + step / 2, right: left + step, level });
-    }
-  }
-  return order;
-}
-
-export function midpointDisplacementSteps(): SearchFrame[] {
-  const rng = lcg(MIDPOINT_SEED);
-  const heights = Array<number>(MIDPOINT_SIZE).fill(0);
-  heights[0] = MIDPOINT_ENDS[0];
-  heights[MIDPOINT_SIZE - 1] = MIDPOINT_ENDS[1];
-  const known: Highlight = { 0: "settled", [MIDPOINT_SIZE - 1]: "settled" };
-  const frames = [frame(heights, { ...known }, `両端の高さ(${MIDPOINT_ENDS.join("と")})だけが決まっている。区間の中点を決めて、だんだん細かくしていく`)];
-  for (const { left, mid, right, level } of midpointOrder()) {
-    const amplitude = MIDPOINT_AMPLITUDE / 2 ** (level - 1);
-    const shift = (rng() * 2 - 1) * amplitude;
-    const average = (heights[left] + heights[right]) / 2;
-    heights[mid] = r2(Math.min(100, Math.max(0, average + shift)));
-    frames.push(
-      frame(
-        heights,
-        { ...known, [left]: "comparing", [right]: "comparing", [mid]: "pivot" },
-        `段階${level}: 点${left}と点${right}の平均${r2(average)}に、±${amplitude}以内のずれ${r2(shift)}を足して、点${mid}を${heights[mid]}にする`,
-      ),
-    );
-    known[mid] = "settled";
-  }
-  frames.push(frame(heights, { ...known }, `完了: ${MIDPOINT_SIZE}点の地形ができた。段階が進むほどずれの幅が半分になり、大きな起伏の上に細かい凹凸が乗る`));
-  return frames;
-}
-
-// ===========================================================================
 // ウォーリーノイズ(1次元): 棒=いちばん近い特徴点までの距離
 // ===========================================================================
 
@@ -107,6 +62,5 @@ export function worleyNoiseSteps(): SearchFrame[] {
 }
 
 export const PROCEDURAL_VISUALIZERS: Record<string, () => SearchFrame[]> = {
-  "midpoint-displacement": midpointDisplacementSteps,
   "worley-noise": worleyNoiseSteps,
 };

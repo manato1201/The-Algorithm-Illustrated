@@ -8,12 +8,18 @@ import type { LegendItem, ReadoutLine } from "./figure-common.ts";
  */
 export type PlotXY = readonly [number, number];
 
-/** 標本点(実数の x)をつないだ曲線。faint は参照用に薄く描く。 */
+/**
+ * 標本点(実数の x)をつないだ曲線。faint は参照用に薄く描く。
+ * state を付けると状態色の線で描く(近似解の折れ線・腕ごとの分布など)。色だけに頼らないよう、
+ * 区別が要る曲線には labelAt(ラベルを置く x)を付けて、曲線の上に名前を書く。
+ */
 export type PlotCurve = {
   id: string;
   label?: string;
   points: PlotXY[];
   tone?: "main" | "faint";
+  state?: StateColorKey;
+  labelAt?: number;
 };
 
 export type PlotPoint = {
@@ -52,6 +58,14 @@ export type PlotArea = {
   label?: string;
 };
 
+/** x ごとの下端・上端で囲む帯(信頼区間など)。points は x の昇順。 */
+export type PlotRibbon = {
+  id: string;
+  points: (readonly [number, number, number])[];
+  state: StateColorKey;
+  label?: string;
+};
+
 /** ラベル付きの縦の目印。 */
 export type PlotMarker = {
   id: string;
@@ -81,6 +95,7 @@ export type PlotFrame = {
   segments: PlotSegment[];
   bands: PlotBand[];
   areas: PlotArea[];
+  ribbons: PlotRibbon[];
   markers: PlotMarker[];
   panels: PlotPanelFrame[];
   readout: ReadoutLine[];
@@ -133,6 +148,7 @@ export function plotFrame(
     segments: [],
     bands: [],
     areas: [],
+    ribbons: [],
     markers: [],
     panels: [],
     readout: [],

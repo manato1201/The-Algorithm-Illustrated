@@ -107,10 +107,20 @@ export function drawFigurePreview(
       ctx.lineTo(pad + w, sy(0));
       ctx.stroke();
     }
-    ctx.strokeStyle = coreColors.text;
+    for (const r of frame.ribbons) {
+      if (r.points.length < 2) continue;
+      ctx.fillStyle = ink(r.state);
+      ctx.globalAlpha = 0.25;
+      ctx.beginPath();
+      r.points.forEach(([px, , hi], i) => (i === 0 ? ctx.moveTo(sx(px), sy(hi)) : ctx.lineTo(sx(px), sy(hi))));
+      [...r.points].reverse().forEach(([px, lo]) => ctx.lineTo(sx(px), sy(lo)));
+      ctx.closePath();
+      ctx.fill();
+    }
     ctx.globalAlpha = 0.75;
     ctx.lineWidth = 1.5;
     for (const c of frame.curves) {
+      ctx.strokeStyle = c.state ? ink(c.state) : coreColors.text;
       ctx.beginPath();
       c.points.forEach(([px, py], i) =>
         i === 0 ? ctx.moveTo(sx(px), sy(py)) : ctx.lineTo(sx(px), sy(py)),

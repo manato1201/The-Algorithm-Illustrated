@@ -241,13 +241,14 @@ export function laneStepKinds(frames: readonly LaneFrame[]): StepKind[] {
 
 // ---- 新しい図の型(plot・hash・field・arraytree。設計書 2026-12-01 §1.5) ----
 
-/** 関数のグラフ: 点・線分・帯・面積・縦の目印の状態(id ごと)。 */
+/** 関数のグラフ: 点・線分・帯・面積・区間の帯・縦の目印の状態(id ごと)。 */
 export function plotEntities(frame: PlotFrame): EntityStates {
   const map: EntityStates = new Map();
   for (const p of frame.points) map.set(`p:${p.id}`, p.state);
   for (const s of frame.segments) map.set(`s:${s.id}`, s.state);
   for (const b of frame.bands) map.set(`b:${b.id}`, b.state);
   for (const a of frame.areas) map.set(`a:${a.id}`, a.state);
+  for (const r of frame.ribbons) map.set(`r:${r.id}`, r.state);
   for (const m of frame.markers) map.set(`m:${m.id}`, m.state);
   return map;
 }

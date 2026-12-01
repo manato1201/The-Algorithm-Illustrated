@@ -68,7 +68,6 @@ const BAR_GROUP_LEGENDS: Record<BarGroup, { key: StateColorKey; label: string }[
 const TARGET_SEARCH_ALGORITHMS = new Set([
   "linear-search",
   "binary-search",
-  "ternary-search",
   "jump-search",
   "interpolation-search",
   "exponential-search",
@@ -78,7 +77,6 @@ const TARGET_SEARCH_ALGORITHMS = new Set([
 /** stateColors.swapping(通常は「交換中」の意味)を別の意味で使うアルゴリズムの凡例ラベル。 */
 const SWAPPING_LEGEND_LABEL: Partial<Record<string, string>> = {
   "sieve-of-eratosthenes": "合成数(篩い落とし済み)",
-  "tabu-search": "タブー(直近訪問済み、移動禁止)",
 };
 
 type SearchVisualizerProps = {

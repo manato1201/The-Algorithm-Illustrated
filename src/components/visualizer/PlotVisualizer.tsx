@@ -52,6 +52,20 @@ function clipLine(p: PlotXY, q: PlotXY, extend: boolean, x: PlotAxis, y: PlotAxi
   ];
 }
 
+/** 折れ線の x での y(線形補間。範囲外は端の値)。 */
+function curveY(points: readonly PlotXY[], x: number): number {
+  if (points.length === 0) return 0;
+  if (x <= points[0][0]) return points[0][1];
+  for (let i = 1; i < points.length; i++) {
+    const [x1, y1] = points[i];
+    if (x <= x1) {
+      const [x0, y0] = points[i - 1];
+      return x1 === x0 ? y1 : y0 + ((x - x0) / (x1 - x0)) * (y1 - y0);
+    }
+  }
+  return points[points.length - 1][1];
+}
+
 function path(points: readonly PlotXY[], sx: Scale, sy: Scale): string {
   return points.map(([x, y], i) => `${i === 0 ? "M" : "L"}${sx(x).toFixed(1)} ${sy(y).toFixed(1)}`).join("");
 }
@@ -100,7 +114,8 @@ function PlotSvg({ frame, meta, width, maxHeight, idPrefix }: { frame: PlotFrame
   const zeroInX = meta.x.min < 0 && meta.x.max > 0;
 
   // ラベルの重なりを避ける: 優先順の高いものから置き、重なるものは省く
-  const placed: Box[] = [];
+  // 縦軸の名前(左上の「↑ f(x)」)も先に場所を取る
+  const placed: Box[] = [{ l: left + 4, r: left + 4 + textWidth(`↑ ${meta.y.label}`, 10) + 4, t: top + 1, b: top + 15 }];
   const markerLabels = frame.markers.map((m, i) => {
     const mx = sx(m.x);
     const w = textWidth(m.label, 10) + 8;
@@ -111,7 +126,11 @@ function PlotSvg({ frame, meta, width, maxHeight, idPrefix }: { frame: PlotFrame
     return { ...m, mx, l, w, y };
   });
 
-  const pointLabels = [...frame.points]
+  // 曲線の名前(labelAt のある曲線)も、点のラベルと同じ置き方で置く(点の印は描かない)
+  const curveTags = frame.curves
+    .filter((c) => c.label && c.labelAt !== undefined)
+    .map((c) => ({ id: `c-${c.id}`, x: c.labelAt as number, y: curveY(c.points, c.labelAt as number), state: c.state ?? ("idle" as StateColorKey), label: c.label, onCurve: true }));
+  const pointLabels = [...frame.points.map((p) => ({ ...p, onCurve: false })), ...curveTags]
     .filter((p) => p.label)
     .sort((a, b) => LABEL_PRIORITY[a.state] - LABEL_PRIORITY[b.state])
     .map((p) => {
@@ -121,12 +140,16 @@ function PlotSvg({ frame, meta, width, maxHeight, idPrefix }: { frame: PlotFrame
       if (p.state === "idle" && frame.points.some((o) => o.id !== p.id && Math.abs(sx(o.x) - px) < 18 && Math.abs(sy(o.y) - py) < 18)) return null;
       const text = p.label as string;
       const w = textWidth(text, 11);
-      const candidates = [
+      const above = [
         { x: px + 8, y: py - 9, anchor: "start" as const },
         { x: px - 8, y: py - 9, anchor: "end" as const },
+      ];
+      const below = [
         { x: px + 8, y: py + 16, anchor: "start" as const },
         { x: px - 8, y: py + 16, anchor: "end" as const },
       ];
+      // 曲線の名前は、曲線(右上がりが多い)に線を横切られないよう、左上・右下を先に試す
+      const candidates = p.onCurve ? [{ x: px - 8, y: py - 12, anchor: "end" as const }, below[0], above[0], below[1]] : [...above, ...below];
       for (const c of candidates) {
         const l = c.anchor === "start" ? c.x : c.x - w;
         const box = { l, r: l + w, t: c.y - 10, b: c.y + 2 };
@@ -181,6 +204,13 @@ function PlotSvg({ frame, meta, width, maxHeight, idPrefix }: { frame: PlotFrame
       </g>
 
       <g clipPath={`url(#${clipId})`}>
+        {frame.ribbons.map((r) => {
+          if (r.points.length < 2) return null;
+          const upper = r.points.map(([x, , hi]) => [x, hi] as const);
+          const lower = [...r.points].reverse().map(([x, lo]) => [x, lo] as const);
+          const d = `${path(upper, sx, sy)}${path(lower, sx, sy).replace(/^M/, "L")}Z`;
+          return <path key={r.id} className={shell.fade} d={d} style={{ fill: stateVar(r.state), opacity: 0.2, stroke: inkVar(r.state), strokeOpacity: 0.7, strokeWidth: 1 }} />;
+        })}
         {frame.bands.map((b) => (
           <g key={b.id}>
             <rect
@@ -205,7 +235,12 @@ function PlotSvg({ frame, meta, width, maxHeight, idPrefix }: { frame: PlotFrame
           return <path key={a.id} className={shell.fade} d={d} style={{ fill: stateVar(a.state), opacity: 0.22, stroke: inkVar(a.state), strokeOpacity: 0.6 }} />;
         })}
         {frame.curves.map((c) => (
-          <path key={c.id} className={c.tone === "faint" ? styles.curveFaint : styles.curve} d={path(c.points, sx, sy)} />
+          <path
+            key={c.id}
+            className={c.tone === "faint" ? styles.curveFaint : styles.curve}
+            d={path(c.points, sx, sy)}
+            style={c.state ? { stroke: inkVar(c.state), opacity: c.tone === "faint" ? 0.55 : 0.95 } : undefined}
+          />
         ))}
         {frame.segments.map((s) => {
           const clipped = clipLine(s.from, s.to, !!s.extend, meta.x, meta.y);

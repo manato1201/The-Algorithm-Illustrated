@@ -9,7 +9,16 @@ import {
   type PlotSegment,
 } from "./plot.ts";
 
+import { ANNEALING_F, ANNEALING_RANGE, LANDSCAPE_Y } from "./plot-landscape.ts";
+import { NUMERIC_PLOTS, NUMERIC_PLOT_META } from "./plot-numeric.ts";
+import { LOCAL_SEARCH_PLOTS, LOCAL_SEARCH_PLOT_META } from "./plot-local-search.ts";
+import { STATS_PLOTS, STATS_PLOT_META } from "./plot-stats.ts";
+
 export type { PlotFrame, PlotMeta } from "./plot.ts";
+export { ANNEALING_F, ANNEALING_RANGE } from "./plot-landscape.ts";
+export * from "./plot-numeric.ts";
+export * from "./plot-local-search.ts";
+export * from "./plot-stats.ts";
 
 /**
  * 関数のグラフの型(kind = "plot")のレジストリ。
@@ -151,9 +160,6 @@ export const newtonMethodSteps = (): PlotFrame[] => newtonRun().frames;
 // 焼きなまし法: 1 次元の多峰な地形の最大化
 // ---------------------------------------------------------------------------
 
-/** 地形(山が 7 つ。大域最大は x ≈ 7.45、開始点は x = 1.45 の小さな山)。 */
-export const ANNEALING_F = (x: number): number => 1.6 * Math.sin(1.9 * x) + 1.0 * Math.sin(4.3 * x + 1) + 0.28 * x;
-export const ANNEALING_RANGE: readonly [number, number] = [0, 10];
 export const ANNEALING_X0 = 1.45;
 export const ANNEALING_SEED = 13;
 export const ANNEALING_ITERATIONS = 36;
@@ -316,6 +322,9 @@ export const simulatedAnnealingSteps = (): PlotFrame[] => annealingRun().frames;
 export const PLOT_VISUALIZERS: Record<string, () => PlotFrame[]> = {
   "newton-method": newtonMethodSteps,
   "simulated-annealing": simulatedAnnealingSteps,
+  ...NUMERIC_PLOTS,
+  ...LOCAL_SEARCH_PLOTS,
+  ...STATS_PLOTS,
 };
 
 export const PLOT_META: Record<string, PlotMeta> = {
@@ -342,9 +351,9 @@ export const PLOT_META: Record<string, PlotMeta> = {
   "simulated-annealing": {
     chips: ["最大化", `開始 x = ${ANNEALING_X0}`, `T₀ = ${ANNEALING_T0}・×${ANNEALING_COOLING} ずつ冷却`, `候補 ±${ANNEALING_STEP}`, `${ANNEALING_ITERATIONS} 回`, `シード ${ANNEALING_SEED}`],
     x: { min: ANNEALING_RANGE[0], max: ANNEALING_RANGE[1], label: "x" },
-    y: { min: -2.5, max: 5.5, label: "f(x)" },
+    y: { min: LANDSCAPE_Y[0], max: LANDSCAPE_Y[1], label: "f(x)" },
     panels: [
-      { id: "score", title: "スコア f(x)(今・最良)", count: ANNEALING_ITERATIONS + 1, xLabel: "反復", y: { min: -2.5, max: 5.5, label: "f(x)" } },
+      { id: "score", title: "スコア f(x)(今・最良)", count: ANNEALING_ITERATIONS + 1, xLabel: "反復", y: { min: LANDSCAPE_Y[0], max: LANDSCAPE_Y[1], label: "f(x)" } },
       { id: "temperature", title: "温度 T", count: ANNEALING_ITERATIONS + 1, xLabel: "反復", y: { min: 0, max: ANNEALING_T0, label: "T" } },
     ],
     legend: [
@@ -354,4 +363,7 @@ export const PLOT_META: Record<string, PlotMeta> = {
       { key: "settled", label: "これまでの最良" },
     ],
   },
+  ...NUMERIC_PLOT_META,
+  ...LOCAL_SEARCH_PLOT_META,
+  ...STATS_PLOT_META,
 };

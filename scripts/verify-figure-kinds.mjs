@@ -7,6 +7,7 @@ import * as HASH from "../src/lib/hash-visualizers.ts";
 import * as FIELD from "../src/lib/field-visualizers.ts";
 import * as ATREE from "../src/lib/arraytree-visualizers.ts";
 import * as VK from "../src/lib/visual-kind.ts";
+import { runPlotMigrationChecks } from "./verify-plot-migration.mjs";
 import { SORT_VISUALIZERS } from "../src/lib/sort-visualizers.ts";
 import { PATHFINDING_VISUALIZERS } from "../src/lib/pathfinding-visualizers.ts";
 import { DP_VISUALIZERS } from "../src/lib/dp-visualizers.ts";
@@ -391,4 +392,7 @@ export function runFigureKindChecks({ check, section, checkWellFormed }) {
     const naiveTree = Array.from({ length: a.length }, (_, k) => naive(k + 2 - lowbit(k + 1), k + 1));
     check("fenwick-tree: 最後のフレームの T の行が、素朴に作った木と一致", same(frames.at(-1).values, naiveTree));
   }
+
+  // plot へ移した 12 件(第 2 弾。verify-plot-migration.mjs)
+  runPlotMigrationChecks({ check, section });
 }
