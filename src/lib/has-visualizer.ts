@@ -11,6 +11,10 @@ import { LANE_VISUALIZERS } from "./lane-visualizers";
 import { SIGNAL_VISUALIZERS } from "./signal-visualizers";
 import { BAR_VISUALIZERS } from "./bar-visualizers";
 import { SCENE3D_VISUALIZERS } from "./scene3d-visualizers";
+import { PLOT_VISUALIZERS } from "./plot-visualizers";
+import { HASH_VISUALIZERS } from "./hash-visualizers";
+import { FIELD_VISUALIZERS } from "./field-visualizers";
+import { ARRAYTREE_VISUALIZERS } from "./arraytree-visualizers";
 
 /**
  * このidに対応する可視化があるかどうか。React componentへの依存を一切持たないため、
@@ -31,6 +35,10 @@ export function hasVisualizer(algorithmId: string): boolean {
     algorithmId in LANE_VISUALIZERS ||
     algorithmId in SIGNAL_VISUALIZERS ||
     algorithmId in BAR_VISUALIZERS ||
-    algorithmId in SCENE3D_VISUALIZERS
+    algorithmId in SCENE3D_VISUALIZERS ||
+    algorithmId in PLOT_VISUALIZERS ||
+    algorithmId in HASH_VISUALIZERS ||
+    algorithmId in FIELD_VISUALIZERS ||
+    algorithmId in ARRAYTREE_VISUALIZERS
   );
 }

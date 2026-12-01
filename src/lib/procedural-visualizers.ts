@@ -69,56 +69,6 @@ export function midpointDisplacementSteps(): SearchFrame[] {
 }
 
 // ===========================================================================
-// パーリンノイズ(1次元): 棒=ノイズの値。格子点ごとの勾配を、なめらかな重みで混ぜる
-// ===========================================================================
-
-export const PERLIN_CELLS = 4;
-export const PERLIN_SAMPLES_PER_CELL = 8;
-export const PERLIN_SEED = 9;
-
-export const perlinFade = (t: number) => t * t * t * (t * (t * 6 - 15) + 10);
-
-export function perlinGradients(): number[] {
-  const rng = lcg(PERLIN_SEED);
-  return Array.from({ length: PERLIN_CELLS + 1 }, () => rng() * 2 - 1);
-}
-
-export function perlinValue(gradients: readonly number[], index: number): number {
-  const cell = Math.min(PERLIN_CELLS - 1, Math.floor(index / PERLIN_SAMPLES_PER_CELL));
-  const t = index / PERLIN_SAMPLES_PER_CELL - cell;
-  const left = gradients[cell] * t;
-  const right = gradients[cell + 1] * (t - 1);
-  const u = perlinFade(t);
-  return left + (right - left) * u;
-}
-
-export function perlinNoiseSteps(): SearchFrame[] {
-  const gradients = perlinGradients();
-  const total = PERLIN_CELLS * PERLIN_SAMPLES_PER_CELL + 1;
-  const values = Array<number>(total).fill(0);
-  const frames = [frame(values, {}, `格子点${PERLIN_CELLS + 1}個にランダムな勾配(${gradients.map((g) => r2(g)).join(", ")})を置き、その間の値をなめらかに補間する。棒はノイズの値`)];
-  const done: Highlight = {};
-  for (let i = 0; i < total; i++) {
-    const cell = Math.min(PERLIN_CELLS - 1, Math.floor(i / PERLIN_SAMPLES_PER_CELL));
-    const t = i / PERLIN_SAMPLES_PER_CELL - cell;
-    values[i] = r2(perlinValue(gradients, i));
-    const onLattice = i % PERLIN_SAMPLES_PER_CELL === 0;
-    frames.push(
-      frame(
-        values,
-        { ...done, [i]: "pivot" },
-        onLattice
-          ? `位置${i}は格子点${i / PERLIN_SAMPLES_PER_CELL}の真上。距離が0なので、値は必ず0になる`
-          : `位置${i}(格子${cell}の中、t=${r2(t)}): 左の勾配から${r2(gradients[cell] * t)}、右の勾配から${r2(gradients[cell + 1] * (t - 1))}。重み${r2(perlinFade(t))}で混ぜて${values[i]}`,
-      ),
-    );
-    done[i] = onLattice ? "settled" : "comparing";
-  }
-  frames.push(frame(values, { ...done }, "完了: 格子点では必ず0を通り、その間をなめらかな曲線でつないだ連続的なノイズができた"));
-  return frames;
-}
-
-// ===========================================================================
 // ウォーリーノイズ(1次元): 棒=いちばん近い特徴点までの距離
 // ===========================================================================
 
@@ -158,6 +108,5 @@ export function worleyNoiseSteps(): SearchFrame[] {
 
 export const PROCEDURAL_VISUALIZERS: Record<string, () => SearchFrame[]> = {
   "midpoint-displacement": midpointDisplacementSteps,
-  "perlin-noise": perlinNoiseSteps,
   "worley-noise": worleyNoiseSteps,
 };

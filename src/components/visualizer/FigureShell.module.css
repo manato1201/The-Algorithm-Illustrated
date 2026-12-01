@@ -1,0 +1,146 @@
+/* 新しい図の型(plot・hash・field・arraytree)の共通の枠。信号・幾何の可視化と同じ並び・同じ見た目にそろえる。 */
+.visualizer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+.chipRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.chip {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-line);
+  border-radius: 4px;
+  padding: var(--space-1) var(--space-2);
+}
+
+/* 図の下の数値の読み取り(ラベル ……… 値)。行数は全フレームの最大に合わせて空けておき、再生中に高さが跳ねないようにする。
+   幅が広ければ 2 列に流す(コンテナの幅で決める。ズームしても列の数は変わらない)。 */
+.readoutWrap {
+  container-type: inline-size;
+  border-top: 1px dashed var(--ascii-frame);
+  background: var(--color-bg-void);
+}
+
+.readout {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: repeat(var(--rows-1), auto);
+  column-gap: var(--space-6);
+  align-content: start;
+  min-height: calc(var(--rows-1) * 1.55em + var(--space-2) * 2);
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  list-style: none;
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1.55;
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+@container (min-width: 34rem) {
+  .readout {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-template-rows: repeat(var(--rows-2), auto);
+    min-height: calc(var(--rows-2) * 1.55em + var(--space-2) * 2);
+  }
+}
+
+.readoutLine {
+  min-width: 0;
+}
+
+.readoutValue {
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.description {
+  font-family: var(--font-mono);
+  font-size: 0.875rem;
+  color: var(--color-accent-amber);
+  min-height: 3em;
+  overflow-wrap: anywhere;
+}
+
+.legendBlock {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-top: var(--space-2);
+  border-top: 1px solid var(--color-line);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-4);
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.legendItem {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+}
+
+/* 印の形(●◆▲■)は、色だけに頼らず状態を区別するためのもの(決めごと表 2.7節) */
+.legendGlyph {
+  width: 1em;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+/* ---- 描画領域の SVG(各型で共通) ---- */
+.stage {
+  position: relative;
+  width: 100%;
+}
+
+/* 縦の上限(--stage-max)を測るための見えない棒。高さだけを持つ。 */
+.probe {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: clamp(240px, var(--stage-max, 560px), 900px);
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.svg {
+  display: block;
+  background: var(--color-bg-void);
+  font-family: var(--font-mono), monospace;
+  font-variant-numeric: tabular-nums;
+  overflow: visible;
+}
+
+/* 位置の移り変わりは transform だけで動かす。動きを減らす設定では globals.css の規則で即時に切り替わる。 */
+.move {
+  transition: transform var(--dur-open) var(--ease-move);
+}
+
+.fade {
+  transition:
+    fill var(--dur-open) var(--ease-move),
+    stroke var(--dur-open) var(--ease-move),
+    opacity var(--dur-open) var(--ease-move);
+}

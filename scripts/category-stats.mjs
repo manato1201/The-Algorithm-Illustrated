@@ -19,6 +19,10 @@ import { LANE_VISUALIZERS } from "../src/lib/lane-visualizers.ts";
 import { SIGNAL_VISUALIZERS } from "../src/lib/signal-visualizers.ts";
 import { BAR_VISUALIZERS } from "../src/lib/bar-visualizers.ts";
 import { SCENE3D_VISUALIZERS } from "../src/lib/scene3d-visualizers.ts";
+import { PLOT_VISUALIZERS } from "../src/lib/plot-visualizers.ts";
+import { HASH_VISUALIZERS } from "../src/lib/hash-visualizers.ts";
+import { FIELD_VISUALIZERS } from "../src/lib/field-visualizers.ts";
+import { ARRAYTREE_VISUALIZERS } from "../src/lib/arraytree-visualizers.ts";
 
 // src/lib/has-visualizer.ts と同じ判定(レジストリのキーに含まれるか)。
 // 新しい可視化kindを追加したら、has-visualizer.ts・algorithm-worker.ts・AlgorithmVisualizer.tsx と一緒にここにも足す。
@@ -36,6 +40,10 @@ const REGISTRIES = [
   SIGNAL_VISUALIZERS,
   BAR_VISUALIZERS,
   SCENE3D_VISUALIZERS,
+  PLOT_VISUALIZERS,
+  HASH_VISUALIZERS,
+  FIELD_VISUALIZERS,
+  ARRAYTREE_VISUALIZERS,
 ];
 const hasVisualizer = (id) => REGISTRIES.some((registry) => id in registry);
 

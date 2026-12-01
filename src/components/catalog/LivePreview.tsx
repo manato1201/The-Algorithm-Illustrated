@@ -8,6 +8,7 @@ import { lerp, mixColor } from "@/lib/color-mix";
 import { stateColors, type StateColorKey } from "@/lib/design-tokens";
 import type { GridCellState } from "@/lib/pathfinding-visualizers";
 import { useMediaQuery } from "@/lib/use-media-query";
+import { drawFigurePreview, loadFigurePreview, type FigurePreview } from "./figure-preview";
 
 /** ソート・探索の棒グラフ系フレーム(array+highlight)。 */
 type BarFrame = {
@@ -18,7 +19,9 @@ type BarFrame = {
 type GridFrame = { cellStates: GridCellState[][] };
 
 type Loaded =
-  { kind: "bars"; frames: BarFrame[] } | { kind: "grid"; frames: GridFrame[] };
+  | { kind: "bars"; frames: BarFrame[] }
+  | { kind: "grid"; frames: GridFrame[] }
+  | { kind: "figure"; frames: unknown[]; figure: FigurePreview };
 
 /** プレビュー用の入力(ソート)。画面の可視化と同じ並びの先頭を使う。 */
 const PREVIEW_ARRAY = [62, 11, 88, 34, 5, 77, 23, 45, 90, 8, 56, 41];
@@ -37,7 +40,8 @@ function thin<T>(frames: T[]): T[] {
 /**
  * idに対応する可視化のフレーム列を、必要になった時点で動的に読み込んで生成する。
  * カタログのバンドルに可視化ロジックを抱え込まないよう、種類ごとに別チャンクにしている。
- * 対応しているのは、小さく表示しても意味が伝わる3種類(ソート・探索の棒、経路探索のグリッド)。
+ * 対応しているのは、小さく表示しても意味が伝わる種類(ソート・探索の棒、経路探索のグリッド、
+ * 関数のグラフ・ハッシュ表・画像のマス・配列と木)。
  */
 async function loadFrames(id: string): Promise<Loaded | null> {
   const sort = await import("@/lib/sort-visualizers");
@@ -55,6 +59,8 @@ async function loadFrames(id: string): Promise<Loaded | null> {
   if (id in pathfinding.PATHFINDING_VISUALIZERS) {
     return { kind: "grid", frames: thin(pathfinding.PATHFINDING_VISUALIZERS[id]()) };
   }
+  const figure = await loadFigurePreview(id, thin);
+  if (figure) return { kind: "figure", frames: figure.frames, figure };
   return null;
 }
 
@@ -154,7 +160,9 @@ export function LivePreview({
     // hero は上端にHUD(文字)が乗る。図がそこへ届かないよう、HUDの高さ分を空けて描く。
     const hudBand = variant === "hero" ? 28 : 0;
 
-    if (loaded.kind === "bars") {
+    if (loaded.kind === "figure") {
+      drawFigurePreview(ctx, loaded.figure, Math.min(shownStep, loaded.frames.length - 1), width, height, hudBand);
+    } else if (loaded.kind === "bars") {
       const frame = loaded.frames[shownStep];
       const fromFrame = loaded.frames[tween.from];
       if (!frame) return;

@@ -572,156 +572,7 @@ export function sieveOfEratosthenesSteps(): SearchFrame[] {
   return frames;
 }
 
-/** フェニック木(Binary Indexed Tree)のデモ用データ(8要素、負の値も含む)。 */
-export const FENWICK_DATA = [3, 2, -1, 6, 5, 4, -3, 3];
-export const FENWICK_QUERY_INDEX = 6;
-
-function fenwickLowbit(x: number): number {
-  return x & -x;
-}
-
-/**
- * フェニック木(Binary Indexed Tree)の構築と累積和クエリのステップ列を生成する。
- * 内部の配列は1-indexedで、更新はidx += lowbit(idx)、クエリはidx -= lowbit(idx)という
- * ビット演算だけでO(log n)個の位置だけを辿る。セグメント木よりも省メモリ・省コードで
- * 「点更新+区間(累積)和」を実現できるのが最大の特徴。
- */
-export function fenwickTreeSteps(): SearchFrame[] {
-  const n = FENWICK_DATA.length;
-  const bit = new Array(n + 1).fill(0);
-  const displayArray = () => bit.slice(1);
-
-  const frames: SearchFrame[] = [
-    frame(displayArray(), {}, `フェニック木(Binary Indexed Tree)を構築開始。元データ: [${FENWICK_DATA.join(", ")}]`),
-  ];
-
-  for (let i = 1; i <= n; i++) {
-    const delta = FENWICK_DATA[i - 1];
-    let idx = i;
-    const touched: number[] = [];
-    while (idx <= n) {
-      bit[idx] += delta;
-      touched.push(idx);
-      idx += fenwickLowbit(idx);
-    }
-    const highlight: Partial<Record<number, StateColorKey>> = {};
-    touched.forEach((t) => {
-      highlight[t - 1] = "pivot";
-    });
-    frames.push(
-      frame(
-        displayArray(),
-        highlight,
-        `データ[${i - 1}]=${delta}を反映: 位置${touched.map((t) => t - 1).join(" → ")}を更新(各位置にlowbit(i)を足して次の更新先へジャンプ)`,
-      ),
-    );
-  }
-
-  frames.push(frame(displayArray(), {}, "構築完了。ここから累積和クエリ(prefix sum)を実行する"));
-
-  let queryIdx = FENWICK_QUERY_INDEX;
-  let sum = 0;
-  const queryTouched: number[] = [];
-  while (queryIdx > 0) {
-    sum += bit[queryIdx];
-    queryTouched.push(queryIdx);
-    queryIdx -= fenwickLowbit(queryIdx);
-  }
-  const queryHighlight: Partial<Record<number, StateColorKey>> = {};
-  queryTouched.forEach((t) => {
-    queryHighlight[t - 1] = "comparing";
-  });
-  frames.push(
-    frame(
-      displayArray(),
-      queryHighlight,
-      `累積和クエリ: 1〜${FENWICK_QUERY_INDEX}番目の合計を求める。位置${queryTouched.map((t) => t - 1).join(" → ")}を辿って加算(各位置からlowbit(i)を引いて次の位置へ)`,
-    ),
-  );
-
-  const finalHighlight: Partial<Record<number, StateColorKey>> = {};
-  queryTouched.forEach((t) => {
-    finalHighlight[t - 1] = "settled";
-  });
-  frames.push(frame(displayArray(), finalHighlight, `計算完了。累積和(1〜${FENWICK_QUERY_INDEX}番目) = ${sum}`));
-
-  return frames;
-}
-
-export const BLOOM_FILTER_SIZE = 16;
-export const BLOOM_FILTER_INSERT_ITEMS = [5, 12, 23];
-export const BLOOM_FILTER_QUERY_ITEMS = [12, 8, 7];
-
-function bloomHashes(x: number, size: number): number[] {
-  return [x % size, (x * 3 + 7) % size, (x * 5 + 11) % size];
-}
-
-/**
- * ブルームフィルタのステップ列を生成する。ビット配列に対して複数のハッシュ関数(ここでは3つ)
- * で計算した位置のビットを立てるだけで要素を「追加」し、クエリ時は全てのハッシュ位置の
- * ビットが立っているかを見るだけで「含まれている可能性」を判定する。
- * 1つでもビットが0なら確実に未追加(偽陰性はゼロ)だが、全てのビットが1でも
- * 他の要素のハッシュ位置と偶然重なっただけの場合がある(偽陽性はありうる)
- * ——この非対称性が、正確な集合ではなく「メンバーシップの確率的近似」と呼ばれる理由。
- */
-export function bloomFilterSteps(): SearchFrame[] {
-  const size = BLOOM_FILTER_SIZE;
-  const bits = new Array(size).fill(0);
-
-  const frames: SearchFrame[] = [
-    frame(bits, {}, `ブルームフィルタを開始。ビット配列(サイズ${size})を全て0で初期化`),
-  ];
-
-  for (const item of BLOOM_FILTER_INSERT_ITEMS) {
-    const positions = bloomHashes(item, size);
-    const highlight: Partial<Record<number, StateColorKey>> = {};
-    positions.forEach((p) => {
-      highlight[p] = "pivot";
-    });
-    frames.push(
-      frame([...bits], highlight, `要素${item}を追加: 3つのハッシュ関数で位置${positions.join(", ")}を計算`),
-    );
-    positions.forEach((p) => {
-      bits[p] = 1;
-    });
-    frames.push(frame([...bits], highlight, `位置${positions.join(", ")}のビットを1に立てる`));
-  }
-
-  frames.push(frame([...bits], {}, `追加完了。追加した要素: ${BLOOM_FILTER_INSERT_ITEMS.join(", ")}`));
-
-  for (const item of BLOOM_FILTER_QUERY_ITEMS) {
-    const positions = bloomHashes(item, size);
-    const highlight: Partial<Record<number, StateColorKey>> = {};
-    positions.forEach((p) => {
-      highlight[p] = "comparing";
-    });
-    frames.push(frame([...bits], highlight, `要素${item}をクエリ: 位置${positions.join(", ")}を確認`));
-
-    const allSet = positions.every((p) => bits[p] === 1);
-    const isActuallyInserted = BLOOM_FILTER_INSERT_ITEMS.includes(item);
-    const resultHighlight: Partial<Record<number, StateColorKey>> = {};
-    positions.forEach((p) => {
-      resultHighlight[p] = allSet ? "settled" : "swapping";
-    });
-    let verdict: string;
-    if (!allSet) {
-      verdict = "少なくとも1つのビットが0 → 確実に未追加(偽陰性は絶対に起きない)";
-    } else if (isActuallyInserted) {
-      verdict = "全てのビットが1 → 追加済みの可能性が高いと判定(実際に追加済みなので正しい判定=真陽性)";
-    } else {
-      verdict = "全てのビットが1 → 追加済みの可能性が高いと判定(しかし実際は未追加 = 偽陽性!他の要素のハッシュ位置と偶然重なった)";
-    }
-    frames.push(frame([...bits], resultHighlight, `要素${item}: ${verdict}`));
-  }
-
-  frames.push(
-    frame([...bits], {}, "計算完了。ブルームフィルタは「偽陰性はゼロ、偽陽性はありうる」集合メンバーシップの確率的データ構造"),
-  );
-
-  return frames;
-}
-
-/** 山登り法・焼きなまし法のデモ用の地形(局所最適6が複数、大域最適15が1箇所)。 */
+/** 山登り法・タブー探索のデモ用の地形(局所最適6が複数、大域最適15が1箇所)。 */
 export const HILL_CLIMBING_LANDSCAPE = [3, 5, 4, 8, 6, 9, 12, 10, 7, 5, 3, 6, 11, 15, 13, 8];
 export const HILL_CLIMBING_START = 4;
 
@@ -770,87 +621,6 @@ export function hillClimbingSteps(): SearchFrame[] {
       landscape,
       { [pos]: "settled" },
       `計算完了。到達した位置=${pos}(高さ${landscape[pos]})。地形全体の最大値は${Math.max(...landscape)}(位置${landscape.indexOf(Math.max(...landscape))})なので、${landscape[pos] === Math.max(...landscape) ? "たまたま大域最適に到達できた" : "局所最適に陥り、大域最適を見逃した"}`,
-    ),
-  );
-
-  return frames;
-}
-
-/** 決定論的な乱数列を生成する線形合同法(LCG)。焼きなまし法の受理判定を再現可能にするために使う。 */
-function createLcg(seed: number): () => number {
-  let state = seed;
-  return () => {
-    state = (state * 1103515245 + 12345) % 2147483648;
-    return state / 2147483648;
-  };
-}
-
-export const SIMULATED_ANNEALING_LANDSCAPE = HILL_CLIMBING_LANDSCAPE;
-export const SIMULATED_ANNEALING_START = 4;
-export const SIMULATED_ANNEALING_SEED = 92;
-export const SIMULATED_ANNEALING_ITERATIONS = 20;
-
-/**
- * 焼きなまし法(シミュレーテッド・アニーリング)のステップ列を生成する。山登り法と同じ地形・
- * 同じ開始位置を使い、違いを対比できるようにしている。改善する移動は必ず受理するが、
- * 悪化する移動も確率exp(Δ/温度)で受理することで、山登り法なら止まってしまう局所最適から
- * 抜け出せる可能性がある。温度を反復のたびに下げていく(冷却)ことで、序盤は探索的に、
- * 終盤は山登り法に近い挙動へと収束させる。乱数は再現性のため決定論的なLCGを使う。
- */
-export function simulatedAnnealingSteps(): SearchFrame[] {
-  const landscape = SIMULATED_ANNEALING_LANDSCAPE;
-  const rng = createLcg(SIMULATED_ANNEALING_SEED);
-  let pos = SIMULATED_ANNEALING_START;
-  let best = pos;
-  let temperature = 10;
-
-  const frames: SearchFrame[] = [
-    frame(
-      landscape,
-      { [pos]: "pivot" },
-      `焼きなまし法を開始。開始位置=${pos}(高さ${landscape[pos]})、初期温度=${temperature}`,
-    ),
-  ];
-
-  for (let iter = 1; iter <= SIMULATED_ANNEALING_ITERATIONS; iter++) {
-    const goRight = rng() < 0.5;
-    const candidate = goRight ? pos + 1 : pos - 1;
-    if (candidate < 0 || candidate >= landscape.length) {
-      temperature *= 0.85;
-      continue;
-    }
-
-    const delta = landscape[candidate] - landscape[pos];
-    let accepted: boolean;
-    if (delta >= 0) {
-      accepted = true;
-    } else {
-      const acceptProb = Math.exp(delta / temperature);
-      accepted = rng() < acceptProb;
-    }
-
-    frames.push(
-      frame(
-        landscape,
-        { [pos]: "comparing", [candidate]: "comparing" },
-        `[反復${iter}] 温度${temperature.toFixed(2)}: 位置${candidate}(高さ${landscape[candidate]})を検討。差分Δ=${delta} → ${accepted ? "受理" : "却下"}${delta < 0 && accepted ? "(悪化するが確率的に受理)" : ""}`,
-      ),
-    );
-
-    if (accepted) {
-      pos = candidate;
-      if (landscape[pos] > landscape[best]) best = pos;
-      frames.push(frame(landscape, { [pos]: "pivot", [best]: "settled" }, `位置${pos}(高さ${landscape[pos]})に移動`));
-    }
-
-    temperature *= 0.85;
-  }
-
-  frames.push(
-    frame(
-      landscape,
-      { [best]: "settled" },
-      `計算完了(${SIMULATED_ANNEALING_ITERATIONS}回反復)。これまでで最も高かった位置=${best}(高さ${landscape[best]})。地形全体の最大値は${Math.max(...landscape)}`,
     ),
   );
 
@@ -1140,9 +910,6 @@ export function manacherSteps(): SearchFrame[] {
 function rootFindingFunction(x: number): number {
   return x ** 3 - x - 2;
 }
-function rootFindingDerivative(x: number): number {
-  return 3 * x ** 2 - 1;
-}
 const ROOT_FINDING_TRUE_ROOT = 1.52138;
 const ROOT_FINDING_X_MIN = 0;
 const ROOT_FINDING_X_MAX = 3;
@@ -1155,46 +922,6 @@ export const ROOT_FINDING_LANDSCAPE: number[] = Array.from({ length: ROOT_FINDIN
 function rootFindingXToIndex(x: number): number {
   const t = (x - ROOT_FINDING_X_MIN) / (ROOT_FINDING_X_MAX - ROOT_FINDING_X_MIN);
   return Math.min(ROOT_FINDING_SAMPLES - 1, Math.max(0, Math.round(t * (ROOT_FINDING_SAMPLES - 1))));
-}
-
-export const NEWTON_METHOD_START = 1.5;
-export const NEWTON_METHOD_ITERATIONS = 5;
-
-/**
- * ニュートン法のステップ列を生成する。現在の推定値における接線がx軸と交わる点を
- * 次の推定値とすることを繰り返す。2次収束のため、わずか数回の反復で真の根に
- * 到達することを可視化する。
- */
-export function newtonMethodSteps(): SearchFrame[] {
-  const landscape = ROOT_FINDING_LANDSCAPE;
-  let x = NEWTON_METHOD_START;
-  const frames: SearchFrame[] = [
-    frame(landscape, { [rootFindingXToIndex(x)]: "pivot" }, `ニュートン法を開始。初期値x=${x.toFixed(4)}`),
-  ];
-
-  for (let iter = 1; iter <= NEWTON_METHOD_ITERATIONS; iter++) {
-    const fx = rootFindingFunction(x);
-    const fpx = rootFindingDerivative(x);
-    const nextX = x - fx / fpx;
-    frames.push(
-      frame(
-        landscape,
-        { [rootFindingXToIndex(x)]: "comparing" },
-        `[反復${iter}] f(${x.toFixed(4)})=${fx.toFixed(4)}, f'(${x.toFixed(4)})=${fpx.toFixed(4)} → 次の推定値=${nextX.toFixed(4)}`,
-      ),
-    );
-    x = nextX;
-    frames.push(frame(landscape, { [rootFindingXToIndex(x)]: "pivot" }, `x=${x.toFixed(4)}に更新(接線とx軸の交点)`));
-  }
-
-  frames.push(
-    frame(
-      landscape,
-      { [rootFindingXToIndex(x)]: "settled" },
-      `計算完了。収束した根の近似値=${x.toFixed(6)}(真の根≈${ROOT_FINDING_TRUE_ROOT})`,
-    ),
-  );
-  return frames;
 }
 
 export const BISECTION_METHOD_A = 1;
@@ -1758,119 +1485,6 @@ export function countMinSketchSteps(): SearchFrame[] {
   return frames;
 }
 
-export const CUCKOO_HASHING_SIZE = 5;
-export const CUCKOO_HASHING_KEYS = [24, 2, 6, 4, 27, 20];
-
-function cuckooHashingH1(key: number, size: number): number {
-  return key % size;
-}
-function cuckooHashingH2(key: number, size: number): number {
-  return (3 * key + 2) % size;
-}
-
-/**
- * カッコウハッシュ法のステップ列を生成する。2つのテーブルT1・T2を1本の配列に連結して表示する
- * (表示位置0〜size-1がT1、size〜2×size-1がT2)。キーをT1のh1(key)に置こうとして先住者がいれば、
- * その先住者を追い出してT2のh2(先住者)へ、そこでも先住者がいればさらに追い出してT1へ……という
- * 玉突き(cuckoo eviction)を、追い出された「今動いているキー」をハイライトしながら1手ずつ辿る。
- * この例ではキー4・27の挿入時に実際に追い出しの連鎖が発生し、最終的に全キーがどちらかの
- * テーブルに収まることで、探索が常に高々2箇所の参照で済むという性質を確認できる。
- */
-export function cuckooHashingSteps(): SearchFrame[] {
-  const size = CUCKOO_HASHING_SIZE;
-  const table1: (number | null)[] = new Array(size).fill(null);
-  const table2: (number | null)[] = new Array(size).fill(null);
-  const maxLoop = Math.max(size, 8);
-
-  const displayArray = () => [...table1.map((v) => v ?? 0), ...table2.map((v) => v ?? 0)];
-  const t1Pos = (i: number) => i;
-  const t2Pos = (i: number) => size + i;
-
-  const frames: SearchFrame[] = [
-    frame(
-      displayArray(),
-      {},
-      `カッコウハッシュ法を開始。T1(表示位置0〜${size - 1})とT2(表示位置${size}〜${2 * size - 1})、サイズ${size}を用意`,
-    ),
-  ];
-
-  for (const key of CUCKOO_HASHING_KEYS) {
-    let cur = key;
-    let useTable1 = true;
-    let evicted = false;
-    frames.push(frame(displayArray(), {}, `キー${key}を挿入開始`));
-
-    for (let i = 0; i < maxLoop; i++) {
-      if (useTable1) {
-        const idx = cuckooHashingH1(cur, size);
-        const pos = t1Pos(idx);
-        if (table1[idx] === null) {
-          table1[idx] = cur;
-          frames.push(
-            frame(
-              displayArray(),
-              { [pos]: "settled" },
-              `T1[${idx}]は空き → キー${cur}を配置${evicted ? "(追い出しの連鎖が完了)" : ""}`,
-            ),
-          );
-          break;
-        }
-        const displaced = table1[idx] as number;
-        table1[idx] = cur;
-        frames.push(
-          frame(
-            displayArray(),
-            { [pos]: "swapping" },
-            `T1[${idx}]は既にキー${displaced}で占有 → キー${cur}を配置し、キー${displaced}を追い出す`,
-          ),
-        );
-        cur = displaced;
-        evicted = true;
-      } else {
-        const idx = cuckooHashingH2(cur, size);
-        const pos = t2Pos(idx);
-        if (table2[idx] === null) {
-          table2[idx] = cur;
-          frames.push(
-            frame(
-              displayArray(),
-              { [pos]: "settled" },
-              `T2[${idx}]は空き → 追い出されたキー${cur}を配置${evicted ? "(追い出しの連鎖が完了)" : ""}`,
-            ),
-          );
-          break;
-        }
-        const displaced = table2[idx] as number;
-        table2[idx] = cur;
-        frames.push(
-          frame(
-            displayArray(),
-            { [pos]: "swapping" },
-            `T2[${idx}]は既にキー${displaced}で占有 → キー${cur}を配置し、キー${displaced}を追い出す(T1へ玉突き)`,
-          ),
-        );
-        cur = displaced;
-        evicted = true;
-      }
-      useTable1 = !useTable1;
-    }
-  }
-
-  const finalHighlight: Partial<Record<number, StateColorKey>> = {};
-  displayArray().forEach((v, idx) => {
-    if (v !== 0) finalHighlight[idx] = "settled";
-  });
-  frames.push(
-    frame(
-      displayArray(),
-      finalHighlight,
-      `挿入完了。全てのキー[${CUCKOO_HASHING_KEYS.join(", ")}]がT1・T2のいずれかに格納され、探索は常に高々2箇所の参照だけで済む`,
-    ),
-  );
-
-  return frames;
-}
-
 /** レジスタ数m=2^b個(b=3 → m=8)。相異なる要素数はHYPERLOGLOG_DISTINCT_COUNT件。 */
 export const HYPERLOGLOG_B = 3;
 export const HYPERLOGLOG_SEED = 133;
@@ -2254,15 +1868,11 @@ export const SEARCH_VISUALIZERS: Record<string, () => SearchFrame[]> = {
   "fibonacci-search": fibonacciSearchSteps,
   kadane: kadaneSteps,
   "sieve-of-eratosthenes": sieveOfEratosthenesSteps,
-  "fenwick-tree": fenwickTreeSteps,
-  "bloom-filter": bloomFilterSteps,
   "hill-climbing": hillClimbingSteps,
-  "simulated-annealing": simulatedAnnealingSteps,
   "tabu-search": tabuSearchSteps,
   "gradient-descent": gradientDescentSteps,
   knn: knnSteps,
   manacher: manacherSteps,
-  "newton-method": newtonMethodSteps,
   "bisection-method": bisectionMethodSteps,
   "secant-method": secantMethodSteps,
   "eulers-method": eulersMethodSteps,
@@ -2272,7 +1882,6 @@ export const SEARCH_VISUALIZERS: Record<string, () => SearchFrame[]> = {
   "monte-carlo-integration": monteCarloIntegrationSteps,
   "sqrt-decomposition": sqrtDecompositionSteps,
   "count-min-sketch": countMinSketchSteps,
-  "cuckoo-hashing": cuckooHashingSteps,
   hyperloglog: hyperloglogSteps,
   "two-pointers-sliding-window": twoPointersSlidingWindowSteps,
   "boyer-moore-majority-vote": boyerMooreMajorityVoteSteps,

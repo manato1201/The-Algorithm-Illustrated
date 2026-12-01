@@ -8,6 +8,10 @@ import type { GridCellState, GridFrame } from "@/lib/pathfinding-visualizers";
 import type { StringMatchFrame } from "@/lib/string-visualizers";
 import type { TreeFrame } from "@/lib/tree-visualizers";
 import type { TrieFrame } from "@/lib/trie-visualizer";
+import type { PlotFrame } from "@/lib/plot";
+import type { HashFrame } from "@/lib/hash";
+import type { FieldFrame } from "@/lib/field";
+import type { ArrayTreeFrame } from "@/lib/arraytree";
 
 /**
  * 下部タイムライン(IMPROVEMENT_DESIGN_2026-10 U1)用の、1ステップあたりの状態種別。
@@ -233,4 +237,49 @@ export function laneStepKinds(frames: readonly LaneFrame[]): StepKind[] {
     );
     return newlyFinished ? "settled" : "comparing";
   });
+}
+
+// ---- 新しい図の型(plot・hash・field・arraytree。設計書 2026-12-01 §1.5) ----
+
+/** 関数のグラフ: 点・線分・帯・面積・縦の目印の状態(id ごと)。 */
+export function plotEntities(frame: PlotFrame): EntityStates {
+  const map: EntityStates = new Map();
+  for (const p of frame.points) map.set(`p:${p.id}`, p.state);
+  for (const s of frame.segments) map.set(`s:${s.id}`, s.state);
+  for (const b of frame.bands) map.set(`b:${b.id}`, b.state);
+  for (const a of frame.areas) map.set(`a:${a.id}`, a.state);
+  for (const m of frame.markers) map.set(`m:${m.id}`, m.state);
+  return map;
+}
+
+/** ハッシュ表: マス(行・添字)とキーの状態。追い出しの連鎖の矢印も数える。 */
+export function hashEntities(frame: HashFrame): EntityStates {
+  const map: EntityStates = new Map();
+  for (const row of frame.rows) {
+    row.slots.forEach((slot, i) => {
+      if (slot.state !== "idle") map.set(`${row.id}:${i}`, slot.state);
+    });
+  }
+  for (const key of frame.keys) if (key.state !== "idle") map.set(`k:${key.id}`, key.state);
+  frame.links.forEach((link, i) => map.set(`l:${i}`, link.state));
+  return map;
+}
+
+/** 画像のマス: 枠・矢印・点の状態(値の濃淡は状態ではないので数えない)。 */
+export function fieldEntities(frame: FieldFrame): EntityStates {
+  const map: EntityStates = new Map();
+  for (const o of frame.outlines) map.set(`o:${o.r},${o.c}`, o.state);
+  frame.arrows.forEach((a, i) => map.set(`a:${i}`, a.state));
+  frame.points.forEach((p, i) => map.set(`p:${i}`, p.state));
+  return map;
+}
+
+/** 配列と暗黙の木: 添字ごとの状態と、強調した親子の線。 */
+export function arrayTreeEntities(frame: ArrayTreeFrame): EntityStates {
+  const map: EntityStates = new Map();
+  for (const [index, kind] of Object.entries(frame.states)) {
+    if (kind && kind !== "idle") map.set(index, kind);
+  }
+  for (const e of frame.edges) map.set(`e:${e.parent}-${e.child}`, e.state);
+  return map;
 }

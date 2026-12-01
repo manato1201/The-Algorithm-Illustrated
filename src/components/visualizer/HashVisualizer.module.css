@@ -1,0 +1,49 @@
+/* ハッシュ表・ビット列の型(hash)。描画領域は常にダーク(data-surface="dark")。 */
+.sectionTitle,
+.rowLabel {
+  fill: var(--color-text-muted);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.keyBox {
+  stroke-width: 1;
+  stroke-dasharray: 3 2;
+}
+
+.keyText {
+  fill: var(--color-text);
+}
+
+.keyNote {
+  fill: var(--color-text-muted);
+  font-size: 9px;
+}
+
+.slot {
+  shape-rendering: crispEdges;
+}
+
+.slotValue {
+  font-weight: 600;
+}
+
+.slotIndex {
+  fill: var(--color-text-muted);
+  font-size: 9px;
+  opacity: 0.8;
+}
+
+.slotNote {
+  font-size: 9px;
+}
+
+.linkBadge {
+  fill: var(--color-bg-void);
+  stroke-width: 1.25;
+}
+
+.linkText {
+  font-size: 9px;
+  font-weight: 600;
+}

@@ -78,7 +78,6 @@ const TARGET_SEARCH_ALGORITHMS = new Set([
 /** stateColors.swapping(通常は「交換中」の意味)を別の意味で使うアルゴリズムの凡例ラベル。 */
 const SWAPPING_LEGEND_LABEL: Partial<Record<string, string>> = {
   "sieve-of-eratosthenes": "合成数(篩い落とし済み)",
-  "bloom-filter": "確実に未追加、または偽陽性",
   "tabu-search": "タブー(直近訪問済み、移動禁止)",
 };
 

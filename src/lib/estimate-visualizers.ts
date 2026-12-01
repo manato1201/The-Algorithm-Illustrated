@@ -446,79 +446,6 @@ export function thompsonRun(): ThompsonRun {
 
 export const thompsonSamplingSteps = (): SearchFrame[] => thompsonRun().frames;
 
-// ===========================================================================
-// ブレゼンハムの線分描画: 棒=各 x 列で塗るピクセルの y。誤差項(整数)の符号で y を進めるか決める
-// ===========================================================================
-
-export const BRESENHAM_LINE = { x0: 0, y0: 0, x1: 15, y1: 6 };
-
-export function bresenhamPoints(x0: number, y0: number, x1: number, y1: number): [number, number][] {
-  const points: [number, number][] = [];
-  const dx = Math.abs(x1 - x0);
-  const dy = -Math.abs(y1 - y0);
-  const sx = x0 < x1 ? 1 : -1;
-  const sy = y0 < y1 ? 1 : -1;
-  let err = dx + dy;
-  for (;;) {
-    points.push([x0, y0]);
-    if (x0 === x1 && y0 === y1) break;
-    const e2 = 2 * err;
-    if (e2 >= dy) {
-      err += dy;
-      x0 += sx;
-    }
-    if (e2 <= dx) {
-      err += dx;
-      y0 += sy;
-    }
-  }
-  return points;
-}
-
-export function bresenhamSteps(): SearchFrame[] {
-  const { x0, y0, x1, y1 } = BRESENHAM_LINE;
-  const dx = x1 - x0;
-  const dy = y1 - y0;
-  const columns = dx + 1;
-  const bars = Array<number>(columns).fill(0);
-  const done: Highlight = {};
-  const frames = [
-    frame(
-      bars,
-      {},
-      `(${x0}, ${y0}) から (${x1}, ${y1}) への線分を、x の列ごとに「塗る行 y」で決める(棒=y)。理想の線は y = ${dy}/${dx}·x。浮動小数点は使わず、誤差項 e = 2·Δy·x − 2·Δx·y + Δx を整数で更新し、e の符号で y を進めるかを決める`,
-    ),
-  ];
-  let y = y0;
-  let e = 2 * dy - dx;
-  for (let x = x0; x <= x1; x++) {
-    bars[x - x0] = y;
-    const ideal = (dy * (x - x0)) / dx + y0;
-    const step = e > 0 && x < x1;
-    frames.push(
-      frame(
-        bars,
-        { ...done, [x - x0]: "pivot" },
-        `x=${x}: y=${y} を塗る(理想の y=${ideal.toFixed(2)}、ずれ ${(y - ideal).toFixed(2)})。誤差 e=${e} ${step ? `> 0 なので、次の列では y を1つ進め、e を ${e} + 2(Δy−Δx) = ${e + 2 * (dy - dx)} に` : x < x1 ? `≤ 0 なので、次の列も同じ y。e を ${e} + 2Δy = ${e + 2 * dy} に` : "(終点)"}`,
-      ),
-    );
-    done[x - x0] = "settled";
-    if (e > 0) {
-      y++;
-      e -= 2 * dx;
-    }
-    e += 2 * dy;
-  }
-  frames.push(
-    frame(
-      bars,
-      { ...done },
-      `完了: ${columns}個のピクセルを、整数の加減算と符号の判定だけで選んだ。どの列でも、理想の線からのずれは半ピクセル以内。始点・終点を厳密に通る`,
-    ),
-  );
-  return frames;
-}
-
 export const ESTIMATE_VISUALIZERS: Record<string, () => SearchFrame[]> = {
   "sprague-grundy-nim": spragueGrundySteps,
   "isolation-forest": isolationForestSteps,
@@ -526,5 +453,4 @@ export const ESTIMATE_VISUALIZERS: Record<string, () => SearchFrame[]> = {
   "stride-scheduling": strideSchedulingSteps,
   "ucb1-bandit": ucb1Steps,
   "thompson-sampling": thompsonSamplingSteps,
-  "bresenham-line-algorithm": bresenhamSteps,
 };

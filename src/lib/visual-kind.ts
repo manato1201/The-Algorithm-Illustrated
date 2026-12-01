@@ -11,6 +11,10 @@ import { GEOMETRY_VISUALIZERS } from "./geometry-visualizers.ts";
 import { LANE_VISUALIZERS } from "./lane-visualizers.ts";
 import { SIGNAL_VISUALIZERS } from "./signal-visualizers.ts";
 import { SCENE3D_VISUALIZERS } from "./scene3d-visualizers.ts";
+import { PLOT_VISUALIZERS } from "./plot-visualizers.ts";
+import { HASH_VISUALIZERS } from "./hash-visualizers.ts";
+import { FIELD_VISUALIZERS } from "./field-visualizers.ts";
+import { ARRAYTREE_VISUALIZERS } from "./arraytree-visualizers.ts";
 
 /**
  * このidを、どの種類の可視化(描画コンポーネント)が受け持つか。
@@ -30,7 +34,11 @@ export type VisualKind =
   | "geometry"
   | "lanes"
   | "signal"
-  | "scene3d";
+  | "scene3d"
+  | "plot"
+  | "hash"
+  | "field"
+  | "arraytree";
 
 const ORDER: [VisualKind, Record<string, unknown>][] = [
   ["sort", SORT_VISUALIZERS],
@@ -46,6 +54,10 @@ const ORDER: [VisualKind, Record<string, unknown>][] = [
   ["lanes", LANE_VISUALIZERS],
   ["signal", SIGNAL_VISUALIZERS],
   ["scene3d", SCENE3D_VISUALIZERS],
+  ["plot", PLOT_VISUALIZERS],
+  ["hash", HASH_VISUALIZERS],
+  ["field", FIELD_VISUALIZERS],
+  ["arraytree", ARRAYTREE_VISUALIZERS],
 ];
 
 /** 対応する可視化が無ければ null。 */

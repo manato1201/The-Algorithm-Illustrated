@@ -10,6 +10,10 @@ import { GeometryVisualizer } from "./GeometryVisualizer";
 import { LaneVisualizer } from "./LaneVisualizer";
 import { SignalVisualizer } from "./SignalVisualizer";
 import { Scene3DVisualizer } from "./Scene3DVisualizer";
+import { PlotVisualizer } from "./PlotVisualizer";
+import { HashVisualizer } from "./HashVisualizer";
+import { FieldVisualizer } from "./FieldVisualizer";
+import { ArrayTreeVisualizer } from "./ArrayTreeVisualizer";
 import { AlgorithmMetaProvider } from "./AlgorithmMeta";
 import { visualKindOf, type VisualKind } from "@/lib/visual-kind";
 import { flowOverviewFor } from "@/lib/flow-overview";
@@ -75,5 +79,13 @@ function renderVisualizer(kind: VisualKind, algorithmId: string) {
       return <SignalVisualizer algorithmId={algorithmId} />;
     case "scene3d":
       return <Scene3DVisualizer algorithmId={algorithmId} />;
+    case "plot":
+      return <PlotVisualizer algorithmId={algorithmId} />;
+    case "hash":
+      return <HashVisualizer algorithmId={algorithmId} />;
+    case "field":
+      return <FieldVisualizer algorithmId={algorithmId} />;
+    case "arraytree":
+      return <ArrayTreeVisualizer algorithmId={algorithmId} />;
   }
 }

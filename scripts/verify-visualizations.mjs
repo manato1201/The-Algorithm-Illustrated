@@ -26,10 +26,6 @@ import {
   SEARCH_TARGET,
   KADANE_ARRAY,
   SIEVE_LIMIT,
-  FENWICK_DATA,
-  FENWICK_QUERY_INDEX,
-  BLOOM_FILTER_INSERT_ITEMS,
-  BLOOM_FILTER_QUERY_ITEMS,
   MANACHER_TEXT,
   KNN_QUERY,
   KNN_K,
@@ -172,8 +168,8 @@ import * as MLP from "../src/lib/scene3d-ml.ts";
 import * as CTL from "../src/lib/control-series.ts";
 import * as CON from "../src/lib/contest-visualizers.ts";
 import * as RANK from "../src/lib/ranking-visualizers.ts";
-import * as PROC from "../src/lib/procedural-visualizers.ts";
 import { runAddedChecks } from "./verify-added-visualizations.mjs";
+import { runFigureKindChecks, FIG } from "./verify-figure-kinds.mjs";
 import {
   AUTOCORR_MIN_LAG, AUTOCORR_MAX_LAG, AUTOCORR_PERIOD, autocorrInput,
   STFT_N, STFT_WIN, STFT_HOP, STFT_SWITCH, stftInput,
@@ -360,40 +356,6 @@ for (const id of SHARED_SEARCH_IDS) {
   );
 }
 
-// fenwick-tree: 累積和クエリの正しさ(配列スライス合計との比較)
-// FENWICK_QUERY_INDEXは1-indexedの「何番目まで」を表す(「1〜6番目」= 0-indexedで0..5の6要素)
-{
-  const frames = SEARCH_VISUALIZERS["fenwick-tree"]();
-  checkWellFormed("fenwick-tree", frames);
-  const expectedSum = FENWICK_DATA.slice(0, FENWICK_QUERY_INDEX).reduce((a, b) => a + b, 0);
-  const lastDesc = frames[frames.length - 1].description;
-  check(`fenwick-tree: 累積和クエリ結果(期待値${expectedSum})と一致`, lastDesc.includes(String(expectedSum)), lastDesc);
-}
-
-// bloom-filter: 真陽性(挿入済みかつ判定も追加済み)・真陰性/偽陽性が正しく出し分けられているかを検証。
-// 「偽陰性」という語自体は「偽陰性はゼロ/絶対に起きない」という概念説明にも登場するため、
-// 単純な文字列包含では判定できない——各クエリ結果の判定内容を個別に確認する。
-{
-  const frames = SEARCH_VISUALIZERS["bloom-filter"]();
-  checkWellFormed("bloom-filter", frames);
-  const queryFrames = frames.filter((f) => /^要素\d+: /.test(f.description));
-  check("bloom-filter: クエリ件数がBLOOM_FILTER_QUERY_ITEMSと一致", queryFrames.length === BLOOM_FILTER_QUERY_ITEMS.length);
-  for (let i = 0; i < BLOOM_FILTER_QUERY_ITEMS.length; i++) {
-    const item = BLOOM_FILTER_QUERY_ITEMS[i];
-    const desc = queryFrames[i]?.description ?? "";
-    const isInserted = BLOOM_FILTER_INSERT_ITEMS.includes(item);
-    if (isInserted) {
-      check(`bloom-filter: 要素${item}(挿入済み)は真陽性と判定`, desc.includes("真陽性"), desc);
-    } else {
-      check(
-        `bloom-filter: 要素${item}(未挿入)は真陰性または偽陽性と判定(偽陰性ではない)`,
-        desc.includes("未追加") || desc.includes("偽陽性"),
-        desc,
-      );
-    }
-  }
-}
-
 // hill-climbing: 局所最適(標高12)で停止することを確認
 {
   const frames = SEARCH_VISUALIZERS["hill-climbing"]();
@@ -402,8 +364,8 @@ for (const id of SHARED_SEARCH_IDS) {
   check("hill-climbing: 局所最適(標高12)で停止", lastDesc.includes("12"), lastDesc);
 }
 
-// simulated-annealing / tabu-search: 大域最適(標高15)へ到達することを確認
-for (const id of ["simulated-annealing", "tabu-search"]) {
+// tabu-search: 大域最適(標高15)へ到達することを確認
+for (const id of ["tabu-search"]) {
   const frames = SEARCH_VISUALIZERS[id]();
   checkWellFormed(id, frames);
   const lastDesc = frames[frames.length - 1].description;
@@ -445,10 +407,10 @@ for (const id of ["simulated-annealing", "tabu-search"]) {
   check(`manacher: 最長回文部分文字列(brute-force="${longest}")が報告に含まれる`, lastDesc.includes(longest), lastDesc);
 }
 
-// newton-method / bisection-method / secant-method: f(x)=x^3-x-2 の根(約1.521380)へ収束
+// bisection-method / secant-method: f(x)=x^3-x-2 の根(約1.521380)へ収束
 {
   const trueRoot = 1.521380;
-  for (const id of ["newton-method", "bisection-method", "secant-method"]) {
+  for (const id of ["bisection-method", "secant-method"]) {
     const frames = SEARCH_VISUALIZERS[id]();
     checkWellFormed(id, frames);
     const lastDesc = frames[frames.length - 1].description;
@@ -2834,10 +2796,10 @@ section("文字表示(ascii-view): 段データ");
 }
 
 // ===========================================================================
-// BAR (4件): 配列の棒グラフで描く情報検索(SimHash)・ゲームの手続き型生成(中点変位・パーリン・ウォーリー)。
+// BAR (3件): 配列の棒グラフで描く情報検索(SimHash)・ゲームの手続き型生成(中点変位・ウォーリー)。
 // 定義式どおりに別途書いた再計算(固定シード乱数・FNVハッシュも別実装)と、アルゴリズムごとの性質で確認する。
 // ===========================================================================
-section("BAR (4件): SimHash・中点変位・パーリンノイズ・ウォーリーノイズ");
+section("BAR (3件): SimHash・中点変位・ウォーリーノイズ");
 {
   const near = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps;
   const lastOf = (registry, id) => {
@@ -2929,26 +2891,6 @@ section("BAR (4件): SimHash・中点変位・パーリンノイズ・ウォー�
     check("midpoint-displacement: 中点15個を1つずつ決める(フレームは15+2)", frames.length === 17);
   }
 
-  // ---- perlin-noise ----
-  {
-    const rng = makeRng(9);
-    const g = Array.from({ length: 5 }, () => rng() * 2 - 1);
-    const fade = (t) => 6 * t ** 5 - 15 * t ** 4 + 10 * t ** 3;
-    const noise = (i) => {
-      const cell = Math.min(3, Math.floor(i / 8));
-      const t = i / 8 - cell;
-      const a = g[cell] * t;
-      const b = g[cell + 1] * (t - 1);
-      return a + fade(t) * (b - a);
-    };
-    const { last } = lastOf(BAR.BAR_GROUPS.procedural, "perlin-noise");
-    check("perlin-noise: 33サンプルの値が参照計算(別実装のLCG・fade 6t^5−15t^4+10t^3)と一致", last.array.length === 33 && last.array.every((v, i) => near(v, round2(noise(i)), 1e-9)));
-    check("perlin-noise: 格子点(0,8,16,24,32)の値がちょうど0", [0, 8, 16, 24, 32].every((i) => last.array[i] === 0));
-    check("perlin-noise: 値が±0.5に収まる(勾配が±1以内のとき)", last.array.every((v) => Math.abs(v) <= 0.5 + 0.005));
-    check("perlin-noise: fadeが0で0・1で1・中央で0.5", near(PROC.perlinFade(0), 0) && near(PROC.perlinFade(1), 1) && near(PROC.perlinFade(0.5), 0.5));
-    check("perlin-noise: ライブラリのfadeが参照式と一致", [0, 0.2, 0.5, 0.9, 1].every((t) => near(PROC.perlinFade(t), fade(t))));
-  }
-
   // ---- worley-noise ----
   {
     const rng = makeRng(21);
@@ -2981,9 +2923,13 @@ section("第6弾: 種類の判定・札・全体図・予想・依存の地図")
     lanes: LANE_VISUALIZERS,
     signal: SIGNAL_VISUALIZERS,
     scene3d: S3D.SCENE3D_VISUALIZERS,
+    plot: FIG.PLOT.PLOT_VISUALIZERS,
+    hash: FIG.HASH.HASH_VISUALIZERS,
+    field: FIG.FIELD.FIELD_VISUALIZERS,
+    arraytree: FIG.ATREE.ARRAYTREE_VISUALIZERS,
   };
   // 振り分けの優先順(従来の AlgorithmVisualizer の if 連鎖と同じ順)を、判定関数とは別に書き直して比べる
-  const order = ["sort", "pathfinding", "dp", "graph", "search", "tree", "string", "trie", "geometry", "lanes", "signal", "scene3d"];
+  const order = ["sort", "pathfinding", "dp", "graph", "search", "tree", "string", "trie", "geometry", "lanes", "signal", "scene3d", "plot", "hash", "field", "arraytree"];
   const referenceKind = (id) => order.find((kind) => id in allRegistries[kind]) ?? null;
   const allIds = new Set(Object.values(allRegistries).flatMap((r) => Object.keys(r)));
 
@@ -3019,7 +2965,7 @@ section("第6弾: 種類の判定・札・全体図・予想・依存の地図")
   check("札: 「再生」は他の札と同時には付かない", [...infos.values()].every((i) => !i.kinds.includes("replay") || i.kinds.length === 1));
 
   // ---- flow-overview ----
-  check("全体図: 全種類(12)に、入力と出力の文言がある", Object.keys(FLOW.FLOW_BY_KIND).sort().join() === order.slice().sort().join() && Object.values(FLOW.FLOW_BY_KIND).every((f) => f.input.length > 3 && f.output.length > 3));
+  check(`全体図: 全種類(${order.length})に、入力と出力の文言がある`, Object.keys(FLOW.FLOW_BY_KIND).sort().join() === order.slice().sort().join() && Object.values(FLOW.FLOW_BY_KIND).every((f) => f.input.length > 3 && f.output.length > 3));
   check("全体図: 個別の入出力を書いたアルゴリズムが実在する可視化で、種類の説明とは別の文言", Object.entries(FLOW.FLOW_OVERRIDES).every(([id, f]) => allIds.has(id) && f.input.length > 3 && f.output.length > 3 && f.input !== FLOW.FLOW_BY_KIND[VK.visualKindOf(id)].input), Object.keys(FLOW.FLOW_OVERRIDES).filter((id) => !allIds.has(id)).join(","));
   check("全体図: 全件で入出力が引ける(個別があれば個別、なければ種類の説明)", [...allIds].every((id) => {
     const f = FLOW.flowOverviewFor(id, VK.visualKindOf(id));
@@ -3708,6 +3654,9 @@ section("前へ/次へ(adjacent-algorithms): 端・カテゴリ境界・存在�
 
 // 追加50件(2026-11)の可視化の検証(verify-added-visualizations.mjs)
 runAddedChecks({ check, section, checkWellFormed });
+
+// 新しい図の型 4 つ(plot・hash・field・arraytree。2026-12)と見本 8 件の検証(verify-figure-kinds.mjs)
+runFigureKindChecks({ check, section, checkWellFormed });
 
 console.log(`\n${"=".repeat(60)}`);
 console.log(`結果: ${passCount}件成功 / ${failCount}件失敗 (合計${passCount + failCount}件のアサーション)`);

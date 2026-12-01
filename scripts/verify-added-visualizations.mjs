@@ -19,15 +19,13 @@ import * as SGX from "../src/lib/signal-extra-visualizers.ts";
 const sorted = (a) => [...a].sort((x, y) => x - y);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
-const STR_BRESENHAM = (pts) => pts.map(([, y]) => y);
-
 export function runAddedChecks({ check, section, checkWellFormed }) {
   // =========================================================================
-  section("追加分(構造): バイトニックソート・二分ヒープ・ロビンフッドハッシュ・SOS DP");
+  section("追加分(構造): バイトニックソート・ロビンフッドハッシュ・SOS DP");
   // =========================================================================
   {
     const group = BAR.BAR_GROUPS.structure;
-    const ids = ["bitonic-sort", "binary-heap", "robin-hood-hashing", "sos-dp"];
+    const ids = ["bitonic-sort", "robin-hood-hashing", "sos-dp"];
     check("追加(構造): 棒グラフのグループ structure に登録され、種類は search", ids.every((id) => id in group && BAR.barGroupOf(id) === "structure" && VK.visualKindOf(id) === "search"));
     for (const id of ids) checkWellFormed(id, group[id]());
 
@@ -70,39 +68,6 @@ export function runAddedChecks({ check, section, checkWellFormed }) {
         if (!same(arr, sorted(arr))) all01 = false;
       }
       check(`bitonic-sort: 比較ネットワークが、${1 << n}通りの0/1入力をすべて整列する(0-1原理)`, all01);
-    }
-
-    // ---- 二分ヒープ ----
-    {
-      const { frames, sizes, stable } = STR.binaryHeapTrace();
-      const input = STR.HEAP_INPUT;
-      const N = input.length;
-      const asc = sorted(input);
-      check("binary-heap: sizes・stable がフレームと同じ長さ", sizes.length === frames.length && stable.length === frames.length);
-      let heapOk = true;
-      let multisetOk = true;
-      let tailOk = true;
-      frames.forEach((f, idx) => {
-        const a = f.array;
-        const size = sizes[idx];
-        if (stable[idx]) {
-          for (let i = 1; i < size; i++) if (a[(i - 1) >> 1] > a[i]) heapOk = false;
-        }
-        const nonzero = a.filter((v) => v !== 0);
-        // 追加の途中は先頭から c 個の入力、取り出しの途中は全入力
-        if (!same(sorted(nonzero), sorted(input.slice(0, nonzero.length)))) multisetOk = false;
-        if (nonzero.length === N && size < N) {
-          if (!same(a.slice(size), asc.slice(0, N - size).reverse())) tailOk = false;
-        }
-      });
-      check("binary-heap: 調整が終わったフレームでは、先頭 size 個が最小ヒープの条件(親≦子)を満たす", heapOk);
-      check("binary-heap: どのフレームでも値の多重集合が入力(の先頭から)と一致(値が失われない・増えない)", multisetOk);
-      check("binary-heap: 取り出し済みの末尾が、小さい順に末尾から並ぶ", tailOk);
-      check("binary-heap: 最終の配列が降順(=昇順に取り出し、末尾から並べた)で全要素が確定", same(frames.at(-1).array, asc.slice().reverse()) && Object.keys(frames.at(-1).highlight).length === N);
-      check("binary-heap: 追加が終わった時点の根が入力の最小値", (() => {
-        const idx = sizes.findIndex((s, i) => s === N && stable[i]);
-        return idx >= 0 && frames[idx].array[0] === asc[0];
-      })());
     }
 
     // ---- ロビンフッドハッシュ ----
@@ -649,12 +614,12 @@ export function runAddedChecks({ check, section, checkWellFormed }) {
 
 
   // =========================================================================
-  section("追加分(5): ストライド・UCB1・トンプソン・ブレゼンハム・Zバッファ・α-β・ゲルツェル・FM合成");
+  section("追加分(5): ストライド・UCB1・トンプソン・Zバッファ・α-β・ゲルツェル・FM合成");
   // =========================================================================
   {
     const est = BAR.BAR_GROUPS.estimate;
     const structure = BAR.BAR_GROUPS.structure;
-    for (const id of ["stride-scheduling", "ucb1-bandit", "thompson-sampling", "bresenham-line-algorithm"]) {
+    for (const id of ["stride-scheduling", "ucb1-bandit", "thompson-sampling"]) {
       checkWellFormed(id, est[id]());
       check(`${id}: 棒グラフのグループ estimate に登録され、種類は search`, BAR.barGroupOf(id) === "estimate" && VK.visualKindOf(id) === "search");
     }
@@ -747,32 +712,6 @@ export function runAddedChecks({ check, section, checkWellFormed }) {
         if (Math.abs(mean - em) > 0.01 || Math.abs(variance - ev) > 0.005 || xs.some((v) => v < 0 || v > 1)) momentsOk = false;
       }
       check("thompson-sampling: Beta標本器の平均・分散が、Beta(1,1)・(3,7)・(0.5,0.5)・(20,5) の理論値に近い(4万個)", momentsOk);
-    }
-    // ---- ブレゼンハム ----
-    {
-      const frames = est["bresenham-line-algorithm"]();
-      const { x0, y0, x1, y1 } = EST.BRESENHAM_LINE;
-      const last = frames.at(-1);
-      const slope = (y1 - y0) / (x1 - x0);
-      const exact = Array.from({ length: x1 - x0 + 1 }, (_, i) => Math.floor(y0 + slope * i + 0.5)); // 理想の線を四捨五入
-      check(`bresenham-line-algorithm: 各列の y(${last.array})が、理想の線 y=${slope}·x の四捨五入と一致(浮動小数点の参照)`, same(last.array, exact));
-      check("bresenham-line-algorithm: どの列も理想の線から 0.5 以内、始点・終点を厳密に通り、y は 0 か 1 だけ進む", last.array.every((y, i) => Math.abs(y - (y0 + slope * i)) <= 0.5 + 1e-12) && last.array[0] === y0 && last.array.at(-1) === y1 && last.array.every((y, i) => i === 0 || y - last.array[i - 1] === 0 || y - last.array[i - 1] === 1));
-      // 別の定式化(対称形の誤差項)を使うライブラリ関数とも一致
-      const sym = STR_BRESENHAM(EST.bresenhamPoints(x0, y0, x1, y1));
-      check("bresenham-line-algorithm: 対称形の誤差項による別の定式化(bresenhamPoints)と、全ての点で一致", same(sym, last.array));
-      // 反対向き・急な傾き・水平・垂直・斜めでも、(浮動小数点で丸めた)最近傍の点と 0.5 以内
-      let all = true;
-      for (const [a, b, c, d] of [[0, 0, 4, 10], [5, 5, 0, 0], [0, 7, 9, 7], [3, 0, 3, 8], [0, 0, 6, 6], [9, 2, 1, 6], [-3, -2, 4, 5]]) {
-        const pts = EST.bresenhamPoints(a, b, c, d);
-        const n = Math.max(Math.abs(c - a), Math.abs(d - b));
-        if (pts.length !== n + 1 || !same(pts[0], [a, b]) || !same(pts.at(-1), [c, d])) all = false;
-        for (const [px, py] of pts) {
-          const t = n === 0 ? 0 : Math.abs(c - a) >= Math.abs(d - b) ? (px - a) / (c - a) : (py - b) / (d - b);
-          const ix = a + t * (c - a), iy = b + t * (d - b);
-          if (Math.abs(px - ix) > 0.5 + 1e-9 || Math.abs(py - iy) > 0.5 + 1e-9) all = false;
-        }
-      }
-      check("bresenham-line-algorithm: 7通りの向き・傾き(急・水平・垂直・斜め・負の座標)で、点の数が max(|Δx|,|Δy|)+1 で、理想の線から半ピクセル以内", all);
     }
     // ---- Zバッファ ----
     {

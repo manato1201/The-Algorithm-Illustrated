@@ -71,101 +71,6 @@ export function bitonicSortSteps(): SearchFrame[] {
 }
 
 // ===========================================================================
-// 二分ヒープ: 追加(上へ調整)→ 最小値の取り出し(下へ調整)。取り出した値は空いた末尾に並べる
-// ===========================================================================
-
-export const HEAP_INPUT = [5, 3, 8, 1, 9, 2, 7];
-
-export type HeapTrace = {
-  frames: SearchFrame[];
-  /** フレームごとの、ヒープとして使っている先頭からの要素数(それ以降は取り出し済みの値または空き)。 */
-  sizes: number[];
-  /** そのフレームで「先頭 size 個が最小ヒープの条件を満たしている」はずか(調整の途中では false)。 */
-  stable: boolean[];
-};
-
-export function binaryHeapTrace(): HeapTrace {
-  const n = HEAP_INPUT.length;
-  const a = Array<number>(n).fill(0);
-  let size = 0;
-  const frames: SearchFrame[] = [];
-  const sizes: number[] = [];
-  const stable: boolean[] = [];
-  const settledTail = (): Highlight => {
-    const h: Highlight = {};
-    for (let i = size; i < n; i++) if (a[i] !== 0) h[i] = "settled";
-    return h;
-  };
-  const push = (highlight: Highlight, description: string, isStable: boolean) => {
-    frames.push(frame(a, { ...settledTail(), ...highlight }, description));
-    sizes.push(size);
-    stable.push(isStable);
-  };
-
-  push({}, `空のヒープ(${n}マス)に ${HEAP_INPUT.join("・")} を1つずつ追加する。「親は子以下」という順序だけを保つ。棒の i 番目は配列の i 番目(親は (i−1)/2、子は 2i+1・2i+2)`, true);
-  for (const x of HEAP_INPUT) {
-    a[size] = x;
-    let i = size;
-    size++;
-    push({ [i]: "pivot" }, `${x} を末尾(位置${i})に追加。ここから親と比べて上へ上げる`, false);
-    while (i > 0) {
-      const p = (i - 1) >> 1;
-      if (a[p] > a[i]) {
-        [a[p], a[i]] = [a[i], a[p]];
-        push({ [p]: "swapping", [i]: "swapping" }, `親(位置${p})より小さいので入れ替え`, false);
-        i = p;
-      } else {
-        push({ [p]: "comparing", [i]: "pivot" }, `親(位置${p}、値${a[p]})以下なので、ここで止まる`, true);
-        break;
-      }
-    }
-    if (i === 0) push({ [0]: "pivot" }, `根に到達。ヒープの条件を満たした`, true);
-  }
-
-  push({}, `追加完了。根(位置0)が最小値${a[0]}。ここから最小値を1つずつ取り出し、取り出した値は空いた末尾に並べていく`, true);
-  while (size > 0) {
-    const min = a[0];
-    const last = size - 1;
-    [a[0], a[last]] = [a[last], a[0]];
-    size--;
-    push(
-      { [0]: "swapping", [last]: "settled" },
-      `最小値${min}を取り出し、末尾の要素を根に移す(取り出した${min}は位置${last}に確定)`,
-      size <= 1,
-    );
-    let i = 0;
-    while (size > 1) {
-      const l = 2 * i + 1;
-      const r = 2 * i + 2;
-      let small = i;
-      if (l < size && a[l] < a[small]) small = l;
-      if (r < size && a[r] < a[small]) small = r;
-      const compared: Highlight = { [i]: "pivot" };
-      if (l < size) compared[l] = "comparing";
-      if (r < size) compared[r] = "comparing";
-      if (small === i) {
-        push(compared, l < size ? `子と比べる: どちらも位置${i}の値以上なので、ここで止まる` : `子がないので、ここで止まる`, true);
-        break;
-      }
-      push(compared, `子と比べる: 小さい方は位置${small}(値${a[small]})`, false);
-      [a[i], a[small]] = [a[small], a[i]];
-      push({ [i]: "swapping", [small]: "swapping" }, `小さい子と入れ替えて下へ下げる`, false);
-      i = small;
-    }
-  }
-  const all: Highlight = {};
-  a.forEach((_, i) => (all[i] = "settled"));
-  frames.push(frame(a, all, `完了: 取り出した順は昇順(${[...HEAP_INPUT].sort((x, y) => x - y).join("・")})。末尾から並べたので配列としては降順に見える。1回の追加・取り出しが O(log n)`));
-  sizes.push(0);
-  stable.push(true);
-  return { frames, sizes, stable };
-}
-
-export function binaryHeapSteps(): SearchFrame[] {
-  return binaryHeapTrace().frames;
-}
-
-// ===========================================================================
 // ロビンフッドハッシュ: 棒=スロットの「本来の位置からの距離+1」(空きは0)
 // ===========================================================================
 
@@ -591,7 +496,6 @@ export function zBufferSteps(): SearchFrame[] {
 
 export const STRUCTURE_VISUALIZERS: Record<string, () => SearchFrame[]> = {
   "bitonic-sort": bitonicSortSteps,
-  "binary-heap": binaryHeapSteps,
   "robin-hood-hashing": robinHoodSteps,
   "sos-dp": sosDpSteps,
   "segmented-sieve": segmentedSieveSteps,

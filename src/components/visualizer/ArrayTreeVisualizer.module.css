@@ -1,0 +1,44 @@
+/* 配列と暗黙の木の型(arraytree)。描画領域は常にダーク(data-surface="dark")。 */
+.rowLabel {
+  fill: var(--color-text-muted);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.index {
+  fill: var(--color-text-muted);
+  font-size: 9px;
+}
+
+.cellValue {
+  fill: var(--color-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.nodeValue {
+  fill: var(--color-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.nodeIndex {
+  fill: var(--color-text-muted);
+  font-size: 9px;
+}
+
+.sizeBar {
+  stroke: var(--color-accent-amber);
+  stroke-width: 1.5;
+  stroke-dasharray: 2 2;
+}
+
+.bandText {
+  font-size: 10px;
+}
+
+.bandDrop {
+  stroke: var(--color-line);
+  stroke-width: 1;
+  stroke-dasharray: 1 3;
+}
