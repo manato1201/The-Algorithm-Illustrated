@@ -26,6 +26,8 @@ export function HashVisualizer({ algorithmId }: HashVisualizerProps) {
 }
 
 const KEY_GAP = 6;
+/** 同じ行のマス同士をつなぐ弧の、マスの上辺からの高さ(行の見出しと重ならない範囲)。 */
+const ARC_LIFT = 18;
 
 function HashSvg({ frame, meta, width, markerPrefix }: { frame: HashFrame; meta: HashMeta; width: number; markerPrefix: string }) {
   // 幅に余裕があれば、キーと注記を 1 行に並べて縦を詰める(注記の長さで幅を変えると、再生中に図が揺れるので幅だけで決める)
@@ -186,19 +188,23 @@ function HashSvg({ frame, meta, width, markerPrefix }: { frame: HashFrame; meta:
         if (!a || !b) return null;
         const ax = slotX(link.from.index) + cw / 2;
         const bx = slotX(link.to.index) + cw / 2;
+        // 同じ行のマス同士(ロビンフッドの押し出し・カッコウフィルタの同じスロットの行)は、行の上を弧でつなぐ
+        const sameRow = b.cellTop === a.cellTop;
         const down = b.cellTop > a.cellTop;
-        const ay = down ? a.cellTop + ch : a.cellTop;
-        const by = down ? b.cellTop - 1 : b.cellTop + ch + 1;
-        const bend = down ? 26 : -26;
-        const d = `M${ax} ${ay}C${ax} ${ay + bend} ${bx} ${by - bend} ${bx} ${by}`;
+        const ay = sameRow || !down ? a.cellTop : a.cellTop + ch;
+        const by = sameRow ? b.cellTop - 1 : down ? b.cellTop - 1 : b.cellTop + ch + 1;
+        const bend = sameRow ? -ARC_LIFT : down ? 26 : -26;
+        const d = sameRow
+          ? `M${ax} ${ay}C${ax} ${ay + bend} ${bx} ${ay + bend} ${bx} ${by}`
+          : `M${ax} ${ay}C${ax} ${ay + bend} ${bx} ${by - bend} ${bx} ${by}`;
         const mx = (ax + bx) / 2;
-        const my = (ay + by) / 2;
+        const my = sameRow ? ay - 12 : (ay + by) / 2;
         return (
           <g key={`l${li}`}>
             <path d={d} fill="none" markerEnd={`url(#${markerPrefix}-${link.state})`} style={{ stroke: inkVar(link.state), strokeWidth: 1.75 }} />
             {link.label ? (
               <g>
-                <circle cx={mx} cy={my} r={7} className={styles.linkBadge} style={{ stroke: inkVar(link.state) }} />
+                <circle cx={mx} cy={my} r={sameRow ? 6 : 7} className={styles.linkBadge} style={{ stroke: inkVar(link.state) }} />
                 <text x={mx} y={my + 3} textAnchor="middle" className={styles.linkText} style={{ fill: inkVar(link.state) }}>
                   {link.label}
                 </text>

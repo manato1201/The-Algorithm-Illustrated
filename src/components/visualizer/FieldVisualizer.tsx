@@ -42,7 +42,8 @@ export function FieldVisualizer({ algorithmId }: FieldVisualizerProps) {
             <span className={styles.rampBar} style={{ background: gradient }} aria-hidden="true" />
             <span className={styles.rampEnd}>{Number(meta.range.max.toFixed(2))}</span>
           </span>
-          <span className={styles.rampNote}>点線のマス = まだ計算していない</span>
+          {meta.overwrites ? null : <span className={styles.rampNote}>点線のマス = まだ計算していない</span>}
+          {meta.tagsLabel ? <span className={styles.rampNote}>{meta.tagsLabel}</span> : null}
         </div>
       }
     >
@@ -76,7 +77,8 @@ function FieldSvg({ frame, meta, width, maxHeight, markerPrefix }: { frame: Fiel
   const svgW = Math.max(width, left + gridW + pad * 2 + 8);
   const ox = left + pad + Math.max(0, Math.floor((svgW - left - 8 - gridW - pad * 2) / 2));
   const height = top + pad * 2 + cell * rows + bottomExtra;
-  const showValues = cell >= 30;
+  // 390px の画面(12 列で 1 マス 26〜27px)でも、深度・距離の数字を出す。「1.00」が 26px に収まる 9.5px の文字
+  const showValues = cell >= 25;
   const valueSize = cell >= 40 ? 11 : 9.5;
   const px = (x: number) => ox + x * cell;
   const py = (y: number) => top + pad + y * cell;
@@ -114,12 +116,18 @@ function FieldSvg({ frame, meta, width, maxHeight, markerPrefix }: { frame: Fiel
             return <rect key={`${r},${c}`} className={styles.emptyCell} x={x + 0.5} y={y + 0.5} width={cell - 1} height={cell - 1} />;
           }
           const fill = rampColor(rampT(v, meta.range));
+          const tag = frame.tags?.[r]?.[c] ?? null;
           return (
             <g key={`${r},${c}`}>
               <rect className={shell.fade} x={x} y={y} width={cell} height={cell} style={{ fill }} />
               {showValues ? (
                 <text x={x + cell / 2} y={y + cell / 2 + valueSize * 0.36} textAnchor="middle" className={styles.cellValue} style={{ fontSize: valueSize, fill: readableTextColor(fill) }}>
                   {cellText(v, meta.decimals)}
+                </text>
+              ) : null}
+              {tag && cell >= 22 ? (
+                <text x={x + 3} y={y + cell - 3.5} className={styles.cellTag} style={{ fill: readableTextColor(fill) }}>
+                  {tag}
                 </text>
               ) : null}
             </g>

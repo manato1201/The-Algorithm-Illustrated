@@ -20,11 +20,11 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 export function runAddedChecks({ check, section, checkWellFormed }) {
   // =========================================================================
-  section("追加分(構造): バイトニックソート・ロビンフッドハッシュ・SOS DP");
+  section("追加分(構造): バイトニックソート・SOS DP");
   // =========================================================================
   {
     const group = BAR.BAR_GROUPS.structure;
-    const ids = ["bitonic-sort", "robin-hood-hashing", "sos-dp"];
+    const ids = ["bitonic-sort", "sos-dp"];
     check("追加(構造): 棒グラフのグループ structure に登録され、種類は search", ids.every((id) => id in group && BAR.barGroupOf(id) === "structure" && VK.visualKindOf(id) === "search"));
     for (const id of ids) checkWellFormed(id, group[id]());
 
@@ -67,56 +67,6 @@ export function runAddedChecks({ check, section, checkWellFormed }) {
         if (!same(arr, sorted(arr))) all01 = false;
       }
       check(`bitonic-sort: 比較ネットワークが、${1 << n}通りの0/1入力をすべて整列する(0-1原理)`, all01);
-    }
-
-    // ---- ロビンフッドハッシュ ----
-    {
-      const frames = group["robin-hood-hashing"]();
-      const SIZE = STR.ROBIN_HOOD_SIZE;
-      const keys = STR.ROBIN_HOOD_KEYS;
-      // 別実装: 押し出された鍵を再帰で挿入する
-      const table = Array(SIZE).fill(null);
-      const insert = (key, dib, pos) => {
-        const cur = table[pos];
-        if (cur === null) {
-          table[pos] = { key, dib };
-          return;
-        }
-        if (cur.dib < dib) {
-          table[pos] = { key, dib };
-          insert(cur.key, cur.dib + 1, (pos + 1) % SIZE);
-        } else insert(key, dib + 1, (pos + 1) % SIZE);
-      };
-      keys.forEach((k) => insert(k, 0, k % SIZE));
-      const expectedBars = table.map((s) => (s === null ? 0 : s.dib + 1));
-      const last = frames.at(-1);
-      check(`robin-hood-hashing: 最終の棒(距離+1)が、別実装の再帰挿入の結果(${expectedBars.join(",")})と一致`, same(last.array, expectedBars), String(last.array));
-      check("robin-hood-hashing: 最終の表が、全ての鍵を1回ずつ含む", same(sorted(table.filter(Boolean).map((s) => s.key)), sorted(keys)));
-      const distance = (key, pos) => (pos - (key % SIZE) + SIZE) % SIZE;
-      check("robin-hood-hashing: 各スロットの距離が、鍵の本来の位置からの実際の距離に一致", table.every((s, pos) => s === null || s.dib === distance(s.key, pos)));
-      // 検索が成立する条件: 鍵の本来の位置から実際の位置までの各スロットの距離が、そこまでの道のり以上
-      check("robin-hood-hashing: 全ての鍵について、道のり上の各スロットの距離が道のり以上(ロビンフッド不変条件)", table.every((s) => {
-        if (s === null) return true;
-        for (let t = 0; t < s.dib; t++) {
-          const slot = table[((s.key % SIZE) + t) % SIZE];
-          if (slot === null || slot.dib < t) return false;
-        }
-        return true;
-      }));
-      const find = (key) => {
-        let pos = key % SIZE;
-        for (let dib = 0; dib < SIZE; dib++) {
-          const slot = table[pos];
-          if (slot === null || slot.dib < dib) return false;
-          if (slot.key === key) return true;
-          pos = (pos + 1) % SIZE;
-        }
-        return false;
-      };
-      check("robin-hood-hashing: 挿入した鍵は全て検索で見つかり、存在しない鍵(15・42)は見つからない", keys.every(find) && !find(15) && !find(42));
-      check("robin-hood-hashing: 押し出し(swapping)が実際に起きる例を含む", frames.some((f) => Object.values(f.highlight).includes("swapping")) && frames.some((f) => f.description.includes("押し出す")));
-      check("robin-hood-hashing: 表の一周(0番スロットへの折り返し)を含む", table[0] !== null && table[0].key % SIZE !== 0);
-      check("robin-hood-hashing: ライブラリの最終表(robinHoodTable)が別実装と一致", same(STR.robinHoodTable().map((s) => (s === null ? 0 : s.dib + 1)), expectedBars));
     }
 
     // ---- SOS DP ----
@@ -268,11 +218,11 @@ export function runAddedChecks({ check, section, checkWellFormed }) {
   }
 
   // =========================================================================
-  section("追加分(2): 区間ふるい・カッコウフィルタ・ラマー・ダグラス・ポイカー法");
+  section("追加分(2): 区間ふるい・ラマー・ダグラス・ポイカー法");
   // =========================================================================
   {
     const group = BAR.BAR_GROUPS.structure;
-    for (const id of ["segmented-sieve", "cuckoo-filter"]) {
+    for (const id of ["segmented-sieve"]) {
       checkWellFormed(id, group[id]());
       check(`${id}: 棒グラフのグループ structure に登録され、種類は search`, BAR.barGroupOf(id) === "structure" && VK.visualKindOf(id) === "search");
     }
@@ -302,33 +252,6 @@ export function runAddedChecks({ check, section, checkWellFormed }) {
       });
       check("segmented-sieve: 各素数の処理後に消されている数が「その素数以下の素数の、p²以上の倍数」と一致し、最初の倍数の計算も一致", stageOk);
       check("segmented-sieve: フレーム数が 1+2×(√上限以下の素数の数)+1", frames.length === 2 + 2 * smallPrimes.length);
-    }
-    // ---- カッコウフィルタ ----
-    {
-      const run = STR.cuckooFilterRun();
-      const { frames, table, inserted } = run;
-      check("cuckoo-filter: 全部の挿入が成功している(この入力・負荷率で失敗しない)", run.failed.length === 0 && inserted.length === STR.CUCKOO_ITEMS.length);
-      check("cuckoo-filter: どのバケットもスロット数を超えない・指紋は1〜15", table.every((bucket) => bucket.length <= STR.CUCKOO_BUCKET_SIZE && bucket.every((fp) => fp >= 1 && fp <= 15)));
-      check("cuckoo-filter: 格納した指紋の総数が挿入に成功した要素数に一致(失われず、増えない)", table.flat().length === inserted.length);
-      // 指紋だけから往復できる(部分キー・カッコウハッシュの性質)
-      let involution = true;
-      for (let fp = 1; fp <= 15; fp++) for (let i = 0; i < STR.CUCKOO_BUCKETS; i++) if (STR.cuckooAlt(STR.cuckooAlt(i, fp), fp) !== i) involution = false;
-      check("cuckoo-filter: もう一方の候補バケットを2回求めると元に戻る(XOR)", involution);
-      // 偽陰性がない: 挿入した要素の指紋は、必ず2つの候補バケットのどちらかにある
-      const bag = table.map((bucket) => [...bucket]);
-      const present = (item) => {
-        const fp = STR.cuckooFingerprint(item);
-        const i1 = STR.cuckooBucket1(item);
-        return bag[i1].includes(fp) || bag[STR.cuckooAlt(i1, fp)].includes(fp);
-      };
-      check("cuckoo-filter: 挿入した全要素について、指紋が2つの候補バケットのどちらかにある(偽陰性なし)", inserted.every(present));
-      // 独立の確認: 各要素に1つずつ指紋を割り当てられる(重複を含む多重集合として、全要素の指紋が表に過不足なく含まれる)
-      const need = inserted.map((it) => STR.cuckooFingerprint(it)).sort((a, b) => a - b);
-      check("cuckoo-filter: 表の指紋の多重集合が、挿入した要素の指紋の多重集合と一致", same(table.flat().sort((a, b) => a - b), need));
-      const nonZero = frames.map((f) => f.array.filter((v) => v !== 0).length);
-      check("cuckoo-filter: 格納数がフレームを通じて減らない", nonZero.every((c, i) => i === 0 || c >= nonZero[i - 1]));
-      check("cuckoo-filter: 追い出し(swapping)が実際に起きている", frames.some((f) => Object.values(f.highlight).includes("swapping")));
-      check("cuckoo-filter: 最終の棒が表の内容と一致", same(frames.at(-1).array, Array.from({ length: STR.CUCKOO_BUCKETS * STR.CUCKOO_BUCKET_SIZE }, (_, k) => table[Math.floor(k / STR.CUCKOO_BUCKET_SIZE)][k % STR.CUCKOO_BUCKET_SIZE] ?? 0)));
     }
     // ---- ラマー・ダグラス・ポイカー ----
     {
@@ -585,17 +508,14 @@ export function runAddedChecks({ check, section, checkWellFormed }) {
 
 
   // =========================================================================
-  section("追加分(5): ストライド・UCB1・Zバッファ・α-β・ゲルツェル・FM合成");
+  section("追加分(5): ストライド・UCB1・α-β・ゲルツェル・FM合成");
   // =========================================================================
   {
     const est = BAR.BAR_GROUPS.estimate;
-    const structure = BAR.BAR_GROUPS.structure;
     for (const id of ["stride-scheduling", "ucb1-bandit"]) {
       checkWellFormed(id, est[id]());
       check(`${id}: 棒グラフのグループ estimate に登録され、種類は search`, BAR.barGroupOf(id) === "estimate" && VK.visualKindOf(id) === "search");
     }
-    checkWellFormed("z-buffer", structure["z-buffer"]());
-    check("z-buffer: 棒グラフのグループ structure に登録され、種類は search", BAR.barGroupOf("z-buffer") === "structure" && VK.visualKindOf("z-buffer") === "search");
 
     // ---- ストライドスケジューリング ----
     {
@@ -651,25 +571,6 @@ export function runAddedChecks({ check, section, checkWellFormed }) {
       const last = frames.at(-1);
       check("ucb1-bandit: 最終の棒が、履歴から求めた各腕の平均報酬", last.array.every((v, i) => Math.abs(v - sums[i] / counts[i]) < 1e-12));
     }
-    // ---- Zバッファ ----
-    {
-      const frames = structure["z-buffer"]();
-      const W = STR.ZBUFFER_WIDTH;
-      const spans = STR.ZBUFFER_SPANS;
-      const expectedDepth = Array.from({ length: W }, (_, x) => {
-        let best = STR.ZBUFFER_FAR;
-        for (const s of spans) if (x >= s.x0 && x <= s.x1) best = Math.min(best, s.z0 + ((s.z1 - s.z0) * (x - s.x0)) / (s.x1 - s.x0));
-        return best;
-      });
-      const last = frames.at(-1);
-      check("z-buffer: 最終の深度が、各ピクセルで面の深度の最小(独立の計算)と一致", last.array.every((v, x) => Math.abs(v - expectedDepth[x]) < 1e-12));
-      const perms = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]];
-      check("z-buffer: 6通りの描画順で、最終の深度が完全に同じ(順序に依存しない)", perms.every((p) => STR.zBufferResult(p).depth.every((v, x) => Math.abs(v - expectedDepth[x]) < 1e-12)));
-      check("z-buffer: どの面にも覆われないピクセルは最も遠い深度のまま、覆われたピクセルだけが確定", last.array.every((v, x) => (v === STR.ZBUFFER_FAR) === (last.highlight[x] === undefined)));
-      check("z-buffer: 深度が描画の途中で増えない(上書きは手前に向かうだけ)", frames.every((f, i) => i === 0 || f.array.every((v, x) => v <= frames[i - 1].array[x] + 1e-12)));
-      check("z-buffer: 奥の面が手前の面に隠される(捨てられる)ピクセルと、上書きされるピクセルの両方がある", frames.some((f) => Object.values(f.highlight).includes("swapping")) && frames.some((f) => Object.values(f.highlight).includes("pivot")));
-    }
-
     // ---- 信号: α-βフィルタ・ゲルツェル・FM合成 ----
     for (const id of ["alpha-beta-filter", "goertzel-algorithm", "fm-synthesis"]) {
       checkWellFormed(id, SIGNAL_VISUALIZERS[id]());

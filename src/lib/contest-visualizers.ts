@@ -74,82 +74,6 @@ export function imosMethodSteps(): SearchFrame[] {
 }
 
 // ===========================================================================
-// BIT(フェニック木)で転倒数を数える
-// ===========================================================================
-
-export const INVERSION_ARRAY = [5, 3, 8, 6, 2, 7, 1, 4];
-
-/** BIT で数えた転倒数(i < j かつ a[i] > a[j] の組の数)。値は 1..n の順列。 */
-export function inversionsByBit(a: readonly number[]): number {
-  const n = a.length;
-  const bit = Array<number>(n + 1).fill(0);
-  let total = 0;
-  a.forEach((x, i) => {
-    let seen = 0;
-    for (let j = x; j > 0; j -= j & -j) seen += bit[j];
-    total += i - seen;
-    for (let j = x; j <= n; j += j & -j) bit[j]++;
-  });
-  return total;
-}
-
-export function inversionCountBitSteps(): SearchFrame[] {
-  const a = INVERSION_ARRAY;
-  const n = a.length;
-  const bit = Array<number>(n + 1).fill(0);
-  const view = () => bit.slice(1);
-  const frames = [
-    frame(
-      view(),
-      {},
-      `並び ${a.join(" ")} の転倒数(左にあって自分より大きい要素の数の合計)を、BIT(各値の個数を数える木)で数える。棒は BIT の各要素 1〜${n}`,
-    ),
-  ];
-  let total = 0;
-  a.forEach((x, i) => {
-    let seen = 0;
-    const visited: Highlight = {};
-    for (let j = x; j > 0; j -= j & -j) {
-      seen += bit[j];
-      visited[j - 1] = "comparing";
-    }
-    const larger = i - seen;
-    total += larger;
-    frames.push(
-      frame(
-        view(),
-        visited,
-        `${i + 1}個目の ${x}: これまでの ${i} 個のうち ${x} 以下は ${seen} 個(BITの上の節をたどる)→ 自分より大きいものが ${larger} 個 → 転倒数の合計 ${total}`,
-      ),
-    );
-    const updated: Highlight = {};
-    for (let j = x; j <= n; j += j & -j) {
-      bit[j]++;
-      updated[j - 1] = "pivot";
-    }
-    frames.push(
-      frame(
-        view(),
-        updated,
-        `${x} を BIT に登録: 値 ${x} を含む節(${Object.keys(updated)
-          .map((k) => Number(k) + 1)
-          .join("・")})に +1`,
-      ),
-    );
-  });
-  const all: Highlight = {};
-  for (let i = 0; i < n; i++) all[i] = "settled";
-  frames.push(
-    frame(
-      view(),
-      all,
-      `完了: 転倒数は ${total}。各要素の処理は O(log n) で、全体で O(n log n)(総当たりの O(n²) より速い)`,
-    ),
-  );
-  return frames;
-}
-
-// ===========================================================================
 // Fisher-Yates シャッフル: 末尾から、残りの範囲のランダムな位置と入れ替える
 // ===========================================================================
 
@@ -307,7 +231,6 @@ export function aliasMethodSteps(): SearchFrame[] {
 
 export const CONTEST_VISUALIZERS: Record<string, () => SearchFrame[]> = {
   "imos-method": imosMethodSteps,
-  "inversion-count-bit": inversionCountBitSteps,
   "fisher-yates-shuffle": fisherYatesShuffleSteps,
   "alias-method": aliasMethodSteps,
 };

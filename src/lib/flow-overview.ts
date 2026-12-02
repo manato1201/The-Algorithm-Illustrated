@@ -45,6 +45,12 @@ export const FLOW_OVERRIDES: Record<string, FlowIO> = {
   "curl-noise": { input: "粒子の初期位置と、発散のない流れ", output: "流れに沿った粒子の軌跡" },
   "cascaded-shadow-maps": { input: "カメラの視錐台(near・far・カスケード数)", output: "奥行きの分割面" },
   pca: { input: "3次元の点群", output: "主成分の軸と、2次元に射影した点" },
+  "count-min-sketch": { input: "流れてくる要素の列と、問い合わせる要素", output: "要素ごとの推定の回数(真の回数以上)" },
+  hyperloglog: { input: "流れてくる要素の列(重複を含む)", output: "相異なる要素の数の推定値" },
+  simhash: { input: "重み付きの語に分けた文書 3 つ", output: "文書ごとの 16 ビットの指紋と、指紋どうしのハミング距離" },
+  "worley-noise": { input: "セルごとの特徴点(固定シードで置く)", output: "各マスの最近点までの距離(細胞のような模様)" },
+  "z-buffer": { input: "画面のマスと、深度の違う図形 3 つ(描く順)", output: "マスごとの最終の深度と、手前に残った面" },
+  "inversion-count-bit": { input: "整数の並び(値の大きさは任意)", output: "転倒数(前にある自分より大きい要素の組の数)" },
 };
 
 export function flowOverviewFor(algorithmId: string, kind: VisualKind): FlowIO {

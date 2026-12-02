@@ -1,7 +1,12 @@
 import type { StateColorKey } from "./design-tokens.ts";
 import { fnv1a, type HashFrame, type HashKey, type HashLink, type HashMeta, type HashRow } from "./hash.ts";
 
+import { SKETCH_HASH, SKETCH_HASH_META } from "./hash-sketches.ts";
+import { TABLE_HASH, TABLE_HASH_META } from "./hash-tables.ts";
+
 export type { HashFrame, HashMeta } from "./hash.ts";
+export * from "./hash-sketches.ts";
+export * from "./hash-tables.ts";
 
 /**
  * ハッシュ表・ビット列の型(kind = "hash")のレジストリ。
@@ -320,6 +325,8 @@ export const cuckooHashingSteps = (): HashFrame[] => cuckooRun().frames;
 export const HASH_VISUALIZERS: Record<string, () => HashFrame[]> = {
   "bloom-filter": bloomFilterSteps,
   "cuckoo-hashing": cuckooHashingSteps,
+  ...SKETCH_HASH,
+  ...TABLE_HASH,
 };
 
 export const HASH_META: Record<string, HashMeta> = {
@@ -343,4 +350,6 @@ export const HASH_META: Record<string, HashMeta> = {
       { key: "settled", label: "置いたキー" },
     ],
   },
+  ...SKETCH_HASH_META,
+  ...TABLE_HASH_META,
 };

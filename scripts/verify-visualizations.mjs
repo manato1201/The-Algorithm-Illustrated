@@ -163,7 +163,6 @@ import * as GFX from "../src/lib/scene3d-graphics.ts";
 import * as MLP from "../src/lib/scene3d-ml.ts";
 import * as CTL from "../src/lib/control-series.ts";
 import * as CON from "../src/lib/contest-visualizers.ts";
-import * as RANK from "../src/lib/ranking-visualizers.ts";
 import { runAddedChecks } from "./verify-added-visualizations.mjs";
 import { runFigureKindChecks, FIG } from "./verify-figure-kinds.mjs";
 import {
@@ -2748,26 +2747,11 @@ section("文字表示(ascii-view): 段データ");
 }
 
 // ===========================================================================
-// BAR (2件): 配列の棒グラフで描く情報検索(SimHash)・ゲームの手続き型生成(ウォーリー。中点変位は plot へ移した)。
-// 定義式どおりに別途書いた再計算(固定シード乱数・FNVハッシュも別実装)と、アルゴリズムごとの性質で確認する。
+// BAR: 配列の棒グラフで描く可視化(競技プログラミング・構造・推定)の、グループ共通の構造チェック。
+// 情報検索(SimHash)・手続き型生成(ウォーリー)は hash・field へ移した(verify-batch3-migration.mjs)。
 // ===========================================================================
-section("BAR (2件): SimHash・ウォーリーノイズ");
+section("BAR: 棒グラフのグループの構造");
 {
-  const near = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps;
-  const lastOf = (registry, id) => {
-    const frames = registry[id]();
-    checkWellFormed(id, frames);
-    return { frames, last: frames[frames.length - 1] };
-  };
-  const makeRng = (seed) => {
-    let state = seed >>> 0;
-    return () => {
-      state = (1664525 * state + 1013904223) % 4294967296;
-      return state / 4294967296;
-    };
-  };
-  const round2 = (v) => Math.round(v * 100) / 100;
-
   // ---- 全件共通 ----
   for (const [group, registry] of Object.entries(BAR.BAR_GROUPS)) {
     for (const id of Object.keys(registry)) {
@@ -2783,48 +2767,6 @@ section("BAR (2件): SimHash・ウォーリーノイズ");
     "BAR: 棒グラフ可視化のidが、他の可視化レジストリのidと重複していない(重複すると片方が呼ばれない)",
     Object.keys(BAR.BAR_VISUALIZERS).every((id) => ![SEARCH_VISUALIZERS, SORT_VISUALIZERS, DP_VISUALIZERS, GRAPH_VISUALIZERS, PATHFINDING_VISUALIZERS, SIGNAL_VISUALIZERS].some((r) => id in r)),
   );
-
-  // ---- simhash ----
-  {
-    const fnv = (text) => {
-      let hash = 2166136261;
-      for (const ch of text) {
-        hash = (hash ^ ch.charCodeAt(0)) >>> 0;
-        hash = Math.imul(hash, 16777619) >>> 0;
-      }
-      return hash & 0xff;
-    };
-    const fingerprint = (doc) => {
-      const sums = Array(8).fill(0);
-      for (const [token, weight] of doc) for (let b = 0; b < 8; b++) sums[b] += ((fnv(token) >> (7 - b)) & 1) === 1 ? weight : -weight;
-      return sums;
-    };
-    const A = RANK.SIMHASH_DOC_A;
-    const B = RANK.SIMHASH_DOC_B;
-    const sumsA = fingerprint(A);
-    const { last } = lastOf(BAR.BAR_GROUPS.ranking, "simhash");
-    check("simhash: ビットごとの重み付き合計が参照計算と一致", last.array.every((v, i) => v === sumsA[i]), `${last.array} vs ${sumsA}`);
-    const bitsA = sumsA.map((s) => (s > 0 ? 1 : 0));
-    const bitsB = fingerprint(B).map((s) => (s > 0 ? 1 : 0));
-    check("simhash: 示した指紋が参照計算と一致", last.description.includes(`指紋 ${bitsA.join("")}`) && last.description.includes(`は ${bitsB.join("")} で`));
-    const distance = bitsA.filter((b, i) => b !== bitsB[i]).length;
-    check(`simhash: ハミング距離(${distance})が参照計算と一致`, new RegExp(`ハミング距離は${distance}`).test(last.description));
-    check("simhash: 確定(settled)の印は指紋が1のビットと一致", last.array.every((_, b) => (last.highlight[b] === "settled") === (bitsA[b] === 1)));
-    check("simhash: 重み1の語を1つ替えても、合計の絶対値が2を超えるビットは変わらない", sumsA.every((s, b) => Math.abs(s) <= 2 || bitsA[b] === bitsB[b]));
-    check("simhash: ハッシュが決定的(同じ語は同じ値)", RANK.tokenHash("graph") === RANK.tokenHash("graph") && RANK.tokenHash("graph") === fnv("graph"));
-  }
-
-  // ---- worley-noise ----
-  {
-    const rng = makeRng(21);
-    const points = Array.from({ length: 4 }, (_, c) => round2(c * 8 + rng() * 8));
-    const { last } = lastOf(BAR.BAR_GROUPS.procedural, "worley-noise");
-    const brute = Array.from({ length: 32 }, (_, x) => round2(Math.min(...points.map((p) => Math.abs(p - x)))));
-    check("worley-noise: 各位置の値が、全特徴点を総当たりした最短距離と一致(隣の区画だけの探索で十分)", last.array.every((v, x) => near(v, brute[x], 1e-9)), `${last.array}`);
-    check("worley-noise: 特徴点が各区画の内側にある", points.every((p, c) => p >= c * 8 && p < (c + 1) * 8 + 0.01));
-    check("worley-noise: 特徴点のすぐ近く(距離1未満)の位置が確定(settled)", last.array.every((v, x) => (v < 1) === (last.highlight[x] === "settled")));
-    check("worley-noise: 最大距離が区画の幅(8)以下", Math.max(...last.array) <= 8 + 0.005);
-  }
 }
 
 // ===========================================================================
@@ -3385,7 +3327,7 @@ section("CONTROL (5件): 制御・ロボティクスの時系列");
 // ===========================================================================
 // CONTEST (4件): いもす法・BITの転倒数・Fisher-Yates・エイリアス法。総当たり・全列挙・定義式と突き合わせる。
 // ===========================================================================
-section("CONTEST (4件): 競技プログラミングの定番技法");
+section("CONTEST (3件): 競技プログラミングの定番技法");
 {
   const near = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps;
   const group = BAR.BAR_GROUPS.contest;
@@ -3394,7 +3336,7 @@ section("CONTEST (4件): 競技プログラミングの定番技法");
     checkWellFormed(id, frames);
     return { frames, last: frames[frames.length - 1] };
   };
-  check("CONTEST: 4件が棒グラフのグループ contest に登録され、barGroupOf が一致", Object.keys(group).length === 4 && Object.keys(group).every((id) => BAR.barGroupOf(id) === "contest" && VK.visualKindOf(id) === "search"));
+  check("CONTEST: 3件が棒グラフのグループ contest に登録され、barGroupOf が一致", Object.keys(group).length === 3 && Object.keys(group).every((id) => BAR.barGroupOf(id) === "contest" && VK.visualKindOf(id) === "search"));
   for (const id of Object.keys(group)) {
     const frames = group[id]();
     check(`${id}(contest): 全フレームで棒の数が同じ・有限値・印の添字が範囲内・決定的`, frames.every((f) => f.array.length === frames[0].array.length && f.array.every(Number.isFinite) && Object.keys(f.highlight).every((k) => Number(k) >= 0 && Number(k) < f.array.length)) && JSON.stringify(group[id]()) === JSON.stringify(frames));
@@ -3411,27 +3353,6 @@ section("CONTEST (4件): 競技プログラミングの定番技法");
     const frames = group["imos-method"]();
     check("imos-method: 区間の更新は 差分の2点だけ(各区間で値が変わる要素がちょうど2つ)", frames.slice(1, 1 + ranges.length).every((f, k) => f.array.filter((v, i) => v !== frames[k].array[i]).length === 2));
     check("imos-method: 差分の合計が0(+1と−1が対)", frames[ranges.length].array.reduce((a, b) => a + b, 0) === 0);
-  }
-
-  // ---- BIT 転倒数: 総当たり O(n²) と、全順列で比較 ----
-  {
-    const brute = (a) => a.reduce((s, x, i) => s + a.slice(i + 1).filter((y) => y < x).length, 0);
-    const permutations = (items) => (items.length <= 1 ? [items] : items.flatMap((x, i) => permutations([...items.slice(0, i), ...items.slice(i + 1)]).map((rest) => [x, ...rest])));
-    const all = permutations([1, 2, 3, 4, 5, 6]);
-    const { last, frames } = lastOf("inversion-count-bit");
-    const expected = brute(CON.INVERSION_ARRAY);
-    check(`inversion-count-bit: 最後の説明の転倒数が総当たり(${expected})と一致`, last.description.includes(`転倒数は ${expected}`));
-    check(`inversion-count-bit: BIT による転倒数が、6要素の全${all.length}順列で総当たりと一致`, all.every((p) => CON.inversionsByBit(p) === brute(p)));
-    check("inversion-count-bit: 最終のBITが各値の個数(1)から作った木と一致(節 j は直前の lowbit(j) 個の合計)", (() => {
-      const n = 8;
-      const expectedBit = Array.from({ length: n }, (_, k) => {
-        const j = k + 1;
-        return Array.from({ length: j & -j }, (_, t) => j - t).filter((v) => v >= 1).length;
-      });
-      return last.array.every((v, i) => v === expectedBit[i]);
-    })());
-    check("inversion-count-bit: 要素ごとに2フレーム(読み取り・登録)", frames.length === 1 + 2 * CON.INVERSION_ARRAY.length + 1);
-    check("inversion-count-bit: 昇順は転倒数0・降順は n(n−1)/2", CON.inversionsByBit([1, 2, 3, 4, 5]) === 0 && CON.inversionsByBit([5, 4, 3, 2, 1]) === 10);
   }
 
   // ---- Fisher-Yates: 全選択列を列挙して、全順列がちょうど1回ずつ現れる ----

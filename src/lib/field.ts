@@ -42,6 +42,8 @@ export type FieldFrame = {
   arrows: FieldArrow[];
   points: FieldPoint[];
   lines: FieldLine[];
+  /** マスの左下に出す 1 文字(Z バッファで、そのマスに残った面の名前など)。null は何も出さない。 */
+  tags?: (string | null)[][];
   /** 格子の下に、列ごとに出す短い文字(誤差項など)。 */
   columnNotes?: (string | null)[];
   readout: ReadoutLine[];
@@ -58,6 +60,10 @@ export type FieldMeta = {
   yLabels?: string[];
   axisLabel?: { x: string; y: string };
   columnNotesLabel?: string;
+  /** frame.tags の意味(凡例の下に出す)。 */
+  tagsLabel?: string;
+  /** true なら、書いたマスの値が後のフレームで更新される(Z バッファの深度)。false(既定)は 1 度書いたマスを変えない。 */
+  overwrites?: boolean;
   legend: LegendItem[];
 };
 

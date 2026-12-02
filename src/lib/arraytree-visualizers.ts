@@ -1,7 +1,10 @@
 import type { StateColorKey } from "./design-tokens.ts";
 import { lowbit, type ArrayTreeEdge, type ArrayTreeFrame, type ArrayTreeMeta } from "./arraytree.ts";
 
+import { INVERSION_ARRAYTREE, INVERSION_ARRAYTREE_META } from "./arraytree-inversion.ts";
+
 export type { ArrayTreeFrame, ArrayTreeMeta } from "./arraytree.ts";
+export * from "./arraytree-inversion.ts";
 
 /**
  * 配列と暗黙の木の型(kind = "arraytree")のレジストリ。
@@ -266,6 +269,7 @@ export const fenwickTreeSteps = (): ArrayTreeFrame[] => fenwickRun().frames;
 export const ARRAYTREE_VISUALIZERS: Record<string, () => ArrayTreeFrame[]> = {
   "binary-heap": binaryHeapSteps,
   "fenwick-tree": fenwickTreeSteps,
+  ...INVERSION_ARRAYTREE,
 };
 
 export const ARRAYTREE_META: Record<string, ArrayTreeMeta> = {
@@ -293,4 +297,5 @@ export const ARRAYTREE_META: Record<string, ArrayTreeMeta> = {
       { key: "settled", label: "でき上がった木・求めた区間" },
     ],
   },
+  ...INVERSION_ARRAYTREE_META,
 };

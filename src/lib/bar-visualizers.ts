@@ -1,6 +1,4 @@
 import type { SearchFrame } from "./search-visualizers.ts";
-import { RANKING_VISUALIZERS } from "./ranking-visualizers.ts";
-import { PROCEDURAL_VISUALIZERS } from "./procedural-visualizers.ts";
 import { CONTEST_VISUALIZERS } from "./contest-visualizers.ts";
 import { STRUCTURE_VISUALIZERS } from "./structure-visualizers.ts";
 import { ESTIMATE_VISUALIZERS } from "./estimate-visualizers.ts";
@@ -13,8 +11,6 @@ import { ESTIMATE_VISUALIZERS } from "./estimate-visualizers.ts";
  * ※ 相対importに拡張子(.ts)を付けているのは、Node の型除去実行(scripts/*.mjs)からも直接読めるようにするため。
  */
 export const BAR_GROUPS = {
-  ranking: RANKING_VISUALIZERS,
-  procedural: PROCEDURAL_VISUALIZERS,
   contest: CONTEST_VISUALIZERS,
   structure: STRUCTURE_VISUALIZERS,
   estimate: ESTIMATE_VISUALIZERS,
@@ -23,8 +19,6 @@ export const BAR_GROUPS = {
 export type BarGroup = keyof typeof BAR_GROUPS;
 
 export const BAR_VISUALIZERS: Record<string, () => SearchFrame[]> = {
-  ...RANKING_VISUALIZERS,
-  ...PROCEDURAL_VISUALIZERS,
   ...CONTEST_VISUALIZERS,
   ...STRUCTURE_VISUALIZERS,
   ...ESTIMATE_VISUALIZERS,

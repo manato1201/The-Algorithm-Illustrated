@@ -27,13 +27,6 @@ const LEGEND_ITEMS: { key: StateColorKey; label: string }[] = [
 
 /** 棒グラフ可視化のグループでは、探索用の凡例(未検査・検査中・発見)が意味に合わないので、グループごとの言葉に置き換える。 */
 const BAR_GROUP_LEGENDS: Record<BarGroup, { key: StateColorKey; label: string }[]> = {
-  ranking: [
-    { key: "idle", label: "未計算" },
-    { key: "comparing", label: "計算済み・候補" },
-    { key: "pivot", label: "いま計算している対象" },
-    { key: "swapping", label: "割り引かれた" },
-    { key: "settled", label: "確定した結果" },
-  ],
   contest: [
     { key: "idle", label: "未処理" },
     { key: "comparing", label: "読んでいる・進行中" },
@@ -53,13 +46,6 @@ const BAR_GROUP_LEGENDS: Record<BarGroup, { key: StateColorKey; label: string }[
     { key: "comparing", label: "計算に使った値・候補" },
     { key: "pivot", label: "いま計算している対象" },
     { key: "swapping", label: "退けられた・減った値" },
-    { key: "settled", label: "確定した結果" },
-  ],
-  procedural: [
-    { key: "idle", label: "未計算" },
-    { key: "comparing", label: "計算に使った値・計算済み" },
-    { key: "pivot", label: "いま計算している位置" },
-    { key: "swapping", label: "減少・不利な結果" },
     { key: "settled", label: "確定した結果" },
   ],
 };

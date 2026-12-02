@@ -8,6 +8,7 @@ import * as FIELD from "../src/lib/field-visualizers.ts";
 import * as ATREE from "../src/lib/arraytree-visualizers.ts";
 import * as VK from "../src/lib/visual-kind.ts";
 import { runPlotMigrationChecks } from "./verify-plot-migration.mjs";
+import { runBatch3Checks } from "./verify-batch3-migration.mjs";
 import { SORT_VISUALIZERS } from "../src/lib/sort-visualizers.ts";
 import { PATHFINDING_VISUALIZERS } from "../src/lib/pathfinding-visualizers.ts";
 import { DP_VISUALIZERS } from "../src/lib/dp-visualizers.ts";
@@ -130,7 +131,12 @@ export function runFigureKindChecks({ check, section, checkWellFormed }) {
     const cols = frames[0].values[0].length;
     check(`${id}: 全フレームで格子が ${rows}×${cols}`, frames.every((f) => f.values.length === rows && f.values.every((r) => r.length === cols)));
     check(`${id}: マスの値が固定の範囲 [${m.range.min.toFixed(3)}, ${m.range.max.toFixed(3)}] に収まる`, frames.every((f) => f.values.every((r) => r.every((v) => v === null || (v >= m.range.min - 1e-12 && v <= m.range.max + 1e-12)))));
-    check(`${id}: 一度書いたマスの値は、後のフレームで消えない・変わらない(1 マスずつ確定する)`, frames.every((f, k) => k === 0 || f.values.every((r, ri) => r.every((v, ci) => frames[k - 1].values[ri][ci] === null || frames[k - 1].values[ri][ci] === v))));
+    // 1 マスずつ確定する図は、一度書いた値を変えない。Z バッファのように値を上書きする図(meta.overwrites)は、消えないことだけを確かめる(深度が増えないことは図ごとの検証)
+    check(
+      `${id}: 一度書いたマスの値は、後のフレームで消えない${m.overwrites ? "" : "・変わらない(1 マスずつ確定する)"}`,
+      frames.every((f, k) => k === 0 || f.values.every((r, ri) => r.every((v, ci) => frames[k - 1].values[ri][ci] === null || (m.overwrites ? v !== null : frames[k - 1].values[ri][ci] === v)))),
+    );
+    check(`${id}: マス左下の文字(tags)は、あるなら格子と同じ大きさ・1 文字以内`, frames.every((f) => !f.tags || (f.tags.length === rows && f.tags.every((r) => r.length === cols && r.every((t) => t === null || t.length === 1)))));
     check(`${id}: 枠・点・矢印の座標が格子の内側`, frames.every((f) => f.outlines.every((o) => o.r >= 0 && o.r < rows && o.c >= 0 && o.c < cols) && f.points.every((p) => p.x >= 0 && p.x <= cols && p.y >= 0 && p.y <= rows) && f.arrows.every((a) => a.x >= 0 && a.x <= cols && a.y >= 0 && a.y <= rows)));
     if (m.xLabels) check(`${id}: 目盛りの数が格子と同じ`, m.xLabels.length === cols && (!m.yLabels || m.yLabels.length === rows));
   }
@@ -395,4 +401,7 @@ export function runFigureKindChecks({ check, section, checkWellFormed }) {
 
   // plot へ移した 12 件(第 2 弾。verify-plot-migration.mjs)
   runPlotMigrationChecks({ check, section });
+
+  // hash・field・arraytree へ移した 8 件(第 3 弾。verify-batch3-migration.mjs)
+  runBatch3Checks({ check, section });
 }

@@ -62,3 +62,19 @@ export function fnv1a(text: string, basis = 0x811c9dc5): number {
   }
   return h >>> 0;
 }
+
+/** 32 ビットの混ぜ関数(MurmurHash3 の最後の混ぜ)。FNV-1a は上位ビットの散らばりが弱いので、上位ビットを使う図では通す。 */
+export function fmix32(value: number): number {
+  let h = value >>> 0;
+  h ^= h >>> 16;
+  h = Math.imul(h, 0x85ebca6b) >>> 0;
+  h ^= h >>> 13;
+  h = Math.imul(h, 0xc2b2ae35) >>> 0;
+  h ^= h >>> 16;
+  return h >>> 0;
+}
+
+/** 値(32 ビットの符号なし整数)の上位 count ビットを、左から 0/1 の配列にする。 */
+export function topBits(value: number, count: number): number[] {
+  return Array.from({ length: count }, (_, i) => (value >>> (31 - i)) & 1);
+}

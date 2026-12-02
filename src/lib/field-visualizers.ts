@@ -2,7 +2,10 @@ import type { StateColorKey } from "./design-tokens.ts";
 import { fmt, makeLcg } from "./figure-common.ts";
 import { fieldFrame, type FieldArrow, type FieldFrame, type FieldMeta, type FieldOutline } from "./field.ts";
 
+import { RENDER_FIELD, RENDER_FIELD_META } from "./field-render.ts";
+
 export type { FieldFrame, FieldMeta } from "./field.ts";
+export * from "./field-render.ts";
 
 /**
  * 画像のマスの型(kind = "field")のレジストリ。
@@ -291,6 +294,7 @@ export const bresenhamSteps = (): FieldFrame[] => bresenhamRun().frames;
 export const FIELD_VISUALIZERS: Record<string, () => FieldFrame[]> = {
   "perlin-noise": perlinNoiseSteps,
   "bresenham-line-algorithm": bresenhamSteps,
+  ...RENDER_FIELD,
 };
 
 export const FIELD_META: Record<string, FieldMeta> = {
@@ -320,4 +324,5 @@ export const FIELD_META: Record<string, FieldMeta> = {
       { key: "settled", label: "線になったマス" },
     ],
   },
+  ...RENDER_FIELD_META,
 };

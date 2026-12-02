@@ -11,6 +11,13 @@
   pointer-events: none;
 }
 
+/* マスの左下の 1 文字(残った面の名前)。値の数字と重ならない小ささ */
+.cellTag {
+  font-size: 10px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
 .line {
   stroke-width: 1.5;
   opacity: 0.85;
