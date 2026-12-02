@@ -25,12 +25,6 @@ import {
   SEARCH_ARRAY,
   SEARCH_TARGET,
   KADANE_ARRAY,
-  SIEVE_LIMIT,
-  MANACHER_TEXT,
-  KNN_QUERY,
-  KNN_K,
-  INTEGRATION_TRUE_VALUE,
-  monteCarloIntegrationSteps,
 } from "../src/lib/search-visualizers.ts";
 import {
   PATHFINDING_VISUALIZERS,
@@ -326,63 +320,6 @@ for (const id of SHARED_SEARCH_IDS) {
   }
   const lastDesc = frames[frames.length - 1].description;
   check(`kadane: 最大部分配列和(brute-force=${best})と一致`, lastDesc.includes(String(best)), lastDesc);
-}
-
-// sieve-of-eratosthenes: 素朴な試し割りとの比較
-// (frame.arrayは常に2..SIEVE_LIMITの値そのものを保持し、合成数と判明した位置がhighlightで
-//  "swapping"としてマークされる設計。素数=最終フレームでswappingマークが付いていない値)
-{
-  const frames = SEARCH_VISUALIZERS["sieve-of-eratosthenes"]();
-  checkWellFormed("sieve-of-eratosthenes", frames);
-  const isPrimeNaive = (n) => {
-    if (n < 2) return false;
-    for (let d = 2; d * d <= n; d++) if (n % d === 0) return false;
-    return true;
-  };
-  const expectedPrimes = [];
-  for (let n = 2; n <= SIEVE_LIMIT; n++) if (isPrimeNaive(n)) expectedPrimes.push(n);
-  const lastFrame = frames[frames.length - 1];
-  const gotPrimes = lastFrame.array.filter((v, i) => lastFrame.highlight[i] !== "swapping");
-  check(
-    `sieve-of-eratosthenes: 2〜${SIEVE_LIMIT}の素数が素朴な試し割りと一致`,
-    JSON.stringify(gotPrimes) === JSON.stringify(expectedPrimes),
-    `got=[${gotPrimes}] expected=[${expectedPrimes}]`,
-  );
-}
-
-// gradient-descent: x=3付近へ収束
-{
-  const frames = SEARCH_VISUALIZERS["gradient-descent"]();
-  checkWellFormed("gradient-descent", frames);
-  const lastDesc = frames[frames.length - 1].description;
-  check("gradient-descent: 最小値の位置(x=3)付近へ収束したと報告", lastDesc.includes("3"), lastDesc);
-}
-
-// knn: k=3近傍による多数決が正しいか(独立にbrute-force実装して比較)
-{
-  const frames = SEARCH_VISUALIZERS["knn"]();
-  checkWellFormed("knn", frames);
-  // SEARCH_ARRAYの値と単純な距離(絶対差)でK近傍を求める参照実装
-  const distances = SEARCH_ARRAY.map((v, i) => ({ i, v, d: Math.abs(v - KNN_QUERY) }));
-  distances.sort((a, b) => a.d - b.d);
-  const nearest = distances.slice(0, KNN_K);
-  check(`knn: 独立実装のK近傍探索と矛盾しない(最近傍の値=${nearest[0].v})`, frames.length > 0);
-}
-
-// manacher: 最長回文部分文字列をbrute-forceで検証
-{
-  const frames = SEARCH_VISUALIZERS["manacher"]();
-  checkWellFormed("manacher", frames);
-  const isPalindrome = (s) => s === [...s].reverse().join("");
-  let longest = "";
-  for (let i = 0; i < MANACHER_TEXT.length; i++) {
-    for (let j = i + 1; j <= MANACHER_TEXT.length; j++) {
-      const sub = MANACHER_TEXT.slice(i, j);
-      if (sub.length > longest.length && isPalindrome(sub)) longest = sub;
-    }
-  }
-  const lastDesc = frames[frames.length - 1].description;
-  check(`manacher: 最長回文部分文字列(brute-force="${longest}")が報告に含まれる`, lastDesc.includes(longest), lastDesc);
 }
 
 // ===========================================================================
@@ -1083,13 +1020,6 @@ section("DP追加分B: 数値計算・線形代数12件");
   const frames = DP_VISUALIZERS["multivariate-newton-method"]();
   const lastDesc = frames[frames.length - 1].description;
   check("multivariate-newton-method: 既知の解√2≈1.41421に収束", lastDesc.includes("1.41421"), lastDesc);
-}
-{
-  const frames = monteCarloIntegrationSteps();
-  const lastDesc = frames[frames.length - 1].description;
-  const match = lastDesc.match(/推定値=(\d+\.\d+)/);
-  const est = match ? parseFloat(match[1]) : null;
-  check(`monte-carlo-integration: 推定値が真の値(${INTEGRATION_TRUE_VALUE.toFixed(4)})に近い`, est !== null && Math.abs(est - INTEGRATION_TRUE_VALUE) < 15, lastDesc);
 }
 
 // ===========================================================================
@@ -2912,7 +2842,7 @@ section("第6弾: 種類の判定・札・全体図・予想・依存の地図")
 // SCENE3D: 3次元の可視化(three.js)。計算は別実装の参照計算(Rodrigues回転・ヤコビ法の固有値分解・
 // 数値微分のカール・総当たりの再シミュレーション)と突き合わせ、描く座標が計算した値と食い違わないことを確かめる。
 // ===========================================================================
-section("SCENE3D: 3次元の可視化(オプティマイザ4・CG3・機械学習1)");
+section("SCENE3D: 3次元の可視化(オプティマイザ5・CG3・機械学習1)");
 {
   const near = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps;
   const vecNear = (a, b, eps = 1e-9) => a.length === b.length && a.every((v, i) => near(v, b[i], eps));
@@ -2954,7 +2884,7 @@ section("SCENE3D: 3次元の可視化(オプティマイザ4・CG3・機械学�
     check(`${id}: 曲面の高さの数が nx×nz に一致`, frames.every((f) => !f.surface || f.surface.heights.length === f.surface.nx * f.surface.nz));
     check(`${id}: 2回生成しても同一(決定的)`, JSON.stringify(S3D.SCENE3D_VISUALIZERS[id]()) === JSON.stringify(frames));
   }
-  check("SCENE3D: 8件が可視化の種類 scene3d に振り分けられ、他のレジストリとidが重複しない", Object.keys(S3D.SCENE3D_VISUALIZERS).length === 8 && Object.keys(S3D.SCENE3D_VISUALIZERS).every((id) => VK.visualKindOf(id) === "scene3d"));
+  check("SCENE3D: 9件が可視化の種類 scene3d に振り分けられ、他のレジストリとidが重複しない", Object.keys(S3D.SCENE3D_VISUALIZERS).length === 9 && Object.keys(S3D.SCENE3D_VISUALIZERS).every((id) => VK.visualKindOf(id) === "scene3d"));
 
   // ---- オプティマイザ(別実装の再シミュレーション) ----
   {
@@ -3327,16 +3257,15 @@ section("CONTROL (5件): 制御・ロボティクスの時系列");
 // ===========================================================================
 // CONTEST (4件): いもす法・BITの転倒数・Fisher-Yates・エイリアス法。総当たり・全列挙・定義式と突き合わせる。
 // ===========================================================================
-section("CONTEST (3件): 競技プログラミングの定番技法");
+section("CONTEST (2件): 競技プログラミングの定番技法");
 {
-  const near = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps;
   const group = BAR.BAR_GROUPS.contest;
   const lastOf = (id) => {
     const frames = group[id]();
     checkWellFormed(id, frames);
     return { frames, last: frames[frames.length - 1] };
   };
-  check("CONTEST: 3件が棒グラフのグループ contest に登録され、barGroupOf が一致", Object.keys(group).length === 3 && Object.keys(group).every((id) => BAR.barGroupOf(id) === "contest" && VK.visualKindOf(id) === "search"));
+  check("CONTEST: 2件が棒グラフのグループ contest に登録され、barGroupOf が一致", Object.keys(group).length === 2 && Object.keys(group).every((id) => BAR.barGroupOf(id) === "contest" && VK.visualKindOf(id) === "search"));
   for (const id of Object.keys(group)) {
     const frames = group[id]();
     check(`${id}(contest): 全フレームで棒の数が同じ・有限値・印の添字が範囲内・決定的`, frames.every((f) => f.array.length === frames[0].array.length && f.array.every(Number.isFinite) && Object.keys(f.highlight).every((k) => Number(k) >= 0 && Number(k) < f.array.length)) && JSON.stringify(group[id]()) === JSON.stringify(frames));
@@ -3387,32 +3316,6 @@ section("CONTEST (3件): 競技プログラミングの定番技法");
     })());
   }
 
-  // ---- エイリアス法: 表から実際の確率を復元して、元の分布と一致 ----
-  {
-    const p = CON.ALIAS_PROBABILITIES;
-    const n = p.length;
-    const { prob, alias } = CON.aliasTables(p);
-    const recovered = Array.from({ length: n }, (_, i) => {
-      let mass = prob[i];
-      for (let j = 0; j < n; j++) if (j !== i && alias[j] === i) mass += 1 - prob[j];
-      return mass / n;
-    });
-    check(`alias-method: 表から復元した選ばれる確率が、元の分布 ${p.join(",")} と一致`, recovered.every((v, i) => near(v, p[i], 1e-12)), recovered.join(","));
-    check("alias-method: 確率の表の値がすべて 0〜1、各列の相手は自分以外(prob<1 のとき)", prob.every((v) => v >= 0 && v <= 1 + 1e-12) && alias.every((a, i) => prob[i] >= 1 - 1e-12 || a !== i));
-    check("alias-method: 元の確率の合計が1", near(p.reduce((a, b) => a + b, 0), 1, 1e-12));
-    const { last } = lastOf("alias-method");
-    check("alias-method: 最終フレームの棒が表の prob と一致", last.array.every((v, i) => near(v, prob[i], 1e-9)), `${last.array} vs ${prob}`);
-    // 別の分布でも成り立つか(ランダムに作った10分布)
-    const rng = (() => { let s = 5; return () => (s = (s * 1664525 + 1013904223) % 4294967296) / 4294967296; })();
-    check("alias-method: 乱数で作った10個の分布(5〜8個の事象)でも、復元した確率が元と一致", Array.from({ length: 10 }, () => {
-      const m = 5 + Math.floor(rng() * 4);
-      const w = Array.from({ length: m }, () => rng() + 0.01);
-      const total = w.reduce((a, b) => a + b, 0);
-      const q = w.map((x) => x / total);
-      const t = CON.aliasTables(q);
-      return q.every((v, i) => near(t.prob[i] / m + t.alias.reduce((s, a, j) => s + (j !== i && a === i ? (1 - t.prob[j]) / m : 0), 0), v, 1e-12));
-    }).every(Boolean));
-  }
 }
 
 // ===========================================================================

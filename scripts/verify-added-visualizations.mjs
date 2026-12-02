@@ -20,11 +20,11 @@ const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
 export function runAddedChecks({ check, section, checkWellFormed }) {
   // =========================================================================
-  section("追加分(構造): バイトニックソート・SOS DP");
+  section("追加分(構造): バイトニックソート");
   // =========================================================================
   {
     const group = BAR.BAR_GROUPS.structure;
-    const ids = ["bitonic-sort", "sos-dp"];
+    const ids = ["bitonic-sort"];
     check("追加(構造): 棒グラフのグループ structure に登録され、種類は search", ids.every((id) => id in group && BAR.barGroupOf(id) === "structure" && VK.visualKindOf(id) === "search"));
     for (const id of ids) checkWellFormed(id, group[id]());
 
@@ -69,34 +69,6 @@ export function runAddedChecks({ check, section, checkWellFormed }) {
       check(`bitonic-sort: 比較ネットワークが、${1 << n}通りの0/1入力をすべて整列する(0-1原理)`, all01);
     }
 
-    // ---- SOS DP ----
-    {
-      const frames = group["sos-dp"]();
-      const n = STR.SOS_BITS;
-      const size = 1 << n;
-      const a = STR.SOS_INPUT;
-      const brute = Array.from({ length: size }, (_, s) => {
-        let sum = 0;
-        for (let t = 0; t < size; t++) if ((t & s) === t) sum += a[t];
-        return sum;
-      });
-      check("sos-dp: 最終の各マスの値が、部分集合を全部たどる総当たりの合計と一致", same(frames.at(-1).array, brute), String(frames.at(-1).array));
-      check(`sos-dp: フレーム数が 1+ビット数×(1+${size / 2})+1`, frames.length === 1 + n * (1 + size / 2) + 1);
-      let inter = true;
-      for (let i = 0; i < n; i++) {
-        // ビット i までを処理した時点: 下位 i+1 ビットの部分集合だけを足し合わせた値
-        const f = frames[(i + 1) * (1 + size / 2)];
-        const hiMask = ~((1 << (i + 1)) - 1);
-        const expected = Array.from({ length: size }, (_, s) => {
-          let sum = 0;
-          for (let t = 0; t < size; t++) if ((t & s) === t && (t & hiMask) === (s & hiMask)) sum += a[t];
-          return sum;
-        });
-        if (!same(f.array, expected)) inter = false;
-      }
-      check("sos-dp: ビットごとの処理が終わった時点の値が「そのビットまでの部分集合の和」と一致", inter);
-      check("sos-dp: 全マスが確定", Object.keys(frames.at(-1).highlight).length === size);
-    }
   }
 
   // =========================================================================
@@ -218,41 +190,9 @@ export function runAddedChecks({ check, section, checkWellFormed }) {
   }
 
   // =========================================================================
-  section("追加分(2): 区間ふるい・ラマー・ダグラス・ポイカー法");
+  section("追加分(2): ラマー・ダグラス・ポイカー法");
   // =========================================================================
   {
-    const group = BAR.BAR_GROUPS.structure;
-    for (const id of ["segmented-sieve"]) {
-      checkWellFormed(id, group[id]());
-      check(`${id}: 棒グラフのグループ structure に登録され、種類は search`, BAR.barGroupOf(id) === "structure" && VK.visualKindOf(id) === "search");
-    }
-    // ---- 区間ふるい ----
-    {
-      const frames = group["segmented-sieve"]();
-      const lo = STR.SEGMENT_LO;
-      const hi = STR.SEGMENT_HI;
-      const isPrime = (n) => n >= 2 && Array.from({ length: Math.floor(Math.sqrt(n)) - 1 }, (_, i) => i + 2).every((d) => n % d !== 0);
-      const expected = Array.from({ length: hi - lo }, (_, i) => lo + i).filter(isPrime);
-      const last = frames.at(-1);
-      const survivors = last.array.filter((_, i) => last.highlight[i] === "settled");
-      check(`segmented-sieve: 最後に確定した数(${survivors.join(",")})が、試し割りで求めた素数と一致`, same(survivors, expected));
-      check("segmented-sieve: 棒の値が区間の整数そのもの(変化しない)", frames.every((f) => same(f.array, Array.from({ length: hi - lo }, (_, i) => lo + i))));
-      check("segmented-sieve: 消されたもの(swapping)と確定したもの(settled)で区間全体を過不足なく分けている", Object.keys(last.highlight).length === hi - lo);
-      const smallPrimes = [];
-      for (let q = 2; q * q < hi; q++) if (isPrime(q)) smallPrimes.push(q);
-      let stageOk = true;
-      smallPrimes.forEach((p, k) => {
-        const f = frames[2 + 2 * k];
-        const upto = smallPrimes.slice(0, k + 1);
-        const expectedCrossed = Array.from({ length: hi - lo }, (_, i) => lo + i).filter((n) => upto.some((q) => n % q === 0 && n >= q * q));
-        const got = Object.entries(f.highlight).filter(([, v]) => v === "swapping").map(([i]) => lo + Number(i));
-        if (!same(got.sort((a, b) => a - b), expectedCrossed)) stageOk = false;
-        const start = Math.max(p * p, Math.ceil(lo / p) * p);
-        if (!frames[1 + 2 * k].description.includes(`= ${start}。`)) stageOk = false;
-      });
-      check("segmented-sieve: 各素数の処理後に消されている数が「その素数以下の素数の、p²以上の倍数」と一致し、最初の倍数の計算も一致", stageOk);
-      check("segmented-sieve: フレーム数が 1+2×(√上限以下の素数の数)+1", frames.length === 2 + 2 * smallPrimes.length);
-    }
     // ---- ラマー・ダグラス・ポイカー ----
     {
       const id = "ramer-douglas-peucker";
@@ -312,11 +252,11 @@ export function runAddedChecks({ check, section, checkWellFormed }) {
 
 
   // =========================================================================
-  section("追加分(3): スプレイグ・グランディ・Isolation Forest");
+  section("追加分(3): スプレイグ・グランディ");
   // =========================================================================
   {
     const est = BAR.BAR_GROUPS.estimate;
-    for (const id of ["sprague-grundy-nim", "isolation-forest"]) {
+    for (const id of ["sprague-grundy-nim"]) {
       checkWellFormed(id, est[id]());
       check(`${id}: 棒グラフのグループ estimate に登録され、種類は search`, BAR.barGroupOf(id) === "estimate" && VK.visualKindOf(id) === "search");
     }
@@ -354,104 +294,13 @@ export function runAddedChecks({ check, section, checkWellFormed }) {
       check(`sprague-grundy-nim: 2つの山(0〜${M}個ずつ)の和で、XORが0 ⇔ 手番の者が負け(全探索と一致)`, g.slice(0, M + 1).every((ga, a) => g.slice(0, M + 1).every((gb, b) => ((ga ^ gb) === 0) === !sumWins[a][b])));
       check("sprague-grundy-nim: n=1..20 を1フレームずつ(1+1+20+1)・各フレームで計算済みの棒は変わらない", frames.length === N + 3 && frames.slice(1).every((f, i) => i === 0 || f.array.slice(0, i).every((v, k) => v === frames[i].array[k]) ));
     }
-    // ---- Isolation Forest ----
-    {
-      const run = EST.isolationForestRun();
-      const { frames, trees, depths, scores } = run;
-      const data = EST.ISOLATION_DATA;
-      const c = (n) => (n <= 1 ? 0 : 2 * (Math.log(n - 1) + 0.5772156649) - (2 * (n - 1)) / n);
-      let structureOk = true;
-      let depthOk = true;
-      trees.forEach((nodes, t) => {
-        const derived = Array(data.length).fill(null);
-        for (const node of nodes) {
-          const vals = node.members.map((i) => data[i]);
-          if (node.split === null) {
-            for (const i of node.members) derived[i] = node.depth + c(node.members.length);
-            if (!(node.depth >= EST.ISOLATION_DEPTH_LIMIT || node.members.length <= 1 || Math.min(...vals) === Math.max(...vals))) structureOk = false;
-          } else {
-            if (!(node.split > Math.min(...vals) && node.split < Math.max(...vals))) structureOk = false;
-            const l = node.members.filter((i) => data[i] < node.split);
-            const r = node.members.filter((i) => data[i] >= node.split);
-            if (!same(l, node.left) || !same(r, node.right) || l.length + r.length !== node.members.length) structureOk = false;
-          }
-        }
-        if (derived.some((d, i) => d === null || Math.abs(d - depths[t][i]) > 1e-12)) depthOk = false;
-      });
-      check("isolation-forest: 全ノードで、分割値が点の範囲の内側・左右が分割値で正しく分かれる・葉の条件(1点・深さ上限・同値)を満たす", structureOk);
-      check("isolation-forest: 各木・各点の経路長が、記録した分割から独立に求めた「深さ + c(葉の点数)」と一致", depthOk);
-      const mean = data.map((_, i) => depths.reduce((s, d) => s + d[i], 0) / depths.length);
-      const expectedScores = mean.map((h) => 2 ** (-h / c(data.length)));
-      check("isolation-forest: 異常スコアが 2^(−平均経路長/c(10)) と一致", expectedScores.every((v, i) => Math.abs(v - scores[i]) < 1e-12));
-      check("isolation-forest: 外れ値(40)のスコアが最大で、平均経路長が最小", scores.indexOf(Math.max(...scores)) === data.indexOf(40) && mean.indexOf(Math.min(...mean)) === data.indexOf(40));
-      check("isolation-forest: 外れ値のスコアが他のどの点より 0.2 以上大きい", scores.every((s, i) => i === data.indexOf(40) || scores[data.indexOf(40)] - s > 0.2));
-      let running = true;
-      for (let t = 0; t < depths.length; t++) {
-        const avg = data.map((_, i) => depths.slice(0, t + 1).reduce((s, d) => s + d[i], 0) / (t + 1));
-        if (!avg.every((v, i) => Math.abs(v - frames[t + 1].array[i]) < 1e-12)) running = false;
-      }
-      check("isolation-forest: 途中の棒が、そこまでの木の平均経路長と一致", running);
-      check("isolation-forest: 最終の棒が スコア×100(小数1桁)", frames.at(-1).array.every((v, i) => Math.abs(v - Math.round(scores[i] * 1000) / 10) < 1e-9));
-      check("isolation-forest: スコアがすべて 0 と 1 の間", scores.every((s) => s > 0 && s < 1));
-    }
   }
 
 
   // =========================================================================
-  section("追加分(4): ガウス・ザイデル法・Soundex・メディアンフィルタ");
+  section("追加分(4): Soundex・メディアンフィルタ");
   // =========================================================================
   {
-    // ---- ガウス・ザイデル法 ----
-    {
-      const id = "gauss-seidel-method";
-      const est = BAR.BAR_GROUPS.estimate;
-      checkWellFormed(id, est[id]());
-      check(`${id}: 棒グラフのグループ estimate に登録され、種類は search`, BAR.barGroupOf(id) === "estimate" && VK.visualKindOf(id) === "search");
-      const { frames, sweeps } = EST.gaussSeidelRun();
-      const A = EST.GS_MATRIX;
-      const b = EST.GS_RHS;
-      const n = b.length;
-      // 独立の解: 掃き出し法(部分ピボット選択つきガウスの消去法)
-      const aug = A.map((row, i) => [...row, b[i]]);
-      for (let c = 0; c < n; c++) {
-        let p = c;
-        for (let r = c + 1; r < n; r++) if (Math.abs(aug[r][c]) > Math.abs(aug[p][c])) p = r;
-        [aug[c], aug[p]] = [aug[p], aug[c]];
-        for (let r = 0; r < n; r++) {
-          if (r === c) continue;
-          const f = aug[r][c] / aug[c][c];
-          for (let k = c; k <= n; k++) aug[r][k] -= f * aug[c][k];
-        }
-      }
-      const exact = aug.map((row, i) => row[n] / row[i]);
-      const last = frames.at(-1);
-      check(`gauss-seidel-method: 最終の解(${last.array.map((v) => v.toFixed(4))})が、ガウスの消去法による厳密解(${exact})に 1e-3 以内で一致`, last.array.every((v, i) => Math.abs(v - exact[i]) < 1e-3));
-      check("gauss-seidel-method: 定数 GS_EXACT が、独立に求めた厳密解と一致", EST.GS_EXACT.every((v, i) => Math.abs(v - exact[i]) < 1e-9));
-      // 各フレームの更新を、直前のフレームの配列から式どおりに再計算して比べる(更新済みの値を使う)
-      let replayOk = true;
-      for (let f = 1; f < frames.length - 1; f++) {
-        const i = (f - 1) % n;
-        const prev = frames[f - 1].array;
-        let s = 0;
-        for (let j = 0; j < n; j++) if (j !== i) s += A[i][j] * prev[j];
-        const expected = prev.map((v, k) => (k === i ? (b[i] - s) / A[i][i] : v));
-        if (!expected.every((v, k) => Math.abs(v - frames[f].array[k]) < 1e-12)) replayOk = false;
-      }
-      check("gauss-seidel-method: 全フレームの更新が、直前の配列(更新済みの成分を含む)から式どおりに再計算した値と一致", replayOk);
-      const errs = sweeps.map((x) => Math.max(...x.map((v, i) => Math.abs(v - exact[i]))));
-      check(`gauss-seidel-method: 各周の後の最大誤差が単調に減る(狭義対角優位なので収束する): ${errs.map((e) => e.toExponential(1)).join(" → ")}`, errs.every((e, i) => i === 0 || e < errs[i - 1]));
-      check("gauss-seidel-method: フレーム数が 1+周数×4+1", frames.length === 1 + sweeps.length * n + 1);
-      // ヤコビ法(別実装)より少ない周数で同じ許容誤差に達する
-      let x = Array(n).fill(0);
-      let jacobi = 0;
-      for (; jacobi < 1000; jacobi++) {
-        const next = x.map((_, i) => (b[i] - A[i].reduce((s, a, j) => (j === i ? s : s + a * x[j]), 0)) / A[i][i]);
-        const change = Math.max(...next.map((v, i) => Math.abs(v - x[i])));
-        x = next;
-        if (change < EST.GS_TOLERANCE) break;
-      }
-      check(`gauss-seidel-method: ヤコビ法(${jacobi + 1}周)より少ない周数(${sweeps.length}周)で収束する`, sweeps.length < jacobi + 1);
-    }
     // ---- Soundex ----
     {
       const id = "soundex-phonetic-encoding";
@@ -508,42 +357,15 @@ export function runAddedChecks({ check, section, checkWellFormed }) {
 
 
   // =========================================================================
-  section("追加分(5): ストライド・UCB1・α-β・ゲルツェル・FM合成");
+  section("追加分(5): UCB1・α-β・ゲルツェル・FM合成");
   // =========================================================================
   {
     const est = BAR.BAR_GROUPS.estimate;
-    for (const id of ["stride-scheduling", "ucb1-bandit"]) {
+    for (const id of ["ucb1-bandit"]) {
       checkWellFormed(id, est[id]());
       check(`${id}: 棒グラフのグループ estimate に登録され、種類は search`, BAR.barGroupOf(id) === "estimate" && VK.visualKindOf(id) === "search");
     }
 
-    // ---- ストライドスケジューリング ----
-    {
-      const { frames, schedule, passes } = EST.strideRun();
-      const tickets = EST.STRIDE_TICKETS.map((p) => p.tickets);
-      const total = tickets.reduce((a, b) => a + b, 0);
-      // 別実装: 配列を毎回全探索して pass 最小(同点は小さい番号)を選ぶ
-      const pass = tickets.map(() => 0);
-      const expected = [];
-      for (let q = 0; q < EST.STRIDE_QUANTA; q++) {
-        let best = 0;
-        for (let i = 1; i < pass.length; i++) if (pass[i] < pass[best]) best = i;
-        expected.push(best);
-        pass[best] += EST.STRIDE_L / tickets[best];
-      }
-      check(`stride-scheduling: 割り当ての順(${schedule.map((i) => "ABC"[i]).join("")})が、別実装の「pass最小を選んで歩幅だけ進める」と一致`, same(schedule, expected));
-      let share = true;
-      const counts = tickets.map(() => 0);
-      schedule.forEach((who, q) => {
-        counts[who]++;
-        tickets.forEach((t, i) => {
-          if (Math.abs(counts[i] - ((q + 1) * t) / total) >= 1) share = false;
-        });
-      });
-      check("stride-scheduling: どの時点でも、各プロセスの実行回数が理想の配分(回数×チケット/合計)から1枠未満のずれ", share);
-      check(`stride-scheduling: ${EST.STRIDE_QUANTA}枠の回数がチケット比 ${tickets.join(":")} に一致`, same(counts, tickets.map((t) => (EST.STRIDE_QUANTA * t) / total)));
-      check("stride-scheduling: 各フレームの棒が pass 値(最小を実行した直後の値)と一致し、実行したプロセスだけが歩幅ぶん増える", passes.every((p, q) => frames[q + 1].array.every((v, i) => v === p[i])) && passes.every((p, q) => p.every((v, i) => v - (q > 0 ? passes[q - 1][i] : 0) === (i === schedule[q] ? EST.STRIDE_L / tickets[i] : 0))));
-    }
     // ---- UCB1 ----
     {
       const { frames, history } = EST.ucb1Run();

@@ -25,6 +25,7 @@ import {
 } from "./signal-effects.ts";
 import { CONTROL_SERIES_META, CONTROL_SERIES_VISUALIZERS } from "./control-series.ts";
 import { SIGNAL_EXTRA_META, SIGNAL_EXTRA_VISUALIZERS } from "./signal-extra-visualizers.ts";
+import { SIGNAL_SYSTEM_META, SIGNAL_SYSTEM_VISUALIZERS } from "./signal-system.ts";
 
 export type { SignalFrame, SignalPanel, SignalMeta } from "./signal-math.ts";
 
@@ -56,6 +57,8 @@ export const SIGNAL_VISUALIZERS: Record<string, () => SignalFrame[]> = {
   ...CONTROL_SERIES_VISUALIZERS,
   // signal-extra-visualizers.ts に分けた可視化
   ...SIGNAL_EXTRA_VISUALIZERS,
+  // signal-system.ts: 連立方程式の反復解法(ガウス・ザイデル法)・時間割(ストライドスケジューリング)
+  ...SIGNAL_SYSTEM_VISUALIZERS,
 };
 
 /** 画面上部のチップ(入力の条件)。 */
@@ -80,4 +83,5 @@ export const SIGNAL_META: Record<string, SignalMeta> = {
   "granular-synthesis": { chips: ["粒24サンプル", "ずらし幅12", "8粒", "ハン窓"] },
   ...CONTROL_SERIES_META,
   ...SIGNAL_EXTRA_META,
+  ...SIGNAL_SYSTEM_META,
 };

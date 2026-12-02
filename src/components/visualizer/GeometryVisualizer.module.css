@@ -4,6 +4,23 @@
   gap: var(--space-4);
 }
 
+/* 入力の条件のチップ(図ごとの指定があるときだけ出る) */
+.chipRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  list-style: none;
+}
+
+.chip {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  color: var(--color-text-muted);
+  border: 1px solid var(--color-line);
+  border-radius: 4px;
+  padding: var(--space-1) var(--space-2);
+}
+
 .canvasWrap {
   position: relative;
 }
@@ -44,6 +61,14 @@
   font-family: var(--font-mono);
   font-size: 0.75rem;
   color: var(--color-text-muted);
+}
+
+/* 点の形でも区別する凡例(●■▲◆)。色は点の状態色 */
+.legendGlyph {
+  width: 12px;
+  text-align: center;
+  flex-shrink: 0;
+  line-height: 1;
 }
 
 .legendSwatch {

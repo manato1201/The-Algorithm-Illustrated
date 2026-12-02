@@ -1,20 +1,58 @@
 import { GEOMETRY_EXTRA_DATASETS, GEOMETRY_EXTRA_VISUALIZERS } from "./geometry-extra-visualizers.ts";
+import { GEOMETRY_STATS_DATASETS, GEOMETRY_STATS_META, GEOMETRY_STATS_VISUALIZERS } from "./geometry-stats.ts";
 
 export type GeometryPointState = "idle" | "candidate" | "hull" | "current" | "rejected" | "sweep";
 export type GeometrySegmentState = "active" | "final" | "rejected";
 
-export type GeometryPoint = { id: string; x: number; y: number };
+/** 点の形(任意)。クラスの違いなど「色以外の手がかり」を点に持たせたいときに指定する。省略すると円。 */
+export type GeometryShape = "circle" | "square" | "triangle" | "diamond";
+/** 座標指定の図形の状態。guide = 状態を持たない補助線(領域の枠・単位正方形など。細い破線)。 */
+export type GeometryOverlayState = GeometrySegmentState | "guide";
+export type GeometryPoint = { id: string; x: number; y: number; shape?: GeometryShape };
 export type GeometrySegment = { from: string; to: string; state: GeometrySegmentState };
+
+/**
+ * 点を結ぶ線分では足りない図形(座標で直接指定する線・円弧・四角)。
+ * 単位正方形と四分円(モンテカルロ積分)や、領域を横切る分割線(Isolation Forest)に使う(任意。省略すれば何も描かない)。
+ */
+export type GeometryOverlay =
+  | { kind: "line"; x1: number; y1: number; x2: number; y2: number; state: GeometryOverlayState; label?: string }
+  | { kind: "arc"; cx: number; cy: number; r: number; from: number; to: number; state: GeometryOverlayState; label?: string }
+  | { kind: "rect"; x1: number; y1: number; x2: number; y2: number; state: GeometryOverlayState; label?: string };
 
 export type GeometryFrame = {
   pointStates: Record<string, GeometryPointState>;
   /** 線分は固定データセットではなく、アルゴリズムの進行に応じてフレームごとに動的に構築される
    * (GraphFrameのedgeStatesと異なり、辺の集合そのものが変化する)。 */
   segments: GeometrySegment[];
+  /** 座標で指定する線・円弧・四角(任意)。 */
+  overlays?: GeometryOverlay[];
   description: string;
 };
 
 export type GeometryDataset = { points: GeometryPoint[] };
+
+/**
+ * 図ごとの表示の指定(任意。無い図は従来どおり)。
+ *  - chips: 入力の条件(点の数・k・乱数のシードなど)
+ *  - bounds: 描く範囲を点の外接矩形ではなく固定する(単位正方形や分割の領域を、点がなくても全体として見せる)
+ *  - equalAspect: 縦横の縮尺をそろえる(円が楕円にならないように)
+ *  - labelIds: 指定した id の点だけにラベルを付ける(点が多い図で文字が団子にならないように)
+ *  - dense: 点を小さく描く(点が多い図)
+ *  - hideIdle: まだ状態のない(idle)点を描かない(これから打つ点が最初から見えてしまわないように。labelIds の点は常に描く)
+ *  - stateShapes: 状態ごとに点の形も変える(●=検討中・◆=いま注目・▲=除外・■=確定。色だけに頼らない。信号の図と同じ記号)
+ *  - legend: 凡例に足す記号と説明(クラスの形など)
+ */
+export type GeometryMeta = {
+  chips: string[];
+  bounds?: { minX: number; maxX: number; minY: number; maxY: number };
+  equalAspect?: boolean;
+  labelIds?: string[];
+  dense?: boolean;
+  hideIdle?: boolean;
+  stateShapes?: boolean;
+  legend?: { glyph: string; label: string; state?: GeometryPointState }[];
+};
 
 function frame(
   pointStates: Record<string, GeometryPointState>,
@@ -2800,3 +2838,10 @@ export const GEOMETRY_VISUALIZERS: Record<string, () => GeometryFrame[]> = {
 // geometry-extra-visualizers.ts に分けた可視化を登録する。
 Object.assign(GEOMETRY_DATASETS, GEOMETRY_EXTRA_DATASETS);
 Object.assign(GEOMETRY_VISUALIZERS, GEOMETRY_EXTRA_VISUALIZERS);
+
+// geometry-stats.ts(統計・機械学習の点: k近傍法・モンテカルロ積分・Isolation Forest)を登録する。
+Object.assign(GEOMETRY_DATASETS, GEOMETRY_STATS_DATASETS);
+Object.assign(GEOMETRY_VISUALIZERS, GEOMETRY_STATS_VISUALIZERS);
+
+/** 図ごとの表示の指定(チップ・描く範囲など)。無い図は従来の描き方。 */
+export const GEOMETRY_META: Record<string, GeometryMeta> = { ...GEOMETRY_STATS_META };

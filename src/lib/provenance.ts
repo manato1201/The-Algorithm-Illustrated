@@ -38,6 +38,7 @@ export const SIMULATED_NOTES: Record<string, string> = {
   "kalman-filter": "測定値は、固定シードの擬似乱数で作った模擬データ(実機のセンサ値ではない)",
   "curl-noise": "ポテンシャルにノイズ関数ではなく周期関数を使った簡略版(発散が0という性質は同じ)",
   "skeletal-animation-slerp-blending": "1本の関節の向きを、球面上の点で表した簡略図",
+  "gradient-descent": "損失は2次関数の谷という最も単純な例(実際のニューラルネットの損失ではない)",
   "momentum-sgd": "損失は2次関数の谷という最も単純な例(実際のニューラルネットの損失ではない)",
   rmsprop: "損失は2次関数の谷という最も単純な例(実際のニューラルネットの損失ではない)",
   "adagrad-optimizer": "損失は2次関数の谷という最も単純な例(実際のニューラルネットの損失ではない)",

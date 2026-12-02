@@ -3,8 +3,13 @@ import { GREEDY_TABLE_META, GREEDY_VISUALIZERS } from "./greedy-visualizers.ts";
 import { COMPILER_TABLE_META, COMPILER_VISUALIZERS } from "./compiler-visualizers.ts";
 import { IR_TABLE_META, IR_VISUALIZERS } from "./ir-visualizers.ts";
 import { GAME_THEORY_TABLE_META, GAME_THEORY_VISUALIZERS } from "./game-visualizers.ts";
+import { NUMBER_TABLE_META, NUMBER_TABLE_VISUALIZERS } from "./dp-number-tables.ts";
 
-export type DPCellState = "idle" | "comparing" | "pivot" | "settled";
+/**
+ * swapping は、消した・捨てた値(篩で消した合成数・リザーバサンプリングで捨てた要素)。取り消し線で示す(色だけに頼らない)。
+ * 使う図だけが DPTableMeta.swappingLabel で凡例に出す。
+ */
+export type DPCellState = "idle" | "comparing" | "pivot" | "swapping" | "settled";
 
 export type DPCell = {
   // string許容: 方策反復法の方策列(矢印記号)など、数値以外を表示したいセルのため。
@@ -7939,6 +7944,10 @@ export type DPTableMeta = {
   cornerLabel: string;
   rowHeaders: string[];
   colHeaders: string[];
+  /** 列が多い表で、セルの余白と最小幅を詰める(390px で横にはみ出させないため。数字や1文字のセルの表向け)。 */
+  compact?: boolean;
+  /** swapping(消した・捨てた)のセルを使う図で、凡例に出す説明。 */
+  swappingLabel?: string;
 };
 
 export const DP_TABLE_META: Record<string, DPTableMeta> = {
@@ -8674,6 +8683,8 @@ export const DP_TABLE_META: Record<string, DPTableMeta> = {
   ...IR_TABLE_META,
   // 数理ゲーム理論(src/lib/game-visualizers.ts)
   ...GAME_THEORY_TABLE_META,
+  // 数の表・値の表(src/lib/dp-number-tables.ts: 篩・SOS DP・Manacher・Alias 法・リザーバサンプリング)
+  ...NUMBER_TABLE_META,
 };
 
 export const DP_VISUALIZERS: Record<string, () => DPFrame[]> = {
@@ -8781,4 +8792,5 @@ export const DP_VISUALIZERS: Record<string, () => DPFrame[]> = {
   ...IR_VISUALIZERS,
   // 数理ゲーム理論(src/lib/game-visualizers.ts)
   ...GAME_THEORY_VISUALIZERS,
+  ...NUMBER_TABLE_VISUALIZERS,
 };

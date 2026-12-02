@@ -8,9 +8,9 @@ import {
 } from "./scene3d.ts";
 
 /**
- * 機械学習のオプティマイザ(モーメンタム・RMSProp・AdaGrad・Adam)を、損失の曲面の上を転がる点として3次元で見せる。
+ * 機械学習のオプティマイザ(勾配降下法・モーメンタム・RMSProp・AdaGrad・Adam)を、損失の曲面の上を転がる点として3次元で見せる。
  * 損失は、縦長の谷になる2次関数 f(a, b) = ½(1·a² + 10·b²)(b 方向のほうが10倍急)。
- * 勾配降下法がこの谷でジグザグになるところを、各オプティマイザがどう改善するか(または別の癖を持つか)が見える。
+ * 素朴な勾配降下法がこの谷でジグザグになるところと、各オプティマイザがどう改善するか(または別の癖を持つか)が、同じ曲面・同じ開始点で見比べられる。
  * 3Dの座標は [a, 高さ = LOSS_HEIGHT_SCALE × 損失, b]。高さは見やすくするための縮尺で、損失の値そのものは説明に出す。
  */
 
@@ -25,9 +25,11 @@ export const lossAt = (a: number, b: number): number => 0.5 * (LOSS_CURVATURE[0]
 export const gradAt = (a: number, b: number): [number, number] => [LOSS_CURVATURE[0] * a, LOSS_CURVATURE[1] * b];
 const toScene = (a: number, b: number): Vec3 => [a, LOSS_HEIGHT_SCALE * lossAt(a, b), b];
 
-export type OptimizerId = "momentum-sgd" | "rmsprop" | "adagrad-optimizer" | "adam-optimizer";
+export type OptimizerId = "gradient-descent" | "momentum-sgd" | "rmsprop" | "adagrad-optimizer" | "adam-optimizer";
 
 export const OPTIMIZER_PARAMS = {
+  /** 学習率 0.18: b 方向の曲率10に対して 1−0.18×10 = −0.8(符号が反転しながら縮む)ので、谷を左右に跳ねながら下る(0.2 以上だと発散する)。 */
+  "gradient-descent": { lr: 0.18 },
   "momentum-sgd": { lr: 0.02, beta: 0.9 },
   rmsprop: { lr: 0.1, rho: 0.9, eps: 1e-8 },
   "adagrad-optimizer": { lr: 1, eps: 1e-8 },
@@ -54,7 +56,11 @@ export function optimizerTrajectory(id: OptimizerId): OptimizerStep[] {
     const g = gradAt(a, b);
     let delta: [number, number];
     let memory: [number, number];
-    if (id === "momentum-sgd") {
+    if (id === "gradient-descent") {
+      const { lr } = OPTIMIZER_PARAMS["gradient-descent"];
+      delta = [-lr * g[0], -lr * g[1]];
+      memory = [0, 0];
+    } else if (id === "momentum-sgd") {
       const { lr, beta } = OPTIMIZER_PARAMS["momentum-sgd"];
       m = [beta * m[0] + g[0], beta * m[1] + g[1]];
       delta = [-lr * m[0], -lr * m[1]];
@@ -86,6 +92,7 @@ export function optimizerTrajectory(id: OptimizerId): OptimizerStep[] {
 }
 
 const MEMORY_LABEL: Record<OptimizerId, string> = {
+  "gradient-descent": "(内部の値なし)",
   "momentum-sgd": "速度 v(勾配を溜めたもの)",
   rmsprop: "勾配²の移動平均 s",
   "adagrad-optimizer": "勾配²の累計 G",
@@ -93,6 +100,7 @@ const MEMORY_LABEL: Record<OptimizerId, string> = {
 };
 
 const UPDATE_TEXT: Record<OptimizerId, string> = {
+  "gradient-descent": "θ ← θ − η·g(いまの勾配 g だけで、一定の歩幅 η ずつ坂を下る。急な b 方向では行き過ぎて谷の反対側へ跳ね、緩い a 方向にはゆっくりしか進めない)",
   "momentum-sgd": "v ← β·v + g、θ ← θ − η·v(過去の勾配を速度として溜め、谷の向きに加速する)",
   rmsprop: "s ← ρ·s + (1−ρ)·g²、θ ← θ − η·g/√s(急な軸ほど歩幅を小さくする)",
   "adagrad-optimizer": "G ← G + g²、θ ← θ − η·g/√G(これまでの勾配²の累計で割る。歩幅は単調に縮む)",
@@ -100,6 +108,7 @@ const UPDATE_TEXT: Record<OptimizerId, string> = {
 };
 
 export const OPTIMIZER_CHIPS: Record<OptimizerId, string[]> = {
+  "gradient-descent": [`学習率 η=${OPTIMIZER_PARAMS["gradient-descent"].lr}`, "一定の学習率", "勾配だけで更新"],
   "momentum-sgd": [`学習率 η=${OPTIMIZER_PARAMS["momentum-sgd"].lr}`, `β=${OPTIMIZER_PARAMS["momentum-sgd"].beta}`],
   rmsprop: [`学習率 η=${OPTIMIZER_PARAMS.rmsprop.lr}`, `ρ=${OPTIMIZER_PARAMS.rmsprop.rho}`],
   "adagrad-optimizer": [`学習率 η=${OPTIMIZER_PARAMS["adagrad-optimizer"].lr}`],
@@ -127,7 +136,14 @@ function framesFor(id: OptimizerId): Scene3DFrame[] {
       readouts: [
         { label: "パラメータ (a, b)", value: `(${fixed(here.position[0])}, ${fixed(here.position[1])})` },
         { label: "損失", value: fixed(loss) },
-        ...(k > 0
+        ...(id === "gradient-descent"
+          ? [
+              { label: "いまの勾配 g", value: `(${fixed(here.grad[0])}, ${fixed(here.grad[1])})` },
+              { label: "勾配の大きさ ‖g‖", value: fixed(Math.hypot(here.grad[0], here.grad[1])) },
+              ...(k > 0 ? [{ label: "更新量 −η·g", value: `(${fixed(here.delta[0])}, ${fixed(here.delta[1])})` }] : []),
+            ]
+          : []),
+        ...(k > 0 && id !== "gradient-descent"
           ? [
               { label: "勾配 g", value: `(${fixed(trajectory[k - 1].grad[0])}, ${fixed(trajectory[k - 1].grad[1])})` },
               { label: "更新量", value: `(${fixed(here.delta[0])}, ${fixed(here.delta[1])})` },
@@ -149,6 +165,7 @@ function framesFor(id: OptimizerId): Scene3DFrame[] {
 }
 
 export const SCENE3D_OPTIMIZERS: Record<string, () => Scene3DFrame[]> = {
+  "gradient-descent": () => framesFor("gradient-descent"),
   "momentum-sgd": () => framesFor("momentum-sgd"),
   rmsprop: () => framesFor("rmsprop"),
   "adagrad-optimizer": () => framesFor("adagrad-optimizer"),

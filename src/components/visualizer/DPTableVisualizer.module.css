@@ -98,6 +98,33 @@
   color: var(--color-text);
 }
 
+/* 消した・捨てた値(篩の合成数など)。取り消し線と破線の枠で、色だけに頼らず区別する。発光はしない(決めごと表 P7) */
+.cell[data-state="swapping"] {
+  background: color-mix(
+    in srgb,
+    var(--state-swapping) 12%,
+    var(--color-bg-surface)
+  );
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--state-swapping) 60%, transparent);
+  color: var(--color-text-muted);
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+}
+
+/* 列が多い表(10列・11列)で、390px でも枠の中に収める */
+.compact .cell {
+  min-width: 0;
+  padding: 0 2px;
+  font-size: 0.7rem;
+}
+
+.compact .cornerHeader,
+.compact .colHeader,
+.compact .rowHeader {
+  padding: var(--space-1) 2px;
+  font-size: 0.7rem;
+}
+
 .description {
   font-family: var(--font-mono);
   font-size: 0.875rem;
@@ -137,6 +164,10 @@
 
 .legendItem[data-legend-state="pivot"] .legendSwatch {
   background: var(--state-pivot);
+}
+
+.legendItem[data-legend-state="swapping"] .legendSwatch {
+  background: var(--state-swapping);
 }
 
 .legendItem[data-legend-state="settled"] .legendSwatch {

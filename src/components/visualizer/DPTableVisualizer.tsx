@@ -76,7 +76,7 @@ export function DPTableVisualizer({ algorithmId }: DPTableVisualizerProps) {
 
       <ZoomableStage hud={{ kind: stepKinds[stepIndex] ?? "idle", step: stepIndex, total: frames.length }}>
         <div className={styles.tableWrap} role="region" aria-label="表(列が多いときは横にスクロールできます)" tabIndex={0}>
-          <table className={styles.table}>
+          <table className={`${styles.table} ${meta.compact ? styles.compact : ""}`}>
             <thead>
               <tr>
                 <th className={styles.cornerHeader}>{meta.cornerLabel}</th>
@@ -122,7 +122,7 @@ export function DPTableVisualizer({ algorithmId }: DPTableVisualizerProps) {
         resetLabel="最初から"
       />
       <ul className={styles.legend}>
-        {LEGEND_ITEMS.map((item) => (
+        {[...LEGEND_ITEMS, ...(meta.swappingLabel ? [{ key: "swapping" as const, label: meta.swappingLabel }] : [])].map((item) => (
           <li key={item.key} className={styles.legendItem} data-legend-state={item.key}>
             <span className={styles.legendSwatch} aria-hidden="true" />
             {item.label}

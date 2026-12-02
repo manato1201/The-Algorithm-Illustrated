@@ -9,6 +9,7 @@ import * as ATREE from "../src/lib/arraytree-visualizers.ts";
 import * as VK from "../src/lib/visual-kind.ts";
 import { runPlotMigrationChecks } from "./verify-plot-migration.mjs";
 import { runBatch3Checks } from "./verify-batch3-migration.mjs";
+import { runBatch4Checks } from "./verify-batch4-migration.mjs";
 import { SORT_VISUALIZERS } from "../src/lib/sort-visualizers.ts";
 import { PATHFINDING_VISUALIZERS } from "../src/lib/pathfinding-visualizers.ts";
 import { DP_VISUALIZERS } from "../src/lib/dp-visualizers.ts";
@@ -404,4 +405,7 @@ export function runFigureKindChecks({ check, section, checkWellFormed }) {
 
   // hash・field・arraytree へ移した 8 件(第 3 弾。verify-batch3-migration.mjs)
   runBatch3Checks({ check, section });
+
+  // geometry・scene3d・dp の表・signal へ移した最後の 12 件(第 4 弾。verify-batch4-migration.mjs)
+  runBatch4Checks({ check, section });
 }
