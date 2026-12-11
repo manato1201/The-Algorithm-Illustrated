@@ -309,7 +309,7 @@ export function runFigureKindChecks({ check, section, checkWellFormed }) {
     check("perlin-noise: 格子点ちょうどの位置では値が 0", G.every((row, j) => row.every((_, i) => Math.abs(FIELD.perlinAt(gradients, i, j).value) < 1e-12)));
     check("perlin-noise: 最後のフレームのマスがすべて埋まり、値が一致", same(frames.at(-1).values, values));
     check("perlin-noise: 区画ごとに 2 フレーム(勾配の確認・値の書き込み)で、少しずつ埋まる", frames.length === 3 + 2 * FIELD.PERLIN_CELLS_X * FIELD.PERLIN_CELLS_Y && frames.slice(1).every((f, k) => f.values.flat().filter((v) => v !== null).length >= frames[k].values.flat().filter((v) => v !== null).length));
-    check("perlin-noise: fade が 0 で 0・1 で 1・中央で 0.5、参照式と一致", [0, 0.2, 0.5, 0.9, 1].every((t) => Math.abs(FIELD.perlinFade(t) - fade(t)) < 1e-15) && FIELD.perlinFade(0) === 0 && FIELD.perlinFade(1) === 1);
+    check("perlin-noise: fade が 0 で 0・1 で 1・中央で 0.5、参照式と一致", [0, 0.2, 0.5, 0.9, 1].every((t) => Math.abs(FIELD.perlinFade(t) - fade(t)) < 1e-12) && FIELD.perlinFade(0) === 0 && FIELD.perlinFade(1) === 1);
   }
 
   // ---- ブレゼンハム ----

@@ -1,3 +1,5 @@
+import { MORE_MISC_1_TRIE_VISUALIZERS } from "./more-misc-1-visualizers.ts";
+
 export type TrieNodeState = "idle" | "visiting" | "inserted" | "matched";
 
 export type TrieNode = {
@@ -264,4 +266,6 @@ export function ahoCorasickSteps(): TrieFrame[] {
 export const TRIE_VISUALIZERS: Record<string, () => TrieFrame[]> = {
   trie: trieSteps,
   "aho-corasick": ahoCorasickSteps,
+  // more-misc-1-visualizers.ts(可視化未対応379件のうちトライ型1件: 接尾辞木)
+  ...MORE_MISC_1_TRIE_VISUALIZERS,
 };

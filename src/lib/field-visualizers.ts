@@ -3,6 +3,8 @@ import { fmt, makeLcg } from "./figure-common.ts";
 import { fieldFrame, type FieldArrow, type FieldFrame, type FieldMeta, type FieldOutline } from "./field.ts";
 
 import { RENDER_FIELD, RENDER_FIELD_META } from "./field-render.ts";
+import { MORE_FIELD_1_META, MORE_FIELD_1_VISUALIZERS } from "./more-field-1-visualizers.ts";
+import { MORE_FIELD_2_META, MORE_FIELD_2_VISUALIZERS } from "./more-field-2-visualizers.ts";
 
 export type { FieldFrame, FieldMeta } from "./field.ts";
 export * from "./field-render.ts";
@@ -295,6 +297,9 @@ export const FIELD_VISUALIZERS: Record<string, () => FieldFrame[]> = {
   "perlin-noise": perlinNoiseSteps,
   "bresenham-line-algorithm": bresenhamSteps,
   ...RENDER_FIELD,
+  // more-field-*-visualizers.ts(可視化未対応379件のうち格子型43件)
+  ...MORE_FIELD_1_VISUALIZERS,
+  ...MORE_FIELD_2_VISUALIZERS,
 };
 
 export const FIELD_META: Record<string, FieldMeta> = {
@@ -325,4 +330,6 @@ export const FIELD_META: Record<string, FieldMeta> = {
     ],
   },
   ...RENDER_FIELD_META,
+  ...MORE_FIELD_1_META,
+  ...MORE_FIELD_2_META,
 };

@@ -36,11 +36,19 @@ export const BATCH4_IDS = {
   signal: ["gauss-seidel-method", "stride-scheduling"],
 };
 
-/** 棒グラフのまま残す 17 件(配列そのものが主役)。 */
+/**
+ * 棒グラフのまま残す 38 件(配列そのものが主役)。
+ * 前半17件は移行バッチ4時点のもの、後半21件は可視化未対応379件の追加分
+ * (more-bar-1-visualizers.ts。配列・分布・乱数列が主役なので棒グラフ型を選んだ)。
+ */
 export const KEPT_BAR_IDS = [
   "linear-search", "binary-search", "jump-search", "interpolation-search", "exponential-search", "fibonacci-search", "galloping-search",
   "kadane", "two-pointers-sliding-window", "boyer-moore-majority-vote", "sqrt-decomposition", "bitonic-sort", "fisher-yates-shuffle",
   "imos-method", "sprague-grundy-nim", "otsu-thresholding", "ucb1-bandit",
+  "bitset-optimization-competitive-programming", "box-muller-transform", "coordinate-compression", "dc3-suffix-array-construction",
+  "fractional-cascading", "median-of-medians", "meet-in-the-middle", "mersenne-twister", "mo-algorithm", "parallel-quicksort",
+  "pcg-random", "pity-system", "pseudo-random-distribution", "quickselect", "restriction-enzyme-mapping", "sentinel-linear-search",
+  "smooth-sort", "splitmix64", "two-dimensional-prefix-sum", "xorshift", "xoshiro256",
 ];
 
 /** 表の構造: 全フレームで行数・列数が同じで、見出しと一致する。 */
@@ -63,7 +71,7 @@ export function runBatch4Checks({ check, section }) {
   check("12 件: 古い棒グラフ版(SEARCH_VISUALIZERS・BAR_VISUALIZERS)に残っていない", all.every((id) => !(id in SEARCH_VISUALIZERS) && !(id in BAR_VISUALIZERS)), all.filter((id) => id in SEARCH_VISUALIZERS || id in BAR_VISUALIZERS).join(","));
   check("12 件: 4 つのレジストリの間で、id が 1 回ずつだけ登録されている", all.every((id) => Object.values(registries).filter((r) => id in r).length === 1));
   const barLeft = [...Object.keys(SEARCH_VISUALIZERS), ...Object.keys(BAR_VISUALIZERS)].sort();
-  check(`棒グラフのまま残るのは、意図した 17 件だけ(配列が主役のもの)`, same(barLeft, [...KEPT_BAR_IDS].sort()), barLeft.join(","));
+  check(`棒グラフのまま残るのは、意図した 38 件だけ(配列が主役のもの)`, same(barLeft, [...KEPT_BAR_IDS].sort()), barLeft.join(","));
   check("図の説明がすべての図のすべてのフレームにある(空でない文字列)", all.every((id) => registries[VK.visualKindOf(id)][id]().every((f) => typeof f.description === "string" && f.description.length > 10)));
 
   // ==========================================================================

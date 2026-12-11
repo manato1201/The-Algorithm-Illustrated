@@ -26,6 +26,7 @@ import {
 import { CONTROL_SERIES_META, CONTROL_SERIES_VISUALIZERS } from "./control-series.ts";
 import { SIGNAL_EXTRA_META, SIGNAL_EXTRA_VISUALIZERS } from "./signal-extra-visualizers.ts";
 import { SIGNAL_SYSTEM_META, SIGNAL_SYSTEM_VISUALIZERS } from "./signal-system.ts";
+import { MORE_SIGNAL_1_META, MORE_SIGNAL_1_VISUALIZERS } from "./more-signal-1-visualizers.ts";
 
 export type { SignalFrame, SignalPanel, SignalMeta } from "./signal-math.ts";
 
@@ -59,6 +60,8 @@ export const SIGNAL_VISUALIZERS: Record<string, () => SignalFrame[]> = {
   ...SIGNAL_EXTRA_VISUALIZERS,
   // signal-system.ts: 連立方程式の反復解法(ガウス・ザイデル法)・時間割(ストライドスケジューリング)
   ...SIGNAL_SYSTEM_VISUALIZERS,
+  // more-signal-1-visualizers.ts(可視化未対応379件のうち信号型22件)
+  ...MORE_SIGNAL_1_VISUALIZERS,
 };
 
 /** 画面上部のチップ(入力の条件)。 */
@@ -84,4 +87,5 @@ export const SIGNAL_META: Record<string, SignalMeta> = {
   ...CONTROL_SERIES_META,
   ...SIGNAL_EXTRA_META,
   ...SIGNAL_SYSTEM_META,
+  ...MORE_SIGNAL_1_META,
 };

@@ -1,5 +1,8 @@
 import { GEOMETRY_EXTRA_DATASETS, GEOMETRY_EXTRA_VISUALIZERS } from "./geometry-extra-visualizers.ts";
 import { GEOMETRY_STATS_DATASETS, GEOMETRY_STATS_META, GEOMETRY_STATS_VISUALIZERS } from "./geometry-stats.ts";
+import { MORE_GEOMETRY_1_DATASETS, MORE_GEOMETRY_1_META, MORE_GEOMETRY_1_VISUALIZERS } from "./more-geometry-1-visualizers.ts";
+import { MORE_GEOMETRY_2_DATASETS, MORE_GEOMETRY_2_META, MORE_GEOMETRY_2_VISUALIZERS } from "./more-geometry-2-visualizers.ts";
+import { MORE_GEOMETRY_3_DATASETS, MORE_GEOMETRY_3_META, MORE_GEOMETRY_3_VISUALIZERS } from "./more-geometry-3-visualizers.ts";
 
 export type GeometryPointState = "idle" | "candidate" | "hull" | "current" | "rejected" | "sweep";
 export type GeometrySegmentState = "active" | "final" | "rejected";
@@ -2844,4 +2847,13 @@ Object.assign(GEOMETRY_DATASETS, GEOMETRY_STATS_DATASETS);
 Object.assign(GEOMETRY_VISUALIZERS, GEOMETRY_STATS_VISUALIZERS);
 
 /** 図ごとの表示の指定(チップ・描く範囲など)。無い図は従来の描き方。 */
-export const GEOMETRY_META: Record<string, GeometryMeta> = { ...GEOMETRY_STATS_META };
+// more-geometry-*-visualizers.ts(可視化未対応379件のうち幾何型79件)を登録する。
+Object.assign(GEOMETRY_DATASETS, MORE_GEOMETRY_1_DATASETS, MORE_GEOMETRY_2_DATASETS, MORE_GEOMETRY_3_DATASETS);
+Object.assign(GEOMETRY_VISUALIZERS, MORE_GEOMETRY_1_VISUALIZERS, MORE_GEOMETRY_2_VISUALIZERS, MORE_GEOMETRY_3_VISUALIZERS);
+
+export const GEOMETRY_META: Record<string, GeometryMeta> = {
+  ...GEOMETRY_STATS_META,
+  ...MORE_GEOMETRY_1_META,
+  ...MORE_GEOMETRY_2_META,
+  ...MORE_GEOMETRY_3_META,
+};

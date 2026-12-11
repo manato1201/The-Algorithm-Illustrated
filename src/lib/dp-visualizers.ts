@@ -4,6 +4,9 @@ import { COMPILER_TABLE_META, COMPILER_VISUALIZERS } from "./compiler-visualizer
 import { IR_TABLE_META, IR_VISUALIZERS } from "./ir-visualizers.ts";
 import { GAME_THEORY_TABLE_META, GAME_THEORY_VISUALIZERS } from "./game-visualizers.ts";
 import { NUMBER_TABLE_META, NUMBER_TABLE_VISUALIZERS } from "./dp-number-tables.ts";
+import { MORE_DP_1_TABLE_META, MORE_DP_1_VISUALIZERS } from "./more-dp-1-visualizers.ts";
+import { MORE_DP_2_TABLE_META, MORE_DP_2_VISUALIZERS } from "./more-dp-2-visualizers.ts";
+import { MORE_DP_3_TABLE_META, MORE_DP_3_VISUALIZERS } from "./more-dp-3-visualizers.ts";
 
 /**
  * swapping は、消した・捨てた値(篩で消した合成数・リザーバサンプリングで捨てた要素)。取り消し線で示す(色だけに頼らない)。
@@ -8685,6 +8688,10 @@ export const DP_TABLE_META: Record<string, DPTableMeta> = {
   ...GAME_THEORY_TABLE_META,
   // 数の表・値の表(src/lib/dp-number-tables.ts: 篩・SOS DP・Manacher・Alias 法・リザーバサンプリング)
   ...NUMBER_TABLE_META,
+  // more-dp-*-visualizers.ts(可視化未対応379件のうち表型78件)
+  ...MORE_DP_1_TABLE_META,
+  ...MORE_DP_2_TABLE_META,
+  ...MORE_DP_3_TABLE_META,
 };
 
 export const DP_VISUALIZERS: Record<string, () => DPFrame[]> = {
@@ -8793,4 +8800,7 @@ export const DP_VISUALIZERS: Record<string, () => DPFrame[]> = {
   // 数理ゲーム理論(src/lib/game-visualizers.ts)
   ...GAME_THEORY_VISUALIZERS,
   ...NUMBER_TABLE_VISUALIZERS,
+  ...MORE_DP_1_VISUALIZERS,
+  ...MORE_DP_2_VISUALIZERS,
+  ...MORE_DP_3_VISUALIZERS,
 };

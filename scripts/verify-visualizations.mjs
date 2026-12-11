@@ -159,6 +159,24 @@ import * as CTL from "../src/lib/control-series.ts";
 import * as CON from "../src/lib/contest-visualizers.ts";
 import { runAddedChecks } from "./verify-added-visualizations.mjs";
 import { runFigureKindChecks, FIG } from "./verify-figure-kinds.mjs";
+// 可視化未対応379件の検証(verify-more-*.mjs、バッチごと+統合)
+import { runMoreGraph1Checks } from "./verify-more-graph-1.mjs";
+import { runMoreGraph2Checks } from "./verify-more-graph-2.mjs";
+import { runMoreGraph3Checks } from "./verify-more-graph-3.mjs";
+import { runMoreGraph4Checks } from "./verify-more-graph-4.mjs";
+import { runMoreGeometry1Checks } from "./verify-more-geometry-1.mjs";
+import { runMoreGeometry2Checks } from "./verify-more-geometry-2.mjs";
+import { runMoreGeometry3Checks } from "./verify-more-geometry-3.mjs";
+import { runMoreDp1Checks } from "./verify-more-dp-1.mjs";
+import { runMoreDp2Checks } from "./verify-more-dp-2.mjs";
+import { runMoreDp3Checks } from "./verify-more-dp-3.mjs";
+import { runMoreField1Checks } from "./verify-more-field-1.mjs";
+import { runMoreField2Checks } from "./verify-more-field-2.mjs";
+import { runMorePlot1Checks } from "./verify-more-plot-1.mjs";
+import { runMoreSignal1Checks } from "./verify-more-signal-1.mjs";
+import { runMoreBar1Checks } from "./verify-more-bar-1.mjs";
+import { runMoreMisc1Checks } from "./verify-more-misc-1.mjs";
+import { runMoreCoverageChecks } from "./verify-more-all.mjs";
 import {
   AUTOCORR_MIN_LAG, AUTOCORR_MAX_LAG, AUTOCORR_PERIOD, autocorrInput,
   STFT_N, STFT_WIN, STFT_HOP, STFT_SWITCH, stftInput,
@@ -1356,6 +1374,18 @@ const NON_SEARCH_STRING_IDS = new Set([
   "porter-stemming",
   "n-gram-language-model",
   "k-mer-counting",
+  // 以下は可視化未対応379件の追加分。評価・符号化・トークナイズ系で、共有TEXT/PATTERNの
+  // 一致位置という概念がない(two-wayは周期のある独自テキストで全出現を列挙する図で、
+  // 出現位置の正しさは verify-more-misc-1.mjs で独立に照合している)。
+  "bleu-score",
+  "bzip2-compression",
+  "eertree-palindromic-tree",
+  "lemmatization",
+  "minimizer-sketching",
+  "move-to-front-transform",
+  "rouge-score",
+  "sentencepiece-tokenization",
+  "two-way-string-matching",
 ]);
 
 const nativeMatchIndex = TEXT.indexOf(PATTERN);
@@ -3404,6 +3434,25 @@ runAddedChecks({ check, section, checkWellFormed });
 
 // 新しい図の型 4 つ(plot・hash・field・arraytree。2026-12)と見本 8 件の検証(verify-figure-kinds.mjs)
 runFigureKindChecks({ check, section, checkWellFormed });
+
+// 可視化未対応379件(2026-12): バッチごとの独立照合と、全808件対応の統合チェック
+runMoreGraph1Checks({ check, section, checkWellFormed });
+runMoreGraph2Checks({ check, section, checkWellFormed });
+runMoreGraph3Checks({ check, section, checkWellFormed });
+runMoreGraph4Checks({ check, section, checkWellFormed });
+runMoreGeometry1Checks({ check, section, checkWellFormed });
+runMoreGeometry2Checks({ check, section, checkWellFormed });
+runMoreGeometry3Checks({ check, section, checkWellFormed });
+runMoreDp1Checks({ check, section, checkWellFormed });
+runMoreDp2Checks({ check, section, checkWellFormed });
+runMoreDp3Checks({ check, section, checkWellFormed });
+runMoreField1Checks({ check, section, checkWellFormed });
+runMoreField2Checks({ check, section, checkWellFormed });
+runMorePlot1Checks({ check, section, checkWellFormed });
+runMoreSignal1Checks({ check, section, checkWellFormed });
+runMoreBar1Checks({ check, section, checkWellFormed });
+runMoreMisc1Checks({ check, section, checkWellFormed });
+runMoreCoverageChecks({ check, section, checkWellFormed });
 
 console.log(`\n${"=".repeat(60)}`);
 console.log(`結果: ${passCount}件成功 / ${failCount}件失敗 (合計${passCount + failCount}件のアサーション)`);

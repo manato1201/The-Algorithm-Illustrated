@@ -48,6 +48,13 @@ const BAR_GROUP_LEGENDS: Record<BarGroup, { key: StateColorKey; label: string }[
     { key: "swapping", label: "退けられた・減った値" },
     { key: "settled", label: "確定した結果" },
   ],
+  more: [
+    { key: "idle", label: "未処理" },
+    { key: "comparing", label: "読んでいる・比べている要素" },
+    { key: "pivot", label: "いま注目・書き込む要素" },
+    { key: "swapping", label: "入れ替える・押し出す・除外する要素" },
+    { key: "settled", label: "確定" },
+  ],
 };
 
 /** SEARCH_TARGET(検索対象の値)を実際に使う「探索」系アルゴリズムのみ、その値をラベル表示する。 */

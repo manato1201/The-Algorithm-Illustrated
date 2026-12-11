@@ -1,4 +1,5 @@
 import { STRING_EXTRA_VISUALIZERS } from "./string-extra-visualizers.ts";
+import { MORE_MISC_1_STRING_VISUALIZERS } from "./more-misc-1-visualizers.ts";
 
 export type CharState = "idle" | "matching" | "mismatch" | "matched";
 
@@ -1428,3 +1429,6 @@ export const STRING_VISUALIZERS: Record<string, () => StringMatchFrame[]> = {
 
 // string-extra-visualizers.ts に分けた可視化を登録する。
 Object.assign(STRING_VISUALIZERS, STRING_EXTRA_VISUALIZERS);
+
+// more-misc-1-visualizers.ts(可視化未対応379件のうち文字列型9件)を登録する。
+Object.assign(STRING_VISUALIZERS, MORE_MISC_1_STRING_VISUALIZERS);

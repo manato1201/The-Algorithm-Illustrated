@@ -2,6 +2,7 @@ import type { SearchFrame } from "./search-visualizers.ts";
 import { CONTEST_VISUALIZERS } from "./contest-visualizers.ts";
 import { STRUCTURE_VISUALIZERS } from "./structure-visualizers.ts";
 import { ESTIMATE_VISUALIZERS } from "./estimate-visualizers.ts";
+import { MORE_BAR_1_VISUALIZERS } from "./more-bar-1-visualizers.ts";
 
 /**
  * 「配列の棒グラフ+状態色」で描く可視化のうち、探索系(SEARCH_VISUALIZERS)・DPテーブル型(DP_VISUALIZERS)以外のグループ。
@@ -14,6 +15,8 @@ export const BAR_GROUPS = {
   contest: CONTEST_VISUALIZERS,
   structure: STRUCTURE_VISUALIZERS,
   estimate: ESTIMATE_VISUALIZERS,
+  // more-bar-1-visualizers.ts(可視化未対応379件のうち棒グラフ型21件)
+  more: MORE_BAR_1_VISUALIZERS,
 } as const;
 
 export type BarGroup = keyof typeof BAR_GROUPS;
@@ -22,6 +25,7 @@ export const BAR_VISUALIZERS: Record<string, () => SearchFrame[]> = {
   ...CONTEST_VISUALIZERS,
   ...STRUCTURE_VISUALIZERS,
   ...ESTIMATE_VISUALIZERS,
+  ...MORE_BAR_1_VISUALIZERS,
 };
 
 /** このidが属する棒グラフ可視化のグループ(凡例の出し分けに使う)。無ければ null。 */

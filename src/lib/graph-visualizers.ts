@@ -1,4 +1,8 @@
 import { GRAPH_EXTRA_DATASETS, GRAPH_EXTRA_VISUALIZERS } from "./graph-extra-visualizers.ts";
+import { MORE_GRAPH_1_DATASETS, MORE_GRAPH_1_VISUALIZERS } from "./more-graph-1-visualizers.ts";
+import { MORE_GRAPH_2_DATASETS, MORE_GRAPH_2_VISUALIZERS } from "./more-graph-2-visualizers.ts";
+import { MORE_GRAPH_3_DATASETS, MORE_GRAPH_3_VISUALIZERS } from "./more-graph-3-visualizers.ts";
+import { MORE_GRAPH_4_DATASETS, MORE_GRAPH_4_VISUALIZERS } from "./more-graph-4-visualizers.ts";
 
 export type GraphNodeState = "idle" | "visited" | "settled";
 export type GraphEdgeState =
@@ -10140,3 +10144,7 @@ export const GRAPH_VISUALIZERS: Record<string, () => GraphFrame[]> = {
 // graph-extra-visualizers.ts に分けた可視化を登録する(巨大ファイルを肥大させないため)。
 Object.assign(GRAPH_DATASETS, GRAPH_EXTRA_DATASETS);
 Object.assign(GRAPH_VISUALIZERS, GRAPH_EXTRA_VISUALIZERS);
+
+// more-graph-*-visualizers.ts(可視化未対応379件のうちグラフ型95件)を登録する。
+Object.assign(GRAPH_DATASETS, MORE_GRAPH_1_DATASETS, MORE_GRAPH_2_DATASETS, MORE_GRAPH_3_DATASETS, MORE_GRAPH_4_DATASETS);
+Object.assign(GRAPH_VISUALIZERS, MORE_GRAPH_1_VISUALIZERS, MORE_GRAPH_2_VISUALIZERS, MORE_GRAPH_3_VISUALIZERS, MORE_GRAPH_4_VISUALIZERS);

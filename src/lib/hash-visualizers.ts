@@ -3,6 +3,7 @@ import { fnv1a, type HashFrame, type HashKey, type HashLink, type HashMeta, type
 
 import { SKETCH_HASH, SKETCH_HASH_META } from "./hash-sketches.ts";
 import { TABLE_HASH, TABLE_HASH_META } from "./hash-tables.ts";
+import { MORE_MISC_1_HASH_META, MORE_MISC_1_HASH_VISUALIZERS } from "./more-misc-1-visualizers.ts";
 
 export type { HashFrame, HashMeta } from "./hash.ts";
 export * from "./hash-sketches.ts";
@@ -327,6 +328,8 @@ export const HASH_VISUALIZERS: Record<string, () => HashFrame[]> = {
   "cuckoo-hashing": cuckooHashingSteps,
   ...SKETCH_HASH,
   ...TABLE_HASH,
+  // more-misc-1-visualizers.ts(可視化未対応379件のうちハッシュ型6件)
+  ...MORE_MISC_1_HASH_VISUALIZERS,
 };
 
 export const HASH_META: Record<string, HashMeta> = {
@@ -352,4 +355,5 @@ export const HASH_META: Record<string, HashMeta> = {
   },
   ...SKETCH_HASH_META,
   ...TABLE_HASH_META,
+  ...MORE_MISC_1_HASH_META,
 };

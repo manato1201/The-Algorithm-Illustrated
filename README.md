@@ -35,7 +35,7 @@ npx tsc --noEmit && npm run lint && npm run verify && npm run verify:categories 
 
 ## 状態と注意
 
-- **可視化の対応は、全体の約半数**(収録数・対応数は `npm run stats:categories` の出力が正本)。
+- **可視化は全808記事に対応(100%)**(収録数・対応数は `npm run stats:categories` の出力が正本)。
 - **可視化の入力は、固定のデモ配列**で、すべての入力(空・負の数など)を想定していません(→ [学習資料 6](docs/learn/06-troubleshooting-maintenance.md))。
 - 状態のキャッシュ(IndexedDB)・状態の差分記録は未実装。
 
