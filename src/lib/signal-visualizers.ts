@@ -27,6 +27,7 @@ import { CONTROL_SERIES_META, CONTROL_SERIES_VISUALIZERS } from "./control-serie
 import { SIGNAL_EXTRA_META, SIGNAL_EXTRA_VISUALIZERS } from "./signal-extra-visualizers.ts";
 import { SIGNAL_SYSTEM_META, SIGNAL_SYSTEM_VISUALIZERS } from "./signal-system.ts";
 import { MORE_SIGNAL_1_META, MORE_SIGNAL_1_VISUALIZERS } from "./more-signal-1-visualizers.ts";
+import { ZUKAN4_B09_META, ZUKAN4_B09_VISUALIZERS } from "./zukan4-b09-visualizers.ts";
 
 export type { SignalFrame, SignalPanel, SignalMeta } from "./signal-math.ts";
 
@@ -62,6 +63,7 @@ export const SIGNAL_VISUALIZERS: Record<string, () => SignalFrame[]> = {
   ...SIGNAL_SYSTEM_VISUALIZERS,
   // more-signal-1-visualizers.ts(可視化未対応379件のうち信号型22件)
   ...MORE_SIGNAL_1_VISUALIZERS,
+  ...ZUKAN4_B09_VISUALIZERS,
 };
 
 /** 画面上部のチップ(入力の条件)。 */
@@ -88,4 +90,5 @@ export const SIGNAL_META: Record<string, SignalMeta> = {
   ...SIGNAL_EXTRA_META,
   ...SIGNAL_SYSTEM_META,
   ...MORE_SIGNAL_1_META,
+  ...ZUKAN4_B09_META,
 };

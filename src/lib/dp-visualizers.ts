@@ -7,6 +7,8 @@ import { NUMBER_TABLE_META, NUMBER_TABLE_VISUALIZERS } from "./dp-number-tables.
 import { MORE_DP_1_TABLE_META, MORE_DP_1_VISUALIZERS } from "./more-dp-1-visualizers.ts";
 import { MORE_DP_2_TABLE_META, MORE_DP_2_VISUALIZERS } from "./more-dp-2-visualizers.ts";
 import { MORE_DP_3_TABLE_META, MORE_DP_3_VISUALIZERS } from "./more-dp-3-visualizers.ts";
+import { ZUKAN4_B03_TABLE_META, ZUKAN4_B03_VISUALIZERS } from "./zukan4-b03-visualizers.ts";
+import { ZUKAN4_B04_TABLE_META, ZUKAN4_B04_VISUALIZERS } from "./zukan4-b04-visualizers.ts";
 
 /**
  * swapping は、消した・捨てた値(篩で消した合成数・リザーバサンプリングで捨てた要素)。取り消し線で示す(色だけに頼らない)。
@@ -8692,6 +8694,8 @@ export const DP_TABLE_META: Record<string, DPTableMeta> = {
   ...MORE_DP_1_TABLE_META,
   ...MORE_DP_2_TABLE_META,
   ...MORE_DP_3_TABLE_META,
+  ...ZUKAN4_B03_TABLE_META,
+  ...ZUKAN4_B04_TABLE_META,
 };
 
 export const DP_VISUALIZERS: Record<string, () => DPFrame[]> = {
@@ -8803,4 +8807,6 @@ export const DP_VISUALIZERS: Record<string, () => DPFrame[]> = {
   ...MORE_DP_1_VISUALIZERS,
   ...MORE_DP_2_VISUALIZERS,
   ...MORE_DP_3_VISUALIZERS,
+  ...ZUKAN4_B03_VISUALIZERS,
+  ...ZUKAN4_B04_VISUALIZERS,
 };

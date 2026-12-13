@@ -5,6 +5,7 @@ import { fieldFrame, type FieldArrow, type FieldFrame, type FieldMeta, type Fiel
 import { RENDER_FIELD, RENDER_FIELD_META } from "./field-render.ts";
 import { MORE_FIELD_1_META, MORE_FIELD_1_VISUALIZERS } from "./more-field-1-visualizers.ts";
 import { MORE_FIELD_2_META, MORE_FIELD_2_VISUALIZERS } from "./more-field-2-visualizers.ts";
+import { ZUKAN4_B08_META, ZUKAN4_B08_VISUALIZERS } from "./zukan4-b08-visualizers.ts";
 
 export type { FieldFrame, FieldMeta } from "./field.ts";
 export * from "./field-render.ts";
@@ -300,6 +301,7 @@ export const FIELD_VISUALIZERS: Record<string, () => FieldFrame[]> = {
   // more-field-*-visualizers.ts(可視化未対応379件のうち格子型43件)
   ...MORE_FIELD_1_VISUALIZERS,
   ...MORE_FIELD_2_VISUALIZERS,
+  ...ZUKAN4_B08_VISUALIZERS,
 };
 
 export const FIELD_META: Record<string, FieldMeta> = {
@@ -332,4 +334,5 @@ export const FIELD_META: Record<string, FieldMeta> = {
   ...RENDER_FIELD_META,
   ...MORE_FIELD_1_META,
   ...MORE_FIELD_2_META,
+  ...ZUKAN4_B08_META,
 };

@@ -14,6 +14,7 @@ import { NUMERIC_PLOTS, NUMERIC_PLOT_META } from "./plot-numeric.ts";
 import { LOCAL_SEARCH_PLOTS, LOCAL_SEARCH_PLOT_META } from "./plot-local-search.ts";
 import { STATS_PLOTS, STATS_PLOT_META } from "./plot-stats.ts";
 import { MORE_PLOT_1_META, MORE_PLOT_1_VISUALIZERS } from "./more-plot-1-visualizers.ts";
+import { ZUKAN4_B10_META, ZUKAN4_B10_VISUALIZERS } from "./zukan4-b10-visualizers.ts";
 
 export type { PlotFrame, PlotMeta } from "./plot.ts";
 export { ANNEALING_F, ANNEALING_RANGE } from "./plot-landscape.ts";
@@ -328,6 +329,7 @@ export const PLOT_VISUALIZERS: Record<string, () => PlotFrame[]> = {
   ...STATS_PLOTS,
   // more-plot-1-visualizers.ts(可視化未対応379件のうちプロット型25件)
   ...MORE_PLOT_1_VISUALIZERS,
+  ...ZUKAN4_B10_VISUALIZERS,
 };
 
 export const PLOT_META: Record<string, PlotMeta> = {
@@ -370,4 +372,5 @@ export const PLOT_META: Record<string, PlotMeta> = {
   ...LOCAL_SEARCH_PLOT_META,
   ...STATS_PLOT_META,
   ...MORE_PLOT_1_META,
+  ...ZUKAN4_B10_META,
 };

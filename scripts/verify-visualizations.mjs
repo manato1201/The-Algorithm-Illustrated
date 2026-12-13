@@ -177,6 +177,18 @@ import { runMoreSignal1Checks } from "./verify-more-signal-1.mjs";
 import { runMoreBar1Checks } from "./verify-more-bar-1.mjs";
 import { runMoreMisc1Checks } from "./verify-more-misc-1.mjs";
 import { runMoreCoverageChecks } from "./verify-more-all.mjs";
+import { runZukan4B01Checks } from "./verify-zukan4-b01.mjs";
+import { runZukan4B02Checks } from "./verify-zukan4-b02.mjs";
+import { runZukan4B03Checks } from "./verify-zukan4-b03.mjs";
+import { runZukan4B04Checks } from "./verify-zukan4-b04.mjs";
+import { runZukan4B05Checks } from "./verify-zukan4-b05.mjs";
+import { runZukan4B06Checks } from "./verify-zukan4-b06.mjs";
+import { runZukan4B07Checks } from "./verify-zukan4-b07.mjs";
+import { runZukan4B08Checks } from "./verify-zukan4-b08.mjs";
+import { runZukan4B09Checks } from "./verify-zukan4-b09.mjs";
+import { runZukan4B10Checks } from "./verify-zukan4-b10.mjs";
+import { runZukan4B11Checks } from "./verify-zukan4-b11.mjs";
+import { runZukan4B12Checks } from "./verify-zukan4-b12.mjs";
 import {
   AUTOCORR_MIN_LAG, AUTOCORR_MAX_LAG, AUTOCORR_PERIOD, autocorrInput,
   STFT_N, STFT_WIN, STFT_HOP, STFT_SWITCH, stftInput,
@@ -1386,6 +1398,9 @@ const NON_SEARCH_STRING_IDS = new Set([
   "rouge-score",
   "sentencepiece-tokenization",
   "two-way-string-matching",
+  // zukan4新規240件のうち文字列型20件(b11)。独自のテキスト/パターン・評価・符号化系で、
+  // 出現位置等の正しさは verify-zukan4-b11.mjs で独立に照合している。
+  "morris-pratt-string-matching", "quick-search-sunday-algorithm", "backward-nondeterministic-dawg-matching", "shift-or-algorithm", "myers-bit-vector-algorithm", "wu-manber-approximate-matching", "damerau-levenshtein-distance", "jaro-winkler-similarity", "sequitur-grammar-compression", "unigram-language-model-tokenizer", "snowball-stemmer", "lancaster-stemmer", "symspell-spelling-correction", "minimal-dawg-construction", "patricia-trie", "ternary-search-tree", "arithmetic-coding", "golomb-rice-coding", "elias-gamma-coding", "variable-byte-encoding",
 ]);
 
 const nativeMatchIndex = TEXT.indexOf(PATTERN);
@@ -3453,6 +3468,20 @@ runMoreSignal1Checks({ check, section, checkWellFormed });
 runMoreBar1Checks({ check, section, checkWellFormed });
 runMoreMisc1Checks({ check, section, checkWellFormed });
 runMoreCoverageChecks({ check, section, checkWellFormed });
+
+// zukan4新規240件(2026-12): バッチごとの独立照合
+runZukan4B01Checks({ check, section, checkWellFormed });
+runZukan4B02Checks({ check, section, checkWellFormed });
+runZukan4B03Checks({ check, section, checkWellFormed });
+runZukan4B04Checks({ check, section, checkWellFormed });
+runZukan4B05Checks({ check, section, checkWellFormed });
+runZukan4B06Checks({ check, section, checkWellFormed });
+runZukan4B07Checks({ check, section, checkWellFormed });
+runZukan4B08Checks({ check, section, checkWellFormed });
+runZukan4B09Checks({ check, section, checkWellFormed });
+runZukan4B10Checks({ check, section, checkWellFormed });
+runZukan4B11Checks({ check, section, checkWellFormed });
+runZukan4B12Checks({ check, section, checkWellFormed });
 
 console.log(`\n${"=".repeat(60)}`);
 console.log(`結果: ${passCount}件成功 / ${failCount}件失敗 (合計${passCount + failCount}件のアサーション)`);

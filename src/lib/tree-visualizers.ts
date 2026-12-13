@@ -1,3 +1,5 @@
+import { ZUKAN4_B12_VISUALIZERS } from "./zukan4-b12-visualizers.ts";
+
 export type TreeNodeState = "idle" | "visiting" | "inserted" | "rotating";
 
 export type TreeNode = {
@@ -1392,3 +1394,6 @@ export const TREE_VISUALIZERS: Record<string, () => TreeFrame[]> = {
   upgma: upgmaSteps,
   "neighbor-joining": neighborJoiningSteps,
 };
+
+// zukan4-b12-visualizers.ts(新規240件のうち木型20件)を登録する。
+Object.assign(TREE_VISUALIZERS, ZUKAN4_B12_VISUALIZERS);

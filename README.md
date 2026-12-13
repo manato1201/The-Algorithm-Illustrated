@@ -8,7 +8,7 @@
 
 ![全体の構成図](docs/diagrams/architecture.svg)
 
-- **記事**: `content/algorithms/*.md`(808 件・29 カテゴリ)。frontmatter + Markdown 本文 + 5 言語の実装例。
+- **記事**: `content/algorithms/*.md`(1048 件・29 カテゴリ)。frontmatter + Markdown 本文 + 5 言語の実装例。
 - **可視化**: アルゴリズムごとの「**ステップ列を作る純粋関数**」を Web Worker で実行し、1 コマずつ再生(巻き戻し・速度・状態色のタイムライン)。
 - **比較**: 最大 4 件を並べる。可視化があれば、実行も並べて見られる。
 - **年表 Atlas・依存の地図**: 生まれた目的つきの年表と、記事本文のリンクから読み取ったつながり。
@@ -35,7 +35,7 @@ npx tsc --noEmit && npm run lint && npm run verify && npm run verify:categories 
 
 ## 状態と注意
 
-- **可視化は全808記事に対応(100%)**(収録数・対応数は `npm run stats:categories` の出力が正本)。
+- **可視化は全1048記事に対応(100%)**(収録数・対応数は `npm run stats:categories` の出力が正本)。
 - **可視化の入力は、固定のデモ配列**で、すべての入力(空・負の数など)を想定していません(→ [学習資料 6](docs/learn/06-troubleshooting-maintenance.md))。
 - 状態のキャッシュ(IndexedDB)・状態の差分記録は未実装。
 
