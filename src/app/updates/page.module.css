@@ -49,3 +49,11 @@
   color: var(--color-text-muted);
   line-height: 1.7;
 }
+
+.feedTitle {
+  font-family: var(--font-display);
+  font-weight: 900;
+  font-size: clamp(1.25rem, 2.5vw, 1.75rem);
+  line-height: 1.2;
+  margin-bottom: var(--space-3);
+}
