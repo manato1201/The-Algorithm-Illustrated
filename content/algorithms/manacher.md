@@ -170,6 +170,8 @@ fn longest_palindromic_substring(s: &str) -> String {
 ```
 
 ```csharp
+using System.Text;
+
 static string LongestPalindromicSubstring(string s)
 {
     if (s.Length == 0) return "";

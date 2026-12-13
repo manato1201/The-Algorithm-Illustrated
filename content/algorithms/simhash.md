@@ -213,6 +213,8 @@ fn hamming_distance(a: u32, b: u32) -> u32 {
 ```
 
 ```csharp
+using System.Text;
+
 static uint Fnv1a32(string s)
 {
     uint h = 0x811C9DC5;

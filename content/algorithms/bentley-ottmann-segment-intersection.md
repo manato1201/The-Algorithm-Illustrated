@@ -422,7 +422,7 @@ static Pt? SegmentIntersection(Seg s, Seg t)
 // 一般の位置を前提に、全交点 (i, j, 交点) を返す
 static List<(int i, int j, Pt point)> BentleyOttmann(List<Seg> segments)
 {
-    var segs = segments.Select(s => s.a.x < s.b.x ? s : (s.b, s.a)).ToList();
+    var segs = segments.Select(s => s.a.x < s.b.x ? s : (a: s.b, b: s.a)).ToList();
     // kind: 0=左端, 1=交点, 2=右端
     var events = new List<(double x, int kind, int i, int j)>();
     for (int i = 0; i < segs.Count; i++)

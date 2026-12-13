@@ -277,6 +277,8 @@ fn verify_proof(leaf_hash: &str, proof: &[(String, bool)], root: &str) -> bool {
 ```
 
 ```csharp
+using System.Text;
+
 static uint Fnv1a(string s)
 {
     uint h = 0x811c9dc5;

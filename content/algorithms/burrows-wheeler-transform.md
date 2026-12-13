@@ -158,6 +158,8 @@ fn bwt_inverse(bwt: &str) -> String {
 ```
 
 ```csharp
+using System.Text;
+
 static string BwtTransform(string input)
 {
     string s = input + "$";

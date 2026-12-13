@@ -956,6 +956,8 @@ fn rename_variables(cfg: &mut Cfg, idom: &HashMap<String, String>) -> Vec<String
 ```
 
 ```csharp
+using System.Text.RegularExpressions;
+
 class Instr
 {
     public string? Dest;

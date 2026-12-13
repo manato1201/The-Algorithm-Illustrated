@@ -227,6 +227,8 @@ fn lzw_decode(codes: &[i32]) -> String {
 ```
 
 ```csharp
+using System.Text;
+
 static List<int> LzwEncode(string s)
 {
     var dictionary = new Dictionary<string, int>();

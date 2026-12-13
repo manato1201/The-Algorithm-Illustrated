@@ -173,6 +173,8 @@ fn best_rice_k(residual: &[i32]) -> u32 {
 ```
 
 ```csharp
+using System.Text;
+
 static int[] FixedPredictorResidual(int[] samples, int order = 2)
 {
     var residual = new List<int>(samples[..order]);

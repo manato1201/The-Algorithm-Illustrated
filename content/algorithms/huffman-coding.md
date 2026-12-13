@@ -322,6 +322,8 @@ fn decode(bits: &str, root: &Rc<HuffNode>) -> String {
 ```
 
 ```csharp
+using System.Text;
+
 class HuffNode
 {
     public int Freq;
