@@ -165,3 +165,242 @@ function decode(bits: string, codes: Map<string, string>): string {
   return out.join("");
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <map>
+#include <queue>
+#include <string>
+#include <tuple>
+#include <vector>
+
+// 通常のハフマン木構築で各記号の符号長だけを求める
+std::map<std::string, int> code_lengths_from_freqs(
+    const std::map<std::string, int>& freqs) {
+    // (頻度, 同点の順序, 記号の集合) の最小ヒープ
+    using Node = std::tuple<int, int, std::vector<std::string>>;
+    std::priority_queue<Node, std::vector<Node>, std::greater<Node>> heap;
+    std::map<std::string, int> lengths;
+    int tie = 0;
+    for (const auto& [ch, f] : freqs) {
+        heap.push({f, tie++, {ch}});
+        lengths[ch] = 0;
+    }
+    if (heap.size() == 1) {
+        lengths[std::get<2>(heap.top())[0]] = 1;
+        return lengths;
+    }
+    while (heap.size() > 1) {
+        auto [f1, t1, syms1] = heap.top();
+        heap.pop();
+        auto [f2, t2, syms2] = heap.top();
+        heap.pop();
+        for (const auto& s : syms1) lengths[s] += 1;
+        for (const auto& s : syms2) lengths[s] += 1;
+        syms1.insert(syms1.end(), syms2.begin(), syms2.end());
+        heap.push({f1 + f2, tie++, syms1});
+    }
+    return lengths;
+}
+
+// 符号長の辞書から正準ハフマン符号を機械的に再構成する
+std::map<std::string, std::string> build_canonical_codes(
+    const std::map<std::string, int>& lengths) {
+    // 符号長が短い順、同じ長さなら記号の辞書順にソート
+    std::vector<std::string> symbols;
+    for (const auto& [sym, len] : lengths) symbols.push_back(sym);
+    std::sort(symbols.begin(), symbols.end(), [&](const auto& a, const auto& b) {
+        return std::tie(lengths.at(a), a) < std::tie(lengths.at(b), b);
+    });
+
+    std::map<std::string, std::string> codes;
+    long long code = 0;
+    int prev_len = 0;
+    for (const auto& sym : symbols) {
+        int length = lengths.at(sym);
+        code <<= (length - prev_len);
+        std::string bits;
+        for (int i = length - 1; i >= 0; --i)
+            bits += ((code >> i) & 1) ? '1' : '0';
+        codes[sym] = bits;
+        code += 1;
+        prev_len = length;
+    }
+    return codes;
+}
+
+std::string encode(const std::string& text,
+                   const std::map<std::string, std::string>& codes) {
+    std::string out;
+    for (char c : text) out += codes.at(std::string(1, c));
+    return out;
+}
+
+std::string decode(const std::string& bits,
+                   const std::map<std::string, std::string>& codes) {
+    std::map<std::string, std::string> rev;
+    for (const auto& [sym, code] : codes) rev[code] = sym;
+    std::string out, buf;
+    for (char b : bits) {
+        buf += b;
+        auto it = rev.find(buf);
+        if (it != rev.end()) {
+            out += it->second;
+            buf.clear();
+        }
+    }
+    return out;
+}
+```
+
+```rust
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BinaryHeap};
+
+// 通常のハフマン木構築で各記号の符号長だけを求める
+fn code_lengths_from_freqs(freqs: &BTreeMap<String, i64>) -> BTreeMap<String, usize> {
+    // (頻度, 同点の順序, 記号の集合) の最小ヒープ
+    let mut heap: BinaryHeap<Reverse<(i64, usize, Vec<String>)>> = BinaryHeap::new();
+    let mut lengths: BTreeMap<String, usize> = BTreeMap::new();
+    let mut tie = 0usize;
+    for (ch, &f) in freqs {
+        heap.push(Reverse((f, tie, vec![ch.clone()])));
+        tie += 1;
+        lengths.insert(ch.clone(), 0);
+    }
+    if heap.len() == 1 {
+        let Reverse((_, _, syms)) = heap.peek().unwrap();
+        lengths.insert(syms[0].clone(), 1);
+        return lengths;
+    }
+    while heap.len() > 1 {
+        let Reverse((f1, _, syms1)) = heap.pop().unwrap();
+        let Reverse((f2, _, syms2)) = heap.pop().unwrap();
+        for s in syms1.iter().chain(syms2.iter()) {
+            *lengths.get_mut(s).unwrap() += 1;
+        }
+        let mut merged = syms1;
+        merged.extend(syms2);
+        heap.push(Reverse((f1 + f2, tie, merged)));
+        tie += 1;
+    }
+    lengths
+}
+
+// 符号長の辞書から正準ハフマン符号を機械的に再構成する
+fn build_canonical_codes(
+    lengths: &BTreeMap<String, usize>,
+) -> BTreeMap<String, String> {
+    // 符号長が短い順、同じ長さなら記号の辞書順にソート
+    let mut symbols: Vec<&String> = lengths.keys().collect();
+    symbols.sort_by(|a, b| (lengths[*a], *a).cmp(&(lengths[*b], *b)));
+
+    let mut codes = BTreeMap::new();
+    let mut code: u64 = 0;
+    let mut prev_len = 0usize;
+    for sym in symbols {
+        let length = lengths[sym];
+        code <<= length - prev_len;
+        codes.insert(sym.clone(), format!("{:0width$b}", code, width = length));
+        code += 1;
+        prev_len = length;
+    }
+    codes
+}
+
+fn encode(text: &str, codes: &BTreeMap<String, String>) -> String {
+    text.chars().map(|c| codes[&c.to_string()].as_str()).collect()
+}
+
+fn decode(bits: &str, codes: &BTreeMap<String, String>) -> String {
+    let rev: BTreeMap<&String, &String> =
+        codes.iter().map(|(sym, code)| (code, sym)).collect();
+    let mut out = String::new();
+    let mut buf = String::new();
+    for b in bits.chars() {
+        buf.push(b);
+        if let Some(sym) = rev.get(&buf) {
+            out.push_str(sym);
+            buf.clear();
+        }
+    }
+    out
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+// 通常のハフマン木構築で各記号の符号長だけを求める
+static Dictionary<string, int> CodeLengthsFromFreqs(
+    Dictionary<string, int> freqs)
+{
+    // 記号の集合を (頻度, 同点の順序) の優先度で保持する最小ヒープ
+    var heap = new PriorityQueue<List<string>, (int freq, int tie)>();
+    var lengths = new Dictionary<string, int>();
+    int tie = 0;
+    foreach (var (ch, f) in freqs)
+    {
+        heap.Enqueue(new List<string> { ch }, (f, tie++));
+        lengths[ch] = 0;
+    }
+    if (heap.Count == 1)
+    {
+        lengths[heap.Peek()[0]] = 1;
+        return lengths;
+    }
+    while (heap.Count > 1)
+    {
+        heap.TryDequeue(out var syms1, out var p1);
+        heap.TryDequeue(out var syms2, out var p2);
+        foreach (var s in syms1!.Concat(syms2!)) lengths[s] += 1;
+        heap.Enqueue(syms1!.Concat(syms2!).ToList(), (p1.freq + p2.freq, tie++));
+    }
+    return lengths;
+}
+
+// 符号長の辞書から正準ハフマン符号を機械的に再構成する
+static Dictionary<string, string> BuildCanonicalCodes(
+    Dictionary<string, int> lengths)
+{
+    // 符号長が短い順、同じ長さなら記号の辞書順にソート
+    var symbols = lengths.Keys
+        .OrderBy(s => lengths[s])
+        .ThenBy(s => s, StringComparer.Ordinal);
+
+    var codes = new Dictionary<string, string>();
+    long code = 0;
+    int prevLen = 0;
+    foreach (var sym in symbols)
+    {
+        int length = lengths[sym];
+        code <<= length - prevLen;
+        codes[sym] = Convert.ToString(code, 2).PadLeft(length, '0');
+        code += 1;
+        prevLen = length;
+    }
+    return codes;
+}
+
+static string Encode(string text, Dictionary<string, string> codes)
+    => string.Concat(text.Select(c => codes[c.ToString()]));
+
+static string Decode(string bits, Dictionary<string, string> codes)
+{
+    var rev = codes.ToDictionary(kv => kv.Value, kv => kv.Key);
+    var outChars = new List<string>();
+    string buf = "";
+    foreach (char b in bits)
+    {
+        buf += b;
+        if (rev.TryGetValue(buf, out var sym))
+        {
+            outChars.Add(sym);
+            buf = "";
+        }
+    }
+    return string.Concat(outChars);
+}
+```

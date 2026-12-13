@@ -141,3 +141,174 @@ const pGen = 0.3; // このステップでは主にコピーに頼る
 const dist = finalDistribution(vocab, sourceTokens, vocabLogits, attentionWeights, pGen);
 console.assert(dist.get("Zephyria")! > dist.get("the")!); // 語彙にない単語がコピー機構で高い確率を得る
 ```
+
+```cpp
+#include <algorithm>
+#include <stdexcept>
+#include <cmath>
+#include <string>
+#include <utility>
+#include <vector>
+
+std::vector<double> softmax(const std::vector<double>& scores) {
+    if (scores.empty()) throw std::invalid_argument("scores must be non-empty");
+    double m = *std::max_element(scores.begin(), scores.end());
+    std::vector<double> exps;
+    double total = 0.0;
+    for (double s : scores) {
+        exps.push_back(std::exp(s - m));
+        total += exps.back();
+    }
+    for (double& e : exps) e /= total;
+    return exps;
+}
+
+double sigmoid(double x) {
+    if (x >= 0) {
+        double z = std::exp(-x);
+        return 1 / (1 + z);
+    }
+    double z = std::exp(x);
+    return z / (1 + z);
+}
+
+double compute_p_gen(const std::vector<double>& context_vec,
+                     const std::vector<double>& decoder_state,
+                     const std::vector<double>& w_gen, double b_gen) {
+    // p_gen = sigmoid(w^T [context; decoder_state] + b) という単純な線形ゲート
+    std::vector<double> combined = context_vec;
+    combined.insert(combined.end(), decoder_state.begin(), decoder_state.end());
+    double score = b_gen;
+    for (std::size_t i = 0; i < w_gen.size() && i < combined.size(); ++i)
+        score += w_gen[i] * combined[i];
+    return sigmoid(score);
+}
+
+std::vector<std::pair<std::string, double>> final_distribution(
+    const std::vector<std::string>& vocab,
+    const std::vector<std::string>& source_tokens,
+    const std::vector<double>& vocab_logits,
+    const std::vector<double>& attention_weights, double p_gen) {
+    // 語彙からの生成確率分布とコピー(注意)確率分布をp_genで混合する
+    // 挿入順を保つため、辞書の代わりにペアの列で返す
+    std::vector<double> p_vocab = softmax(vocab_logits);
+    std::vector<std::pair<std::string, double>> dist;
+    auto add = [&dist](const std::string& w, double p, bool overwrite) {
+        for (auto& kv : dist)
+            if (kv.first == w) { kv.second = overwrite ? p : kv.second + p; return; }
+        dist.push_back({w, p});
+    };
+    for (std::size_t i = 0; i < vocab.size() && i < p_vocab.size(); ++i)
+        add(vocab[i], p_gen * p_vocab[i], true);
+    // 未知語を含む原文の各単語に注意重みでコピー確率を加算する
+    for (std::size_t i = 0; i < source_tokens.size() && i < attention_weights.size(); ++i)
+        add(source_tokens[i], (1 - p_gen) * attention_weights[i], false);
+    return dist;
+}
+```
+
+```rust
+fn softmax(scores: &[f64]) -> Vec<f64> {
+    assert!(!scores.is_empty(), "scores must be non-empty");
+    let m = scores.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+    let exps: Vec<f64> = scores.iter().map(|s| (s - m).exp()).collect();
+    let total: f64 = exps.iter().sum();
+    exps.iter().map(|e| e / total).collect()
+}
+
+fn sigmoid(x: f64) -> f64 {
+    if x >= 0.0 {
+        let z = (-x).exp();
+        1.0 / (1.0 + z)
+    } else {
+        let z = x.exp();
+        z / (1.0 + z)
+    }
+}
+
+fn compute_p_gen(context_vec: &[f64], decoder_state: &[f64], w_gen: &[f64], b_gen: f64) -> f64 {
+    // p_gen = sigmoid(w^T [context; decoder_state] + b) という単純な線形ゲート
+    let combined: Vec<f64> = context_vec.iter().chain(decoder_state).cloned().collect();
+    let score: f64 = w_gen.iter().zip(&combined).map(|(w, x)| w * x).sum::<f64>() + b_gen;
+    sigmoid(score)
+}
+
+fn final_distribution(
+    vocab: &[String],
+    source_tokens: &[String],
+    vocab_logits: &[f64],
+    attention_weights: &[f64],
+    p_gen: f64,
+) -> Vec<(String, f64)> {
+    // 語彙からの生成確率分布とコピー(注意)確率分布をp_genで混合する
+    // 挿入順を保つため、辞書の代わりにペアの列で返す
+    let p_vocab = softmax(vocab_logits);
+    let mut dist: Vec<(String, f64)> = Vec::new();
+    let add = |dist: &mut Vec<(String, f64)>, w: &str, p: f64, overwrite: bool| {
+        if let Some(kv) = dist.iter_mut().find(|kv| kv.0 == w) {
+            kv.1 = if overwrite { p } else { kv.1 + p };
+        } else {
+            dist.push((w.to_string(), p));
+        }
+    };
+    for (w, p) in vocab.iter().zip(&p_vocab) {
+        add(&mut dist, w, p_gen * p, true);
+    }
+    // 未知語を含む原文の各単語に注意重みでコピー確率を加算する
+    for (token, weight) in source_tokens.iter().zip(attention_weights) {
+        add(&mut dist, token, (1.0 - p_gen) * weight, false);
+    }
+    dist
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+static List<double> Softmax(List<double> scores)
+{
+    if (scores.Count == 0) throw new ArgumentException("scores must be non-empty");
+    double m = scores.Max();
+    var exps = scores.Select(s => Math.Exp(s - m)).ToList();
+    double total = exps.Sum();
+    return exps.Select(e => e / total).ToList();
+}
+
+static double Sigmoid(double x)
+{
+    if (x >= 0)
+    {
+        double z = Math.Exp(-x);
+        return 1 / (1 + z);
+    }
+    double zz = Math.Exp(x);
+    return zz / (1 + zz);
+}
+
+static double ComputePGen(List<double> contextVec, List<double> decoderState,
+                          List<double> wGen, double bGen)
+{
+    // p_gen = sigmoid(w^T [context; decoder_state] + b) という単純な線形ゲート
+    var combined = contextVec.Concat(decoderState).ToList();
+    double score = bGen;
+    for (int i = 0; i < wGen.Count && i < combined.Count; i++) score += wGen[i] * combined[i];
+    return Sigmoid(score);
+}
+
+static Dictionary<string, double> FinalDistribution(
+    List<string> vocab, List<string> sourceTokens, List<double> vocabLogits,
+    List<double> attentionWeights, double pGen)
+{
+    // 語彙からの生成確率分布とコピー(注意)確率分布をpGenで混合する
+    var pVocab = Softmax(vocabLogits);
+    var dist = new Dictionary<string, double>();
+    for (int i = 0; i < vocab.Count && i < pVocab.Count; i++) dist[vocab[i]] = pGen * pVocab[i];
+    // 未知語を含む原文の各単語に注意重みでコピー確率を加算する
+    for (int i = 0; i < sourceTokens.Count && i < attentionWeights.Count; i++)
+        dist[sourceTokens[i]] = dist.GetValueOrDefault(sourceTokens[i])
+                                + (1 - pGen) * attentionWeights[i];
+    return dist;
+}
+```

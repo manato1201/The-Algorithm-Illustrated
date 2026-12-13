@@ -93,3 +93,152 @@ function quickselect(arr: number[], k: number): number {
   }
 }
 ```
+
+```cpp
+#include <cstdint>
+#include <utility>
+#include <vector>
+
+// 固定シードの小さな乱数(xorshift32)。再現できるようにする
+struct SimpleRng {
+    uint32_t state = 0x9E3779B9u;
+    uint32_t next() {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        return state;
+    }
+    int below(int n) { return static_cast<int>(next() % static_cast<uint32_t>(n)); }
+};
+
+// 0-indexedで k 番目に小さい要素を返す
+int quickselect(const std::vector<int>& arr, int k) {
+    std::vector<int> nums = arr;
+    SimpleRng rng;
+
+    auto partition = [&](int lo, int hi, int pivotIdx) {
+        int pivot = nums[pivotIdx];
+        std::swap(nums[pivotIdx], nums[hi]);
+        int store = lo;
+        for (int i = lo; i < hi; i++) {
+            if (nums[i] < pivot) {
+                std::swap(nums[store], nums[i]);
+                store++;
+            }
+        }
+        std::swap(nums[store], nums[hi]);
+        return store;
+    };
+
+    int lo = 0, hi = static_cast<int>(nums.size()) - 1;
+    while (true) {
+        if (lo == hi) return nums[lo];
+        int pivotIdx = lo + rng.below(hi - lo + 1);
+        int pos = partition(lo, hi, pivotIdx);
+        if (k == pos) return nums[k];
+        if (k < pos) hi = pos - 1;
+        else lo = pos + 1;
+    }
+}
+```
+
+```rust
+// 固定シードの小さな乱数(xorshift32)。再現できるようにする
+struct SimpleRng {
+    state: u32,
+}
+
+impl SimpleRng {
+    fn new() -> Self {
+        SimpleRng { state: 0x9E37_79B9 }
+    }
+    fn next(&mut self) -> u32 {
+        self.state ^= self.state << 13;
+        self.state ^= self.state >> 17;
+        self.state ^= self.state << 5;
+        self.state
+    }
+    fn below(&mut self, n: usize) -> usize {
+        (self.next() % n as u32) as usize
+    }
+}
+
+// 0-indexedで k 番目に小さい要素を返す
+fn quickselect(arr: &[i32], k: usize) -> i32 {
+    let mut nums: Vec<i32> = arr.to_vec();
+    let mut rng = SimpleRng::new();
+
+    fn partition(nums: &mut [i32], lo: usize, hi: usize, pivot_idx: usize) -> usize {
+        let pivot = nums[pivot_idx];
+        nums.swap(pivot_idx, hi);
+        let mut store = lo;
+        for i in lo..hi {
+            if nums[i] < pivot {
+                nums.swap(store, i);
+                store += 1;
+            }
+        }
+        nums.swap(store, hi);
+        store
+    }
+
+    let (mut lo, mut hi) = (0, nums.len() - 1);
+    loop {
+        if lo == hi {
+            return nums[lo];
+        }
+        let pivot_idx = lo + rng.below(hi - lo + 1);
+        let pos = partition(&mut nums, lo, hi, pivot_idx);
+        if k == pos {
+            return nums[k];
+        } else if k < pos {
+            hi = pos - 1;
+        } else {
+            lo = pos + 1;
+        }
+    }
+}
+```
+
+```csharp
+// 0-indexedで k 番目に小さい要素を返す
+static int Quickselect(int[] arr, int k)
+{
+    var nums = (int[])arr.Clone();
+    uint state = 0x9E3779B9u; // 固定シードの小さな乱数(xorshift32)
+    int Below(int n)
+    {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        return (int)(state % (uint)n);
+    }
+
+    int Partition(int lo, int hi, int pivotIdx)
+    {
+        int pivot = nums[pivotIdx];
+        (nums[pivotIdx], nums[hi]) = (nums[hi], nums[pivotIdx]);
+        int store = lo;
+        for (int i = lo; i < hi; i++)
+        {
+            if (nums[i] < pivot)
+            {
+                (nums[store], nums[i]) = (nums[i], nums[store]);
+                store++;
+            }
+        }
+        (nums[store], nums[hi]) = (nums[hi], nums[store]);
+        return store;
+    }
+
+    int lo = 0, hi = nums.Length - 1;
+    while (true)
+    {
+        if (lo == hi) return nums[lo];
+        int pos = Partition(lo, hi, lo + Below(hi - lo + 1));
+        if (k == pos) return nums[k];
+        if (k < pos) hi = pos - 1;
+        else lo = pos + 1;
+    }
+}
+```

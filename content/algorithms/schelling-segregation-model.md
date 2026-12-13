@@ -177,3 +177,313 @@ console.log("最初:", meanSimilarity(grid).toFixed(3));
 for (let t = 0; t < 100; t++) if (step(grid, 1 / 3, rng) === 0) break;
 console.log("収束後:", meanSimilarity(grid).toFixed(3));
 ```
+
+```cpp
+#include <cstdint>
+#include <utility>
+#include <vector>
+
+// 固定シードで再現できる小さな線形合同法の乱数
+struct SimpleRng {
+    uint32_t state;
+    explicit SimpleRng(uint32_t seed = 0) : state(seed) {}
+    double next_double() {
+        state = 1664525u * state + 1013904223u;
+        return state / 4294967296.0;
+    }
+    int next_int(int n) { return static_cast<int>(next_double() * n); }
+};
+
+const int EMPTY = 0;
+
+std::pair<std::vector<std::vector<int>>, SimpleRng> make_grid(
+    int n, double empty_ratio, uint32_t seed) {
+    SimpleRng rng(seed);
+    std::vector<int> cells;
+    int empties = static_cast<int>(n * n * empty_ratio);
+    int rest = n * n - empties;
+    for (int i = 0; i < empties; i++) cells.push_back(EMPTY);
+    for (int i = 0; i < rest / 2; i++) cells.push_back(1);
+    for (int i = 0; i < rest - rest / 2; i++) cells.push_back(2);
+    for (int i = static_cast<int>(cells.size()) - 1; i > 0; i--) {
+        int j = rng.next_int(i + 1);
+        std::swap(cells[i], cells[j]);
+    }
+    std::vector<std::vector<int>> grid(n, std::vector<int>(n));
+    for (int i = 0; i < n; i++)
+        for (int j = 0; j < n; j++) grid[i][j] = cells[i * n + j];
+    return {grid, rng};
+}
+
+double same_ratio(const std::vector<std::vector<int>>& grid, int r, int c) {
+    int n = static_cast<int>(grid.size());
+    int me = grid[r][c];
+    int same = 0, other = 0;
+    for (int dr = -1; dr <= 1; dr++) {
+        for (int dc = -1; dc <= 1; dc++) {
+            if (dr == 0 && dc == 0) continue;
+            int v = grid[(r + dr + n) % n][(c + dc + n) % n];  // 端はつながっている(トーラス)
+            if (v == EMPTY) continue;
+            if (v == me) same++;
+            else other++;
+        }
+    }
+    return same + other == 0 ? 1.0 : static_cast<double>(same) / (same + other);
+}
+
+double mean_similarity(const std::vector<std::vector<int>>& grid) {
+    int n = static_cast<int>(grid.size());
+    double total = 0.0;
+    int count = 0;
+    for (int r = 0; r < n; r++)
+        for (int c = 0; c < n; c++)
+            if (grid[r][c] != EMPTY) {
+                total += same_ratio(grid, r, c);
+                count++;
+            }
+    return total / count;
+}
+
+int step(std::vector<std::vector<int>>& grid, double threshold, SimpleRng& rng) {
+    int n = static_cast<int>(grid.size());
+    std::vector<std::pair<int, int>> unhappy;
+    for (int r = 0; r < n; r++)
+        for (int c = 0; c < n; c++)
+            if (grid[r][c] != EMPTY && same_ratio(grid, r, c) < threshold)
+                unhappy.push_back({r, c});
+    for (int i = static_cast<int>(unhappy.size()) - 1; i > 0; i--) {
+        int j = rng.next_int(i + 1);
+        std::swap(unhappy[i], unhappy[j]);
+    }
+    for (auto [r, c] : unhappy) {
+        std::vector<std::pair<int, int>> empties;
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < n; j++)
+                if (grid[i][j] == EMPTY) empties.push_back({i, j});
+        auto [i, j] = empties[rng.next_int(static_cast<int>(empties.size()))];
+        grid[i][j] = grid[r][c];
+        grid[r][c] = EMPTY;
+    }
+    return static_cast<int>(unhappy.size());
+}
+```
+
+```rust
+// 固定シードで再現できる小さな線形合同法の乱数
+struct SimpleRng {
+    state: u32,
+}
+
+impl SimpleRng {
+    fn new(seed: u32) -> Self {
+        SimpleRng { state: seed }
+    }
+    fn next_double(&mut self) -> f64 {
+        self.state = self.state.wrapping_mul(1664525).wrapping_add(1013904223);
+        self.state as f64 / 4294967296.0
+    }
+    fn next_int(&mut self, n: usize) -> usize {
+        (self.next_double() * n as f64) as usize
+    }
+}
+
+const EMPTY: i32 = 0;
+
+fn shuffle<T>(a: &mut [T], rng: &mut SimpleRng) {
+    for i in (1..a.len()).rev() {
+        let j = rng.next_int(i + 1);
+        a.swap(i, j);
+    }
+}
+
+fn make_grid(n: usize, empty_ratio: f64, seed: u32) -> (Vec<Vec<i32>>, SimpleRng) {
+    let mut rng = SimpleRng::new(seed);
+    let empties = (n * n) as f64 * empty_ratio;
+    let empties = empties as usize;
+    let rest = n * n - empties;
+    let mut cells = vec![EMPTY; empties];
+    cells.extend(vec![1; rest / 2]);
+    cells.extend(vec![2; rest - rest / 2]);
+    shuffle(&mut cells, &mut rng);
+    let grid = (0..n).map(|i| cells[i * n..(i + 1) * n].to_vec()).collect();
+    (grid, rng)
+}
+
+fn same_ratio(grid: &[Vec<i32>], r: usize, c: usize) -> f64 {
+    let n = grid.len();
+    let me = grid[r][c];
+    let (mut same, mut other) = (0, 0);
+    for dr in -1isize..=1 {
+        for dc in -1isize..=1 {
+            if dr == 0 && dc == 0 {
+                continue;
+            }
+            // 端はつながっている(トーラス)
+            let v = grid[(r as isize + dr).rem_euclid(n as isize) as usize]
+                [(c as isize + dc).rem_euclid(n as isize) as usize];
+            if v == EMPTY {
+                continue;
+            }
+            if v == me {
+                same += 1;
+            } else {
+                other += 1;
+            }
+        }
+    }
+    if same + other == 0 {
+        1.0
+    } else {
+        same as f64 / (same + other) as f64
+    }
+}
+
+fn mean_similarity(grid: &[Vec<i32>]) -> f64 {
+    let n = grid.len();
+    let mut total = 0.0;
+    let mut count = 0;
+    for r in 0..n {
+        for c in 0..n {
+            if grid[r][c] != EMPTY {
+                total += same_ratio(grid, r, c);
+                count += 1;
+            }
+        }
+    }
+    total / count as f64
+}
+
+fn step(grid: &mut [Vec<i32>], threshold: f64, rng: &mut SimpleRng) -> usize {
+    let n = grid.len();
+    let mut unhappy = Vec::new();
+    for r in 0..n {
+        for c in 0..n {
+            if grid[r][c] != EMPTY && same_ratio(grid, r, c) < threshold {
+                unhappy.push((r, c));
+            }
+        }
+    }
+    shuffle(&mut unhappy, rng);
+    for (r, c) in &unhappy {
+        let (r, c) = (*r, *c);
+        let mut empties = Vec::new();
+        for i in 0..n {
+            for j in 0..n {
+                if grid[i][j] == EMPTY {
+                    empties.push((i, j));
+                }
+            }
+        }
+        let (i, j) = empties[rng.next_int(empties.len())];
+        grid[i][j] = grid[r][c];
+        grid[r][c] = EMPTY;
+    }
+    unhappy.len()
+}
+```
+
+```csharp
+using System.Collections.Generic;
+
+static class SchellingSegregationModel
+{
+    // 固定シードで再現できる小さな線形合同法の乱数
+    public class SimpleRng
+    {
+        private uint _state;
+        public SimpleRng(uint seed = 0) { _state = seed; }
+        public double NextDouble()
+        {
+            _state = 1664525u * _state + 1013904223u;
+            return _state / 4294967296.0;
+        }
+        public int NextInt(int n) => (int)(NextDouble() * n);
+    }
+
+    public const int Empty = 0;
+
+    private static void Shuffle<T>(List<T> a, SimpleRng rng)
+    {
+        for (int i = a.Count - 1; i > 0; i--)
+        {
+            int j = rng.NextInt(i + 1);
+            (a[i], a[j]) = (a[j], a[i]);
+        }
+    }
+
+    public static (int[][], SimpleRng) MakeGrid(int n, double emptyRatio, uint seed)
+    {
+        var rng = new SimpleRng(seed);
+        int empties = (int)(n * n * emptyRatio);
+        int rest = n * n - empties;
+        var cells = new List<int>();
+        for (int i = 0; i < empties; i++) cells.Add(Empty);
+        for (int i = 0; i < rest / 2; i++) cells.Add(1);
+        for (int i = 0; i < rest - rest / 2; i++) cells.Add(2);
+        Shuffle(cells, rng);
+        var grid = new int[n][];
+        for (int i = 0; i < n; i++)
+        {
+            grid[i] = new int[n];
+            for (int j = 0; j < n; j++) grid[i][j] = cells[i * n + j];
+        }
+        return (grid, rng);
+    }
+
+    public static double SameRatio(int[][] grid, int r, int c)
+    {
+        int n = grid.Length;
+        int me = grid[r][c];
+        int same = 0, other = 0;
+        for (int dr = -1; dr <= 1; dr++)
+        {
+            for (int dc = -1; dc <= 1; dc++)
+            {
+                if (dr == 0 && dc == 0) continue;
+                int v = grid[(r + dr + n) % n][(c + dc + n) % n];  // 端はつながっている(トーラス)
+                if (v == Empty) continue;
+                if (v == me) same++;
+                else other++;
+            }
+        }
+        return same + other == 0 ? 1.0 : (double)same / (same + other);
+    }
+
+    public static double MeanSimilarity(int[][] grid)
+    {
+        int n = grid.Length;
+        double total = 0;
+        int count = 0;
+        for (int r = 0; r < n; r++)
+            for (int c = 0; c < n; c++)
+                if (grid[r][c] != Empty)
+                {
+                    total += SameRatio(grid, r, c);
+                    count++;
+                }
+        return total / count;
+    }
+
+    public static int Step(int[][] grid, double threshold, SimpleRng rng)
+    {
+        int n = grid.Length;
+        var unhappy = new List<(int, int)>();
+        for (int r = 0; r < n; r++)
+            for (int c = 0; c < n; c++)
+                if (grid[r][c] != Empty && SameRatio(grid, r, c) < threshold)
+                    unhappy.Add((r, c));
+        Shuffle(unhappy, rng);
+        foreach (var (r, c) in unhappy)
+        {
+            var empties = new List<(int, int)>();
+            for (int i = 0; i < n; i++)
+                for (int j = 0; j < n; j++)
+                    if (grid[i][j] == Empty) empties.Add((i, j));
+            var (ei, ej) = empties[rng.NextInt(empties.Count)];
+            grid[ei][ej] = grid[r][c];
+            grid[r][c] = Empty;
+        }
+        return unhappy.Count;
+    }
+}
+```

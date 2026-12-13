@@ -81,3 +81,106 @@ function karplusStrong(
   return output;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <vector>
+
+std::vector<double> karplusStrong(double frequency, double duration,
+                                  int sampleRate = 44100, double decay = 0.996,
+                                  uint32_t seed = 12345) {
+    // Python版のround(偶数丸め)に合わせる
+    int n = std::max(2, (int)std::nearbyint(sampleRate / frequency));
+    // 遅延バッファを白色雑音で初期化(弦をはじいた瞬間の励起)。
+    // 再現できるよう固定シードの自前乱数を使う
+    uint32_t state = seed;
+    std::vector<double> buf(n);
+    for (int k = 0; k < n; k++) {
+        state = state * 1664525u + 1013904223u;
+        buf[k] = (state >> 8) * (1.0 / 16777216.0) * 2 - 1;
+    }
+    int totalSamples = (int)(sampleRate * duration);
+    std::vector<double> output;
+    output.reserve(totalSamples);
+    int i = 0;
+    for (int s = 0; s < totalSamples; s++) {
+        double current = buf[i];
+        double nxt = buf[(i + 1) % n];
+        // 2点移動平均によるローパスフィルタ + 減衰
+        buf[i] = decay * 0.5 * (current + nxt);
+        output.push_back(current);
+        i = (i + 1) % n;
+    }
+    return output;
+}
+```
+
+```rust
+fn karplus_strong(
+    frequency: f64,
+    duration: f64,
+    sample_rate: i64,
+    decay: f64,
+    seed: u32,
+) -> Vec<f64> {
+    // Python版のround(偶数丸め)に合わせる
+    let n = ((sample_rate as f64 / frequency).round_ties_even() as usize).max(2);
+    // 遅延バッファを白色雑音で初期化(弦をはじいた瞬間の励起)。
+    // 再現できるよう固定シードの自前乱数を使う
+    let mut state = seed;
+    let mut buf: Vec<f64> = (0..n)
+        .map(|_| {
+            state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+            (state >> 8) as f64 * (1.0 / 16777216.0) * 2.0 - 1.0
+        })
+        .collect();
+    let total_samples = (sample_rate as f64 * duration) as usize;
+    let mut output = Vec::with_capacity(total_samples);
+    let mut i = 0usize;
+    for _ in 0..total_samples {
+        let current = buf[i];
+        let next = buf[(i + 1) % n];
+        // 2点移動平均によるローパスフィルタ + 減衰
+        buf[i] = decay * 0.5 * (current + next);
+        output.push(current);
+        i = (i + 1) % n;
+    }
+    output
+}
+```
+
+```csharp
+using System;
+
+static double[] KarplusStrong(
+    double frequency, double duration, int sampleRate = 44100, double decay = 0.996,
+    uint seed = 12345)
+{
+    // Math.Roundの既定(偶数丸め)はPython版のroundと一致する
+    int n = Math.Max(2, (int)Math.Round(sampleRate / frequency));
+    // 遅延バッファを白色雑音で初期化(弦をはじいた瞬間の励起)。
+    // 再現できるよう固定シードの自前乱数を使う
+    uint state = seed;
+    var buf = new double[n];
+    for (int k = 0; k < n; k++)
+    {
+        state = state * 1664525u + 1013904223u;
+        buf[k] = (state >> 8) * (1.0 / 16777216.0) * 2 - 1;
+    }
+    int totalSamples = (int)(sampleRate * duration);
+    var output = new double[totalSamples];
+    int i = 0;
+    for (int s = 0; s < totalSamples; s++)
+    {
+        double current = buf[i];
+        double next = buf[(i + 1) % n];
+        // 2点移動平均によるローパスフィルタ + 減衰
+        buf[i] = decay * 0.5 * (current + next);
+        output[s] = current;
+        i = (i + 1) % n;
+    }
+    return output;
+}
+```

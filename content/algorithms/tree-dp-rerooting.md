@@ -156,3 +156,214 @@ function rerootingFarthestDistance(
   return answer;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+std::vector<long long> rerooting_farthest_distance(
+    int n, const std::vector<std::tuple<int, int, long long>>& edges) {
+    if (n == 0) return {};
+    std::vector<std::vector<std::pair<int, long long>>> graph(n);
+    for (const auto& [u, v, w] : edges) {
+        graph[u].push_back({v, w});
+        graph[v].push_back({u, w});
+    }
+
+    std::vector<int> order;
+    std::vector<int> parent(n, -1);
+    std::vector<char> visited(n, 0);
+    std::vector<int> stack = {0};
+    visited[0] = 1;
+    while (!stack.empty()) {
+        int u = stack.back();
+        stack.pop_back();
+        order.push_back(u);
+        for (const auto& [v, w] : graph[u]) {
+            if (!visited[v]) {
+                visited[v] = 1;
+                parent[v] = u;
+                stack.push_back(v);
+            }
+        }
+    }
+
+    // dp_down[v]: vを根とする部分木の中で、vから最も遠い点までの距離
+    std::vector<long long> dp_down(n, 0);
+    for (auto it = order.rbegin(); it != order.rend(); ++it) {
+        int u = *it;
+        for (const auto& [v, w] : graph[u]) {
+            if (v != parent[u]) dp_down[u] = std::max(dp_down[u], dp_down[v] + w);
+        }
+    }
+
+    // dp_up[v]: vの親側(vを除いた残り)を見たときの最遠距離
+    std::vector<long long> dp_up(n, 0);
+    std::vector<long long> answer(n, 0);
+    for (int u : order) {
+        std::vector<std::pair<int, long long>> children;
+        for (const auto& [v, w] : graph[u]) {
+            if (v != parent[u]) children.push_back({v, w});
+        }
+        int m = static_cast<int>(children.size());
+        std::vector<long long> prefix(m + 1, 0), suffix(m + 1, 0);
+        for (int i = 0; i < m; i++) {
+            prefix[i + 1] = std::max(prefix[i], dp_down[children[i].first] + children[i].second);
+        }
+        for (int i = m - 1; i >= 0; i--) {
+            suffix[i] = std::max(suffix[i + 1], dp_down[children[i].first] + children[i].second);
+        }
+
+        answer[u] = std::max(dp_up[u], prefix[m]);
+
+        for (int i = 0; i < m; i++) {
+            // 子v以外(他の子と親側)での最良値を、vへの「上向き」の値にする
+            long long without_v = std::max({prefix[i], suffix[i + 1], dp_up[u]});
+            dp_up[children[i].first] = without_v + children[i].second;
+        }
+    }
+    return answer;
+}
+```
+
+```rust
+fn rerooting_farthest_distance(n: usize, edges: &[(usize, usize, i64)]) -> Vec<i64> {
+    if n == 0 {
+        return Vec::new();
+    }
+    let mut graph: Vec<Vec<(usize, i64)>> = vec![Vec::new(); n];
+    for &(u, v, w) in edges {
+        graph[u].push((v, w));
+        graph[v].push((u, w));
+    }
+
+    let mut order: Vec<usize> = Vec::new();
+    let mut parent = vec![usize::MAX; n];
+    let mut visited = vec![false; n];
+    let mut stack = vec![0usize];
+    visited[0] = true;
+    while let Some(u) = stack.pop() {
+        order.push(u);
+        for &(v, _) in &graph[u] {
+            if !visited[v] {
+                visited[v] = true;
+                parent[v] = u;
+                stack.push(v);
+            }
+        }
+    }
+
+    // dp_down[v]: vを根とする部分木の中で、vから最も遠い点までの距離
+    let mut dp_down = vec![0i64; n];
+    for &u in order.iter().rev() {
+        for &(v, w) in &graph[u] {
+            if v != parent[u] {
+                dp_down[u] = dp_down[u].max(dp_down[v] + w);
+            }
+        }
+    }
+
+    // dp_up[v]: vの親側(vを除いた残り)を見たときの最遠距離
+    let mut dp_up = vec![0i64; n];
+    let mut answer = vec![0i64; n];
+    for &u in &order {
+        let children: Vec<(usize, i64)> =
+            graph[u].iter().copied().filter(|&(v, _)| v != parent[u]).collect();
+        let m = children.len();
+        let mut prefix = vec![0i64; m + 1];
+        let mut suffix = vec![0i64; m + 1];
+        for i in 0..m {
+            prefix[i + 1] = prefix[i].max(dp_down[children[i].0] + children[i].1);
+        }
+        for i in (0..m).rev() {
+            suffix[i] = suffix[i + 1].max(dp_down[children[i].0] + children[i].1);
+        }
+
+        answer[u] = dp_up[u].max(prefix[m]);
+
+        for i in 0..m {
+            // 子v以外(他の子と親側)での最良値を、vへの「上向き」の値にする
+            let without_v = prefix[i].max(suffix[i + 1]).max(dp_up[u]);
+            dp_up[children[i].0] = without_v + children[i].1;
+        }
+    }
+    answer
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+static List<long> RerootingFarthestDistance(int n, List<(int u, int v, long w)> edges)
+{
+    if (n == 0) return new List<long>();
+    var graph = new List<(int to, long w)>[n];
+    for (int i = 0; i < n; i++) graph[i] = new List<(int, long)>();
+    foreach (var (u, v, w) in edges)
+    {
+        graph[u].Add((v, w));
+        graph[v].Add((u, w));
+    }
+
+    var order = new List<int>();
+    var parent = new int[n];
+    Array.Fill(parent, -1);
+    var visited = new bool[n];
+    var stack = new Stack<int>();
+    stack.Push(0);
+    visited[0] = true;
+    while (stack.Count > 0)
+    {
+        int u = stack.Pop();
+        order.Add(u);
+        foreach (var (v, _) in graph[u])
+        {
+            if (!visited[v])
+            {
+                visited[v] = true;
+                parent[v] = u;
+                stack.Push(v);
+            }
+        }
+    }
+
+    // dpDown[v]: vを根とする部分木の中で、vから最も遠い点までの距離
+    var dpDown = new long[n];
+    for (int i = order.Count - 1; i >= 0; i--)
+    {
+        int u = order[i];
+        foreach (var (v, w) in graph[u])
+        {
+            if (v != parent[u]) dpDown[u] = Math.Max(dpDown[u], dpDown[v] + w);
+        }
+    }
+
+    // dpUp[v]: vの親側(vを除いた残り)を見たときの最遠距離
+    var dpUp = new long[n];
+    var answer = new long[n];
+    foreach (int u in order)
+    {
+        var children = graph[u].FindAll(e => e.to != parent[u]);
+        int m = children.Count;
+        var prefix = new long[m + 1];
+        var suffix = new long[m + 1];
+        for (int i = 0; i < m; i++)
+            prefix[i + 1] = Math.Max(prefix[i], dpDown[children[i].to] + children[i].w);
+        for (int i = m - 1; i >= 0; i--)
+            suffix[i] = Math.Max(suffix[i + 1], dpDown[children[i].to] + children[i].w);
+
+        answer[u] = Math.Max(dpUp[u], prefix[m]);
+
+        for (int i = 0; i < m; i++)
+        {
+            // 子v以外(他の子と親側)での最良値を、vへの「上向き」の値にする
+            long withoutV = Math.Max(Math.Max(prefix[i], suffix[i + 1]), dpUp[u]);
+            dpUp[children[i].to] = withoutV + children[i].w;
+        }
+    }
+    return new List<long>(answer);
+}
+```

@@ -115,3 +115,238 @@ class MonteCarloControlAgent {
   }
 }
 ```
+
+```cpp
+#include <cstdint>
+#include <set>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+// 固定シードで再現できる小さな乱数(線形合同法)
+struct SimpleRng {
+    uint32_t state;
+    explicit SimpleRng(uint32_t seed = 0) : state(seed ? seed : 1) {}
+    double uniform() {
+        state = state * 1664525u + 1013904223u;
+        return state / 4294967296.0;
+    }
+    int randrange(int n) { return static_cast<int>(uniform() * n); }
+};
+
+struct EpisodeStep {
+    std::string state;
+    int action;
+    double reward;
+};
+
+class MonteCarloControlAgent {
+public:
+    std::unordered_map<std::string, std::vector<double>> q;
+    std::unordered_map<std::string, std::vector<int>> visit_counts;
+    explicit MonteCarloControlAgent(int n_actions, double gamma = 0.95,
+                                    double epsilon = 0.1, uint32_t seed = 0)
+        : n_actions_(n_actions), gamma_(gamma), epsilon_(epsilon), rng_(seed) {}
+    int choose_action(const std::string& state) {
+        if (rng_.uniform() < epsilon_) return rng_.randrange(n_actions_);
+        const auto& row = q_row(state);
+        int best = 0;
+        for (int a = 1; a < n_actions_; a++)
+            if (row[a] > row[best]) best = a;
+        return best;
+    }
+    // episode: (state, action, reward) を最後まで実行した1エピソード分
+    void update_from_episode(const std::vector<EpisodeStep>& episode) {
+        double g = 0.0;
+        std::set<std::pair<std::string, int>> returns_seen;
+        // 後ろから辿って収益Gを漸化式で計算(first-visit方式)
+        for (int i = static_cast<int>(episode.size()) - 1; i >= 0; i--) {
+            const auto& [state, action, reward] = episode[i];
+            g = reward + gamma_ * g;
+            auto key = std::make_pair(state, action);
+            if (returns_seen.count(key)) continue;  // 2回目以降の出現は無視
+            returns_seen.insert(key);
+            int n = ++visit_row(state)[action];
+            // 逐次平均: Q ← Q + (1/N)・(G - Q)
+            q_row(state)[action] += (g - q_row(state)[action]) / n;
+        }
+    }
+private:
+    std::vector<double>& q_row(const std::string& state) {
+        auto [it, inserted] = q.try_emplace(state, n_actions_, 0.0);
+        return it->second;
+    }
+    std::vector<int>& visit_row(const std::string& state) {
+        auto [it, inserted] = visit_counts.try_emplace(state, n_actions_, 0);
+        return it->second;
+    }
+    int n_actions_;
+    double gamma_;
+    double epsilon_;
+    SimpleRng rng_;
+};
+```
+
+```rust
+use std::collections::{HashMap, HashSet};
+
+// 固定シードで再現できる小さな乱数(線形合同法)
+struct SimpleRng {
+    state: u32,
+}
+impl SimpleRng {
+    fn new(seed: u32) -> Self {
+        SimpleRng { state: if seed == 0 { 1 } else { seed } }
+    }
+    fn uniform(&mut self) -> f64 {
+        self.state = self.state.wrapping_mul(1664525).wrapping_add(1013904223);
+        self.state as f64 / 4294967296.0
+    }
+    fn randrange(&mut self, n: usize) -> usize {
+        (self.uniform() * n as f64) as usize
+    }
+}
+
+struct EpisodeStep {
+    state: String,
+    action: usize,
+    reward: f64,
+}
+
+struct MonteCarloControlAgent {
+    q: HashMap<String, Vec<f64>>,
+    visit_counts: HashMap<String, Vec<i32>>,
+    n_actions: usize,
+    gamma: f64,
+    epsilon: f64,
+    rng: SimpleRng,
+}
+impl MonteCarloControlAgent {
+    fn new(n_actions: usize, gamma: f64, epsilon: f64, seed: u32) -> Self {
+        MonteCarloControlAgent {
+            q: HashMap::new(), visit_counts: HashMap::new(),
+            n_actions, gamma, epsilon, rng: SimpleRng::new(seed),
+        }
+    }
+    fn q_row(&mut self, state: &str) -> &mut Vec<f64> {
+        let n = self.n_actions;
+        self.q.entry(state.to_string()).or_insert_with(|| vec![0.0; n])
+    }
+    fn visit_row(&mut self, state: &str) -> &mut Vec<i32> {
+        let n = self.n_actions;
+        self.visit_counts.entry(state.to_string()).or_insert_with(|| vec![0; n])
+    }
+    fn choose_action(&mut self, state: &str) -> usize {
+        if self.rng.uniform() < self.epsilon {
+            return self.rng.randrange(self.n_actions);
+        }
+        let row = self.q_row(state).clone();
+        let mut best = 0;
+        for a in 1..self.n_actions {
+            if row[a] > row[best] { best = a; }
+        }
+        best
+    }
+    // episode: (state, action, reward) を最後まで実行した1エピソード分
+    fn update_from_episode(&mut self, episode: &[EpisodeStep]) {
+        let mut g = 0.0;
+        let mut returns_seen: HashSet<(String, usize)> = HashSet::new();
+        // 後ろから辿って収益Gを漸化式で計算(first-visit方式)
+        for step in episode.iter().rev() {
+            g = step.reward + self.gamma * g;
+            let key = (step.state.clone(), step.action);
+            if returns_seen.contains(&key) {
+                continue; // 2回目以降の出現は無視
+            }
+            returns_seen.insert(key);
+            let n = {
+                let visits = self.visit_row(&step.state);
+                visits[step.action] += 1;
+                visits[step.action]
+            };
+            // 逐次平均: Q ← Q + (1/N)・(G - Q)
+            let row = self.q_row(&step.state);
+            row[step.action] += (g - row[step.action]) / n as f64;
+        }
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// 固定シードで再現できる小さな乱数(線形合同法)
+class SimpleRng
+{
+    private uint _state;
+    public SimpleRng(uint seed = 0) { _state = seed == 0 ? 1 : seed; }
+    public double Uniform()
+    {
+        _state = _state * 1664525u + 1013904223u;
+        return _state / 4294967296.0;
+    }
+    public int RandRange(int n) => (int)(Uniform() * n);
+}
+
+class EpisodeStep
+{
+    public string State = "";
+    public int Action;
+    public double Reward;
+}
+
+class MonteCarloControlAgent
+{
+    public Dictionary<string, double[]> Q { get; } = new();
+    public Dictionary<string, int[]> VisitCounts { get; } = new();
+    private readonly int _nActions;
+    private readonly double _gamma;
+    private readonly double _epsilon;
+    private readonly SimpleRng _rng;
+    public MonteCarloControlAgent(int nActions, double gamma = 0.95,
+        double epsilon = 0.1, uint seed = 0)
+    {
+        _nActions = nActions;
+        _gamma = gamma;
+        _epsilon = epsilon;
+        _rng = new SimpleRng(seed);
+    }
+    private double[] QRow(string state)
+    {
+        if (!Q.TryGetValue(state, out var row)) Q[state] = row = new double[_nActions];
+        return row;
+    }
+    private int[] VisitRow(string state)
+    {
+        if (!VisitCounts.TryGetValue(state, out var row)) VisitCounts[state] = row = new int[_nActions];
+        return row;
+    }
+    public int ChooseAction(string state)
+    {
+        if (_rng.Uniform() < _epsilon) return _rng.RandRange(_nActions);
+        var row = QRow(state);
+        int best = 0;
+        for (int a = 1; a < _nActions; a++)
+            if (row[a] > row[best]) best = a;
+        return best;
+    }
+    // episode: (State, Action, Reward) を最後まで実行した1エピソード分
+    public void UpdateFromEpisode(List<EpisodeStep> episode)
+    {
+        double g = 0.0;
+        var returnsSeen = new HashSet<(string, int)>();
+        // 後ろから辿って収益Gを漸化式で計算(first-visit方式)
+        for (int i = episode.Count - 1; i >= 0; i--)
+        {
+            var (state, action, reward) = (episode[i].State, episode[i].Action, episode[i].Reward);
+            g = reward + _gamma * g;
+            if (!returnsSeen.Add((state, action))) continue; // 2回目以降の出現は無視
+            int n = ++VisitRow(state)[action];
+            // 逐次平均: Q ← Q + (1/N)・(G - Q)
+            QRow(state)[action] += (g - QRow(state)[action]) / n;
+        }
+    }
+}
+```

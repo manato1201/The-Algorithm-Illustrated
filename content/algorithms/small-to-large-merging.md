@@ -123,3 +123,152 @@ function subtreeDistinctCounts(
   return result;
 }
 ```
+
+```cpp
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+// n: 頂点数, parent[i]: 頂点iの親(根は-1), values[i]: 頂点iの値
+// 戻り値: 各頂点を根とする部分木に含まれる値の種類数
+std::vector<int> subtreeDistinctCounts(
+    int n, const std::vector<int>& parent, const std::vector<int>& values) {
+    std::vector<std::vector<int>> children(n);
+    int root = 0;
+    for (int v = 0; v < n; v++) {
+        if (parent[v] == -1) root = v;
+        else children[parent[v]].push_back(v);
+    }
+
+    std::vector<int> result(n, 0);
+    // 各頂点の「所有する集合」: {値: 出現数}
+    std::vector<std::unordered_map<int, int>*> ownedSet(n, nullptr);
+
+    // 反復的な post-order DFS(再帰の深さ制限を回避)
+    std::vector<int> order;
+    std::vector<int> stack = {root};
+    while (!stack.empty()) {
+        int node = stack.back();
+        stack.pop_back();
+        order.push_back(node);
+        for (int c : children[node]) stack.push_back(c);
+    }
+
+    for (int i = static_cast<int>(order.size()) - 1; i >= 0; i--) {
+        int node = order[i];
+        auto* mySet = new std::unordered_map<int, int>{{values[node], 1}};
+        for (int child : children[node]) {
+            auto* childSet = ownedSet[child];
+            // 小さい方を大きい方へ統合する
+            if (childSet->size() > mySet->size()) std::swap(mySet, childSet);
+            for (const auto& [val, cnt] : *childSet) (*mySet)[val] += cnt;
+            delete childSet;  // 解放
+            ownedSet[child] = nullptr;
+        }
+        ownedSet[node] = mySet;
+        result[node] = static_cast<int>(mySet->size());
+    }
+    delete ownedSet[root];
+    return result;
+}
+```
+
+```rust
+use std::collections::HashMap;
+
+// n: 頂点数, parent[i]: 頂点iの親(根は-1), values[i]: 頂点iの値
+// 戻り値: 各頂点を根とする部分木に含まれる値の種類数
+fn subtree_distinct_counts(n: usize, parent: &[i32], values: &[i32]) -> Vec<usize> {
+    let mut children: Vec<Vec<usize>> = vec![Vec::new(); n];
+    let mut root = 0;
+    for v in 0..n {
+        if parent[v] == -1 {
+            root = v;
+        } else {
+            children[parent[v] as usize].push(v);
+        }
+    }
+
+    let mut result = vec![0; n];
+    // 各頂点の「所有する集合」: {値: 出現数}
+    let mut owned_set: Vec<Option<HashMap<i32, i32>>> = (0..n).map(|_| None).collect();
+
+    // 反復的な post-order DFS(再帰の深さ制限を回避)
+    let mut order = Vec::new();
+    let mut stack = vec![root];
+    while let Some(node) = stack.pop() {
+        order.push(node);
+        stack.extend(&children[node]);
+    }
+
+    for &node in order.iter().rev() {
+        let mut my_set: HashMap<i32, i32> = HashMap::from([(values[node], 1)]);
+        for &child in &children[node] {
+            let mut child_set = owned_set[child].take().unwrap(); // 解放を兼ねる
+            // 小さい方を大きい方へ統合する
+            if child_set.len() > my_set.len() {
+                std::mem::swap(&mut my_set, &mut child_set);
+            }
+            for (val, cnt) in child_set {
+                *my_set.entry(val).or_insert(0) += cnt;
+            }
+        }
+        result[node] = my_set.len();
+        owned_set[node] = Some(my_set);
+    }
+    result
+}
+```
+
+```csharp
+using System.Collections.Generic;
+
+// n: 頂点数, parent[i]: 頂点iの親(根は-1), values[i]: 頂点iの値
+// 戻り値: 各頂点を根とする部分木に含まれる値の種類数
+static List<int> SubtreeDistinctCounts(int n, List<int> parent, List<int> values)
+{
+    var children = new List<List<int>>();
+    for (int i = 0; i < n; i++) children.Add(new List<int>());
+    int root = 0;
+    for (int v = 0; v < n; v++)
+    {
+        if (parent[v] == -1) root = v;
+        else children[parent[v]].Add(v);
+    }
+
+    var result = new List<int>(new int[n]);
+    // 各頂点の「所有する集合」: {値: 出現数}
+    var ownedSet = new Dictionary<int, int>?[n];
+
+    // 反復的な post-order DFS(再帰の深さ制限を回避)
+    var order = new List<int>();
+    var stack = new List<int> { root };
+    while (stack.Count > 0)
+    {
+        int node = stack[^1];
+        stack.RemoveAt(stack.Count - 1);
+        order.Add(node);
+        stack.AddRange(children[node]);
+    }
+
+    for (int i = order.Count - 1; i >= 0; i--)
+    {
+        int node = order[i];
+        var mySet = new Dictionary<int, int> { [values[node]] = 1 };
+        foreach (int child in children[node])
+        {
+            var childSet = ownedSet[child]!;
+            // 小さい方を大きい方へ統合する
+            if (childSet.Count > mySet.Count) (mySet, childSet) = (childSet, mySet);
+            foreach (var (val, cnt) in childSet)
+            {
+                mySet[val] = mySet.GetValueOrDefault(val) + cnt;
+            }
+            ownedSet[child] = null; // 解放
+        }
+        ownedSet[node] = mySet;
+        result[node] = mySet.Count;
+    }
+    return result;
+}
+```

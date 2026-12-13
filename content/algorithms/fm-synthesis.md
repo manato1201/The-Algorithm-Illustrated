@@ -102,3 +102,133 @@ for (let order = 0; order < 4; order++) {
   console.log(order, measured.toFixed(4), Math.abs(besselJ(order, INDEX)).toFixed(4));
 }
 ```
+
+```cpp
+#include <cmath>
+#include <vector>
+
+namespace {
+constexpr double kPi = 3.141592653589793;
+}
+
+// キャリア fc の位相をモジュレータ fm で揺らすFM波形
+std::vector<double> fm_wave(int n, double fs, double fc, double fm, double index,
+                            double amplitude = 1.0) {
+    std::vector<double> y(n);
+    for (int i = 0; i < n; i++)
+        y[i] = amplitude * std::sin(2.0 * kPi * fc * i / fs +
+                                    index * std::sin(2.0 * kPi * fm * i / fs));
+    return y;
+}
+
+// 第1種ベッセル関数(べき級数。項を漸化式で更新する)
+double bessel_j(int order, double x, int terms = 30) {
+    double term = std::pow(x / 2.0, order);
+    for (int i = 2; i <= order; i++) term /= i;  // (x/2)^order / order!
+    double sum = term;
+    for (int m = 1; m < terms; m++) {
+        term *= -(x / 2.0) * (x / 2.0) / (m * (m + order));
+        sum += term;
+    }
+    return sum;
+}
+
+// 指定ビンの振幅(単一ビンのDFT)
+double amplitude_at(const std::vector<double>& samples, int bin_index) {
+    int n = static_cast<int>(samples.size());
+    double re = 0.0, im = 0.0;
+    for (int i = 0; i < n; i++) {
+        double angle = 2.0 * kPi * bin_index * i / n;
+        re += samples[i] * std::cos(angle);
+        im += samples[i] * std::sin(angle);
+    }
+    return 2.0 * std::hypot(re, im) / n;
+}
+```
+
+```rust
+use std::f64::consts::PI;
+
+// キャリア fc の位相をモジュレータ fm で揺らすFM波形
+fn fm_wave(n: usize, fs: f64, fc: f64, fm: f64, index: f64, amplitude: f64) -> Vec<f64> {
+    (0..n)
+        .map(|i| {
+            let t = i as f64;
+            amplitude
+                * (2.0 * PI * fc * t / fs + index * (2.0 * PI * fm * t / fs).sin()).sin()
+        })
+        .collect()
+}
+
+// 第1種ベッセル関数(べき級数。項を漸化式で更新する)
+fn bessel_j(order: i32, x: f64, terms: i32) -> f64 {
+    let mut term = (x / 2.0).powi(order);
+    for i in 2..=order {
+        term /= i as f64; // (x/2)^order / order!
+    }
+    let mut sum = term;
+    for m in 1..terms {
+        term *= -(x / 2.0) * (x / 2.0) / (m * (m + order)) as f64;
+        sum += term;
+    }
+    sum
+}
+
+// 指定ビンの振幅(単一ビンのDFT)
+fn amplitude_at(samples: &[f64], bin_index: i32) -> f64 {
+    let n = samples.len();
+    let (mut re, mut im) = (0.0, 0.0);
+    for (i, &x) in samples.iter().enumerate() {
+        let angle = 2.0 * PI * bin_index as f64 * i as f64 / n as f64;
+        re += x * angle.cos();
+        im += x * angle.sin();
+    }
+    2.0 * re.hypot(im) / n as f64
+}
+```
+
+```csharp
+using System;
+
+static class FmSynthesis
+{
+    // キャリア fc の位相をモジュレータ fm で揺らすFM波形
+    public static double[] FmWave(int n, double fs, double fc, double fm, double index,
+                                  double amplitude = 1.0)
+    {
+        var y = new double[n];
+        for (int i = 0; i < n; i++)
+            y[i] = amplitude * Math.Sin(2.0 * Math.PI * fc * i / fs +
+                                        index * Math.Sin(2.0 * Math.PI * fm * i / fs));
+        return y;
+    }
+
+    // 第1種ベッセル関数(べき級数。項を漸化式で更新する)
+    public static double BesselJ(int order, double x, int terms = 30)
+    {
+        double term = Math.Pow(x / 2.0, order);
+        for (int i = 2; i <= order; i++) term /= i; // (x/2)^order / order!
+        double sum = term;
+        for (int m = 1; m < terms; m++)
+        {
+            term *= -(x / 2.0) * (x / 2.0) / (m * (m + order));
+            sum += term;
+        }
+        return sum;
+    }
+
+    // 指定ビンの振幅(単一ビンのDFT)
+    public static double AmplitudeAt(double[] samples, int binIndex)
+    {
+        int n = samples.Length;
+        double re = 0.0, im = 0.0;
+        for (int i = 0; i < n; i++)
+        {
+            double angle = 2.0 * Math.PI * binIndex * i / n;
+            re += samples[i] * Math.Cos(angle);
+            im += samples[i] * Math.Sin(angle);
+        }
+        return 2.0 * Math.Sqrt(re * re + im * im) / n;
+    }
+}
+```

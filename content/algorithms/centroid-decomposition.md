@@ -199,3 +199,307 @@ function countPairsWithinDistance(
   return totalPairs;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <utility>
+#include <vector>
+
+// 重心分解で、距離がk以下である頂点の組の数を数える
+struct CentroidDecomposition {
+    std::vector<std::vector<int>> adj;
+    std::vector<char> removed;
+    std::vector<int> subtree_size;
+    int k;
+    long long total_pairs = 0;
+
+    CentroidDecomposition(int n, const std::vector<std::pair<int, int>>& edges, int k_) : k(k_) {
+        adj.assign(n, {});
+        for (auto [u, v] : edges) {
+            adj[u].push_back(v);
+            adj[v].push_back(u);
+        }
+        removed.assign(n, 0);
+        subtree_size.assign(n, 0);
+    }
+
+    int compute_size(int u, int parent) {
+        subtree_size[u] = 1;
+        for (int v : adj[u])
+            if (v != parent && !removed[v]) subtree_size[u] += compute_size(v, u);
+        return subtree_size[u];
+    }
+
+    int find_centroid(int u, int parent, int tree_size) {
+        for (int v : adj[u]) {
+            if (v != parent && !removed[v] && subtree_size[v] > tree_size / 2) {
+                subtree_size[u] = tree_size - subtree_size[v];
+                return find_centroid(v, u, tree_size);
+            }
+        }
+        return u;
+    }
+
+    void collect_distances(int u, int parent, int dist, std::vector<int>& out) {
+        if (dist > k) return;
+        out.push_back(dist);
+        for (int v : adj[u])
+            if (v != parent && !removed[v]) collect_distances(v, u, dist + 1, out);
+    }
+
+    // distancesの中から、和がk以下になる組(i<j)の個数
+    long long count_within(std::vector<int>& distances) {
+        std::sort(distances.begin(), distances.end());
+        int left = 0, right = static_cast<int>(distances.size()) - 1;
+        long long cnt = 0;
+        while (left <= right) {
+            if (distances[left] + distances[right] <= k) {
+                cnt += right - left;
+                left++;
+            } else {
+                right--;
+            }
+        }
+        return cnt;
+    }
+
+    void decompose(int u) {
+        int tree_size = compute_size(u, -1);
+        int centroid = find_centroid(u, -1, tree_size);
+        removed[centroid] = 1;
+
+        // 重心自身を含む全頂点への距離を求め、まとめて数える
+        std::vector<int> all_dist = {0};
+        for (int v : adj[centroid])
+            if (!removed[v]) collect_distances(v, centroid, 1, all_dist);
+        total_pairs += count_within(all_dist);
+
+        // 同じ子部分木内の経路(重心を経由しない)を二重カウントしているので差し引く
+        for (int v : adj[centroid]) {
+            if (!removed[v]) {
+                std::vector<int> sub_dist;
+                collect_distances(v, centroid, 1, sub_dist);
+                total_pairs -= count_within(sub_dist);
+            }
+        }
+
+        for (int v : adj[centroid])
+            if (!removed[v]) decompose(v);
+    }
+};
+
+long long count_pairs_within_distance(int n, const std::vector<std::pair<int, int>>& edges, int k) {
+    CentroidDecomposition solver(n, edges, k);
+    solver.decompose(0);
+    return solver.total_pairs;
+}
+```
+
+```rust
+// 重心分解で、距離がk以下である頂点の組の数を数える
+struct CentroidDecomposition {
+    adj: Vec<Vec<usize>>,
+    removed: Vec<bool>,
+    subtree_size: Vec<usize>,
+    k: i32,
+    total_pairs: i64,
+}
+
+impl CentroidDecomposition {
+    fn compute_size(&mut self, u: usize, parent: i32) -> usize {
+        self.subtree_size[u] = 1;
+        for i in 0..self.adj[u].len() {
+            let v = self.adj[u][i];
+            if v as i32 != parent && !self.removed[v] {
+                self.subtree_size[u] += self.compute_size(v, u as i32);
+            }
+        }
+        self.subtree_size[u]
+    }
+
+    fn find_centroid(&mut self, u: usize, parent: i32, tree_size: usize) -> usize {
+        for i in 0..self.adj[u].len() {
+            let v = self.adj[u][i];
+            if v as i32 != parent && !self.removed[v] && self.subtree_size[v] > tree_size / 2 {
+                self.subtree_size[u] = tree_size - self.subtree_size[v];
+                return self.find_centroid(v, u as i32, tree_size);
+            }
+        }
+        u
+    }
+
+    fn collect_distances(&self, u: usize, parent: i32, dist: i32, out: &mut Vec<i32>) {
+        if dist > self.k {
+            return;
+        }
+        out.push(dist);
+        for &v in &self.adj[u] {
+            if v as i32 != parent && !self.removed[v] {
+                self.collect_distances(v, u as i32, dist + 1, out);
+            }
+        }
+    }
+
+    // distancesの中から、和がk以下になる組(i<j)の個数
+    fn count_within(&self, distances: &mut [i32]) -> i64 {
+        distances.sort_unstable();
+        let (mut left, mut right) = (0i32, distances.len() as i32 - 1);
+        let mut cnt = 0i64;
+        while left <= right {
+            if distances[left as usize] + distances[right as usize] <= self.k {
+                cnt += (right - left) as i64;
+                left += 1;
+            } else {
+                right -= 1;
+            }
+        }
+        cnt
+    }
+
+    fn decompose(&mut self, u: usize) {
+        let tree_size = self.compute_size(u, -1);
+        let centroid = self.find_centroid(u, -1, tree_size);
+        self.removed[centroid] = true;
+
+        // 重心自身を含む全頂点への距離を求め、まとめて数える
+        let mut all_dist = vec![0];
+        for i in 0..self.adj[centroid].len() {
+            let v = self.adj[centroid][i];
+            if !self.removed[v] {
+                self.collect_distances(v, centroid as i32, 1, &mut all_dist);
+            }
+        }
+        self.total_pairs += self.count_within(&mut all_dist);
+
+        // 同じ子部分木内の経路(重心を経由しない)を二重カウントしているので差し引く
+        for i in 0..self.adj[centroid].len() {
+            let v = self.adj[centroid][i];
+            if !self.removed[v] {
+                let mut sub_dist = Vec::new();
+                self.collect_distances(v, centroid as i32, 1, &mut sub_dist);
+                self.total_pairs -= self.count_within(&mut sub_dist);
+            }
+        }
+
+        for i in 0..self.adj[centroid].len() {
+            let v = self.adj[centroid][i];
+            if !self.removed[v] {
+                self.decompose(v);
+            }
+        }
+    }
+}
+
+fn count_pairs_within_distance(n: usize, edges: &[(usize, usize)], k: i32) -> i64 {
+    let mut adj = vec![Vec::new(); n];
+    for &(u, v) in edges {
+        adj[u].push(v);
+        adj[v].push(u);
+    }
+    let mut solver = CentroidDecomposition {
+        adj,
+        removed: vec![false; n],
+        subtree_size: vec![0; n],
+        k,
+        total_pairs: 0,
+    };
+    solver.decompose(0);
+    solver.total_pairs
+}
+```
+
+```csharp
+using System.Collections.Generic;
+
+// 重心分解で、距離がk以下である頂点の組の数を数える
+public static long CountPairsWithinDistance(int n, (int, int)[] edges, int k)
+{
+    var adj = new List<int>[n];
+    for (int i = 0; i < n; i++) adj[i] = new List<int>();
+    foreach (var (u, v) in edges)
+    {
+        adj[u].Add(v);
+        adj[v].Add(u);
+    }
+    var removed = new bool[n];
+    var subtreeSize = new int[n];
+    long totalPairs = 0;
+
+    int ComputeSize(int u, int parent)
+    {
+        subtreeSize[u] = 1;
+        foreach (int v in adj[u])
+            if (v != parent && !removed[v]) subtreeSize[u] += ComputeSize(v, u);
+        return subtreeSize[u];
+    }
+
+    int FindCentroid(int u, int parent, int treeSize)
+    {
+        foreach (int v in adj[u])
+        {
+            if (v != parent && !removed[v] && subtreeSize[v] > treeSize / 2)
+            {
+                subtreeSize[u] = treeSize - subtreeSize[v];
+                return FindCentroid(v, u, treeSize);
+            }
+        }
+        return u;
+    }
+
+    void CollectDistances(int u, int parent, int dist, List<int> outList)
+    {
+        if (dist > k) return;
+        outList.Add(dist);
+        foreach (int v in adj[u])
+            if (v != parent && !removed[v]) CollectDistances(v, u, dist + 1, outList);
+    }
+
+    // distancesの中から、和がk以下になる組(i<j)の個数
+    long CountWithin(List<int> distances)
+    {
+        distances.Sort();
+        int left = 0, right = distances.Count - 1;
+        long cnt = 0;
+        while (left <= right)
+        {
+            if (distances[left] + distances[right] <= k)
+            {
+                cnt += right - left;
+                left++;
+            }
+            else right--;
+        }
+        return cnt;
+    }
+
+    void Decompose(int u)
+    {
+        int treeSize = ComputeSize(u, -1);
+        int centroid = FindCentroid(u, -1, treeSize);
+        removed[centroid] = true;
+
+        // 重心自身を含む全頂点への距離を求め、まとめて数える
+        var allDist = new List<int> { 0 };
+        foreach (int v in adj[centroid])
+            if (!removed[v]) CollectDistances(v, centroid, 1, allDist);
+        totalPairs += CountWithin(allDist);
+
+        // 同じ子部分木内の経路(重心を経由しない)を二重カウントしているので差し引く
+        foreach (int v in adj[centroid])
+        {
+            if (!removed[v])
+            {
+                var subDist = new List<int>();
+                CollectDistances(v, centroid, 1, subDist);
+                totalPairs -= CountWithin(subDist);
+            }
+        }
+
+        foreach (int v in adj[centroid])
+            if (!removed[v]) Decompose(v);
+    }
+
+    Decompose(0);
+    return totalPairs;
+}
+```

@@ -136,3 +136,200 @@ function localCse(instrs: Instr[]): Instr[] {
   return result;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cstddef>
+#include <functional>
+#include <optional>
+#include <string>
+#include <tuple>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+struct Instr {
+    std::string dest;
+    std::string op;  // '+', '-', '*', '/', または単純代入を表す 'copy'
+    std::string a;
+    std::optional<std::string> b;  // copy命令の場合はnullopt
+};
+
+using ExprKey = std::tuple<std::string, std::string, std::string>;
+
+struct ExprKeyHash {
+    std::size_t operator()(const ExprKey& key) const {
+        std::size_t h = std::hash<std::string>{}(std::get<0>(key));
+        h ^= std::hash<std::string>{}(std::get<1>(key)) + 0x9e3779b9 + (h << 6) + (h >> 2);
+        h ^= std::hash<std::string>{}(std::get<2>(key)) + 0x9e3779b9 + (h << 6) + (h >> 2);
+        return h;
+    }
+};
+
+// 可換演算子はオペランドをソートして正規化し、a+bとb+aを同一視できるようにする
+ExprKey exprKey(const std::string& op, std::string a, std::string b) {
+    static const std::unordered_set<std::string> commutative = {"+", "*"};
+    if (commutative.count(op) && b < a) std::swap(a, b);
+    return {op, a, b};
+}
+
+// varへの再代入によって使えなくなった利用可能式をテーブルから取り除く
+void invalidate(std::unordered_map<ExprKey, std::string, ExprKeyHash>& available,
+                const std::string& var) {
+    for (auto it = available.begin(); it != available.end();) {
+        const auto& [op, a, b] = it->first;
+        if (a == var || b == var || it->second == var) it = available.erase(it);
+        else ++it;
+    }
+}
+
+// 基本ブロック内のローカル共通部分式除去。重複する計算をコピー命令に置き換えた命令列を返す
+std::vector<Instr> localCse(const std::vector<Instr>& instrs) {
+    std::unordered_map<ExprKey, std::string, ExprKeyHash> available;  // 式のキー -> 計算済みの変数名
+    std::vector<Instr> result;
+
+    for (const auto& instr : instrs) {
+        // destが再定義されるので、destに依存していた利用可能式は先に無効化しておく
+        invalidate(available, instr.dest);
+
+        if (!instr.b) {
+            result.push_back(instr);
+            continue;
+        }
+        ExprKey key = exprKey(instr.op, instr.a, *instr.b);
+        auto it = available.find(key);
+        if (it != available.end()) {
+            result.push_back({instr.dest, "copy", it->second, std::nullopt});
+        } else {
+            result.push_back(instr);
+            available[key] = instr.dest;
+        }
+    }
+    return result;
+}
+```
+
+```rust
+use std::collections::{HashMap, HashSet};
+
+#[derive(Clone)]
+struct Instr {
+    dest: String,
+    op: String, // '+', '-', '*', '/', または単純代入を表す 'copy'
+    a: String,
+    b: Option<String>, // copy命令の場合はNone
+}
+
+type ExprKey = (String, String, String);
+
+// 可換演算子はオペランドをソートして正規化し、a+bとb+aを同一視できるようにする
+fn expr_key(op: &str, a: &str, b: &str) -> ExprKey {
+    let commutative: HashSet<&str> = ["+", "*"].into_iter().collect();
+    let (a, b) = if commutative.contains(op) && b < a { (b, a) } else { (a, b) };
+    (op.to_string(), a.to_string(), b.to_string())
+}
+
+// varへの再代入によって使えなくなった利用可能式をテーブルから取り除く
+fn invalidate(available: &mut HashMap<ExprKey, String>, var: &str) {
+    available.retain(|(_, a, b), dest| a != var && b != var && dest != var);
+}
+
+// 基本ブロック内のローカル共通部分式除去。重複する計算をコピー命令に置き換えた命令列を返す
+fn local_cse(instrs: &[Instr]) -> Vec<Instr> {
+    let mut available: HashMap<ExprKey, String> = HashMap::new(); // 式のキー -> 計算済みの変数名
+    let mut result = Vec::new();
+
+    for instr in instrs {
+        // destが再定義されるので、destに依存していた利用可能式は先に無効化しておく
+        invalidate(&mut available, &instr.dest);
+
+        let Some(b) = &instr.b else {
+            result.push(instr.clone());
+            continue;
+        };
+        let key = expr_key(&instr.op, &instr.a, b);
+        if let Some(src) = available.get(&key) {
+            result.push(Instr {
+                dest: instr.dest.clone(),
+                op: "copy".to_string(),
+                a: src.clone(),
+                b: None,
+            });
+        } else {
+            result.push(instr.clone());
+            available.insert(key, instr.dest.clone());
+        }
+    }
+    result
+}
+```
+
+```csharp
+using System.Collections.Generic;
+
+class Instr
+{
+    public string Dest;
+    public string Op; // '+', '-', '*', '/', または単純代入を表す 'copy'
+    public string A;
+    public string? B; // copy命令の場合はnull
+
+    public Instr(string dest, string op, string a, string? b = null)
+    {
+        Dest = dest;
+        Op = op;
+        A = a;
+        B = b;
+    }
+}
+
+// 可換演算子はオペランドをソートして正規化し、a+bとb+aを同一視できるようにする
+static (string, string, string) ExprKey(string op, string a, string b)
+{
+    var commutative = new HashSet<string> { "+", "*" };
+    if (commutative.Contains(op) && string.CompareOrdinal(b, a) < 0) (a, b) = (b, a);
+    return (op, a, b);
+}
+
+// varへの再代入によって使えなくなった利用可能式をテーブルから取り除く
+static void Invalidate(Dictionary<(string, string, string), string> available, string varName)
+{
+    var stale = new List<(string, string, string)>();
+    foreach (var (key, dest) in available)
+    {
+        if (key.Item2 == varName || key.Item3 == varName || dest == varName)
+            stale.Add(key);
+    }
+    foreach (var key in stale) available.Remove(key);
+}
+
+// 基本ブロック内のローカル共通部分式除去。重複する計算をコピー命令に置き換えた命令列を返す
+static List<Instr> LocalCse(List<Instr> instrs)
+{
+    var available = new Dictionary<(string, string, string), string>(); // 式のキー -> 計算済みの変数名
+    var result = new List<Instr>();
+
+    foreach (var instr in instrs)
+    {
+        // destが再定義されるので、destに依存していた利用可能式は先に無効化しておく
+        Invalidate(available, instr.Dest);
+
+        if (instr.B is null)
+        {
+            result.Add(instr);
+            continue;
+        }
+        var key = ExprKey(instr.Op, instr.A, instr.B);
+        if (available.TryGetValue(key, out var src))
+        {
+            result.Add(new Instr(instr.Dest, "copy", src));
+        }
+        else
+        {
+            result.Add(instr);
+            available[key] = instr.Dest;
+        }
+    }
+    return result;
+}
+```

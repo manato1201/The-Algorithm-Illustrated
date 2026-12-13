@@ -164,3 +164,249 @@ function abstractAStar(
   return null;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <functional>
+#include <map>
+#include <optional>
+#include <queue>
+#include <set>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+using Point = std::pair<int, int>;
+
+static int floor_div(int a, int b) { // Python の // と同じ切り下げ除算
+    int q = a / b;
+    if ((a % b != 0) && ((a < 0) != (b < 0))) q--;
+    return q;
+}
+
+Point cluster_of(Point p, int cluster_size) {
+    return {floor_div(p.first, cluster_size), floor_div(p.second, cluster_size)};
+}
+
+std::map<Point, std::vector<std::pair<Point, double>>> build_abstract_graph(
+    const std::vector<Point>& entrances, int cluster_size,
+    const std::function<std::optional<double>(Point, Point)>& local_astar) {
+    // 同一クラスタ内のエントランス同士をローカルA*でつなぎ、抽象グラフを構築する
+    std::map<Point, std::vector<std::pair<Point, double>>> graph;
+    for (Point e : entrances) graph[e] = {};
+    for (size_t i = 0; i < entrances.size(); i++) {
+        for (size_t j = i + 1; j < entrances.size(); j++) {
+            Point a = entrances[i], b = entrances[j];
+            if (cluster_of(a, cluster_size) == cluster_of(b, cluster_size)) {
+                auto cost = local_astar(a, b);
+                if (cost) {
+                    graph[a].push_back({b, *cost});
+                    graph[b].push_back({a, *cost});
+                }
+            }
+        }
+    }
+    return graph;
+}
+
+std::optional<std::vector<Point>> abstract_astar(
+    const std::map<Point, std::vector<std::pair<Point, double>>>& graph,
+    Point start, Point goal,
+    const std::function<double(Point, Point)>& heuristic) {
+    // 抽象グラフ上での粗い経路探索(クラスタ・エントランス単位)
+    std::map<Point, double> g_score{{start, 0.0}};
+    std::map<Point, Point> came_from;
+    using Item = std::tuple<double, Point>; // 同点では座標の辞書式順(Python版と同じ)
+    std::priority_queue<Item, std::vector<Item>, std::greater<Item>> open;
+    open.push({heuristic(start, goal), start});
+    std::set<Point> visited;
+    while (!open.empty()) {
+        Point node = std::get<1>(open.top());
+        open.pop();
+        if (visited.count(node)) continue;
+        if (node == goal) {
+            std::vector<Point> path{node};
+            while (came_from.count(node)) { node = came_from[node]; path.push_back(node); }
+            std::reverse(path.begin(), path.end());
+            return path;
+        }
+        visited.insert(node);
+        auto it = graph.find(node);
+        if (it == graph.end()) continue;
+        for (const auto& [neighbor, weight] : it->second) {
+            double tentative_g = g_score[node] + weight;
+            auto found = g_score.find(neighbor);
+            if (found == g_score.end() || tentative_g < found->second) {
+                g_score[neighbor] = tentative_g;
+                came_from[neighbor] = node;
+                open.push({tentative_g + heuristic(neighbor, goal), neighbor});
+            }
+        }
+    }
+    return std::nullopt;
+}
+```
+
+```rust
+use std::cmp::Ordering;
+use std::collections::{BinaryHeap, HashMap, HashSet};
+
+type Point = (i32, i32);
+
+fn cluster_of(p: Point, cluster_size: i32) -> Point {
+    // div_euclid は Python の // と同じ切り下げ除算
+    (p.0.div_euclid(cluster_size), p.1.div_euclid(cluster_size))
+}
+
+fn build_abstract_graph(
+    entrances: &[Point],
+    cluster_size: i32,
+    local_astar: &dyn Fn(Point, Point) -> Option<f64>,
+) -> HashMap<Point, Vec<(Point, f64)>> {
+    // 同一クラスタ内のエントランス同士をローカルA*でつなぎ、抽象グラフを構築する
+    let mut graph: HashMap<Point, Vec<(Point, f64)>> =
+        entrances.iter().map(|&e| (e, Vec::new())).collect();
+    for (i, &a) in entrances.iter().enumerate() {
+        for &b in &entrances[i + 1..] {
+            if cluster_of(a, cluster_size) == cluster_of(b, cluster_size) {
+                if let Some(cost) = local_astar(a, b) {
+                    graph.get_mut(&a).unwrap().push((b, cost));
+                    graph.get_mut(&b).unwrap().push((a, cost));
+                }
+            }
+        }
+    }
+    graph
+}
+
+#[derive(PartialEq)]
+struct State { f: f64, node: Point }
+impl Eq for State {}
+impl Ord for State {
+    fn cmp(&self, other: &Self) -> Ordering {
+        // 最小ヒープにするため反転。同点では座標の辞書式順(Python版と同じ)
+        other.f.partial_cmp(&self.f).unwrap_or(Ordering::Equal)
+            .then_with(|| other.node.cmp(&self.node))
+    }
+}
+impl PartialOrd for State {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> { Some(self.cmp(other)) }
+}
+
+fn abstract_astar(
+    graph: &HashMap<Point, Vec<(Point, f64)>>,
+    start: Point,
+    goal: Point,
+    heuristic: &dyn Fn(Point, Point) -> f64,
+) -> Option<Vec<Point>> {
+    // 抽象グラフ上での粗い経路探索(クラスタ・エントランス単位)
+    let mut g_score: HashMap<Point, f64> = HashMap::from([(start, 0.0)]);
+    let mut came_from: HashMap<Point, Point> = HashMap::new();
+    let mut open = BinaryHeap::from([State { f: heuristic(start, goal), node: start }]);
+    let mut visited: HashSet<Point> = HashSet::new();
+    while let Some(State { node, .. }) = open.pop() {
+        if visited.contains(&node) { continue; }
+        if node == goal {
+            let mut path = vec![node];
+            let mut cur = node;
+            while let Some(&prev) = came_from.get(&cur) { cur = prev; path.push(cur); }
+            path.reverse();
+            return Some(path);
+        }
+        visited.insert(node);
+        if let Some(neighbors) = graph.get(&node) {
+            for &(neighbor, weight) in neighbors {
+                let tentative_g = g_score[&node] + weight;
+                if tentative_g < *g_score.get(&neighbor).unwrap_or(&f64::INFINITY) {
+                    g_score.insert(neighbor, tentative_g);
+                    came_from.insert(neighbor, node);
+                    open.push(State { f: tentative_g + heuristic(neighbor, goal), node: neighbor });
+                }
+            }
+        }
+    }
+    None
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using Point = (int, int);
+
+static Point ClusterOf(Point p, int clusterSize)
+{
+    // Python の // と同じ切り下げ除算
+    static int FloorDiv(int a, int b)
+    {
+        int q = a / b;
+        if (a % b != 0 && (a < 0) != (b < 0)) q--;
+        return q;
+    }
+    return (FloorDiv(p.Item1, clusterSize), FloorDiv(p.Item2, clusterSize));
+}
+
+static Dictionary<Point, List<(Point, double)>> BuildAbstractGraph(
+    List<Point> entrances, int clusterSize, Func<Point, Point, double?> localAstar)
+{
+    // 同一クラスタ内のエントランス同士をローカルA*でつなぎ、抽象グラフを構築する
+    var graph = new Dictionary<Point, List<(Point, double)>>();
+    foreach (Point e in entrances) graph[e] = new List<(Point, double)>();
+    for (int i = 0; i < entrances.Count; i++)
+    {
+        for (int j = i + 1; j < entrances.Count; j++)
+        {
+            Point a = entrances[i], b = entrances[j];
+            if (ClusterOf(a, clusterSize) == ClusterOf(b, clusterSize))
+            {
+                double? cost = localAstar(a, b);
+                if (cost != null)
+                {
+                    graph[a].Add((b, cost.Value));
+                    graph[b].Add((a, cost.Value));
+                }
+            }
+        }
+    }
+    return graph;
+}
+
+static List<Point>? AbstractAStar(
+    Dictionary<Point, List<(Point, double)>> graph,
+    Point start, Point goal, Func<Point, Point, double> heuristic)
+{
+    // 抽象グラフ上での粗い経路探索(クラスタ・エントランス単位)
+    var gScore = new Dictionary<Point, double> { [start] = 0.0 };
+    var cameFrom = new Dictionary<Point, Point>();
+    // 優先度に座標も含め、同点では辞書式順にする(Python版と同じ)
+    var open = new PriorityQueue<Point, (double, int, int)>();
+    open.Enqueue(start, (heuristic(start, goal), start.Item1, start.Item2));
+    var visited = new HashSet<Point>();
+    while (open.Count > 0)
+    {
+        Point node = open.Dequeue();
+        if (visited.Contains(node)) continue;
+        if (node == goal)
+        {
+            var path = new List<Point> { node };
+            while (cameFrom.TryGetValue(node, out var prev)) { node = prev; path.Add(node); }
+            path.Reverse();
+            return path;
+        }
+        visited.Add(node);
+        if (!graph.TryGetValue(node, out var neighbors)) continue;
+        foreach (var (neighbor, weight) in neighbors)
+        {
+            double tentativeG = gScore[node] + weight;
+            if (!gScore.TryGetValue(neighbor, out var cur) || tentativeG < cur)
+            {
+                gScore[neighbor] = tentativeG;
+                cameFrom[neighbor] = node;
+                open.Enqueue(neighbor,
+                    (tentativeG + heuristic(neighbor, goal), neighbor.Item1, neighbor.Item2));
+            }
+        }
+    }
+    return null;
+}
+```

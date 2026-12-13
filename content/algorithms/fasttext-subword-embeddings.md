@@ -273,3 +273,409 @@ function cosine(a: number[], b: number[]): number {
   return na && nb ? d / (na * nb) : 0;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <map>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+// 固定シードの小さな自前乱数(線形合同法)。再現できるようにする
+struct Rng {
+    uint32_t state;
+    explicit Rng(uint32_t seed = 1) : state(seed) {}
+    double next() { state = state * 1664525u + 1013904223u; return state / 4294967296.0; }
+    double uniform(double lo, double hi) { return lo + next() * (hi - lo); }
+    int randrange(int n) { return static_cast<int>(next() * n); }
+    template <typename T> void shuffle(std::vector<T>& a) {
+        for (int i = static_cast<int>(a.size()) - 1; i > 0; i--) std::swap(a[i], a[randrange(i + 1)]);
+    }
+};
+
+double sigmoid(double x) {
+    if (x >= 0) return 1 / (1 + std::exp(-x));
+    double z = std::exp(x);
+    return z / (1 + z);
+}
+
+std::vector<std::string> char_ngrams(const std::string& word, int min_n = 3, int max_n = 4) {
+    std::string padded = "<" + word + ">";
+    std::set<std::string> grams{padded};  // 単語全体も1つのngramとして含める
+    for (int n = min_n; n <= max_n; n++)
+        for (size_t i = 0; i + n <= padded.size(); i++) grams.insert(padded.substr(i, n));
+    return {grams.begin(), grams.end()};
+}
+
+std::map<std::string, int> build_ngram_vocab(const std::set<std::string>& words,
+                                             int min_n = 3, int max_n = 4) {
+    std::set<std::string> all;
+    for (const auto& w : words) for (const auto& g : char_ngrams(w, min_n, max_n)) all.insert(g);
+    std::map<std::string, int> vocab;
+    int i = 0;
+    for (const auto& g : all) vocab[g] = i++;
+    return vocab;
+}
+
+static double dot(const std::vector<double>& a, const std::vector<double>& b) {
+    double s = 0;
+    for (size_t i = 0; i < a.size(); i++) s += a[i] * b[i];
+    return s;
+}
+
+class FastTextModel {
+public:
+    int dim, min_n, max_n;
+    std::vector<std::string> word_list;
+    std::map<std::string, int> word_index, ngram_vocab;
+    std::vector<std::vector<double>> v_gram, v_out;
+
+    FastTextModel(const std::vector<std::vector<std::string>>& corpus, int dim_ = 8,
+                  int min_n_ = 3, int max_n_ = 4, uint32_t seed = 1)
+        : dim(dim_), min_n(min_n_), max_n(max_n_), rng_(seed) {
+        std::set<std::string> words;
+        for (const auto& sent : corpus) for (const auto& w : sent) words.insert(w);
+        word_list.assign(words.begin(), words.end());
+        for (size_t i = 0; i < word_list.size(); i++) word_index[word_list[i]] = i;
+        ngram_vocab = build_ngram_vocab(words, min_n, max_n);
+        auto init = [this](size_t rows) {
+            std::vector<std::vector<double>> m(rows, std::vector<double>(dim));
+            for (auto& row : m) for (auto& x : row) x = rng_.uniform(-0.5, 0.5) / dim;
+            return m;
+        };
+        v_gram = init(ngram_vocab.size());
+        v_out = init(word_list.size());
+    }
+
+    std::vector<double> word_vector(const std::string& word) const {
+        std::vector<double> vec(dim, 0.0);
+        for (const auto& g : char_ngrams(word, min_n, max_n)) {
+            // 既知の部分文字列だけを合計する(未知語でも既知のngramは拾える)
+            if (auto it = ngram_vocab.find(g); it != ngram_vocab.end())
+                for (int k = 0; k < dim; k++) vec[k] += v_gram[it->second][k];
+        }
+        return vec;
+    }
+
+    void train(const std::vector<std::vector<std::string>>& corpus, int window = 2,
+               int epochs = 200, double lr = 0.05, int negatives = 3) {
+        std::vector<std::pair<std::string, std::string>> pairs;
+        for (const auto& sent : corpus)
+            for (size_t i = 0; i < sent.size(); i++)
+                for (size_t j = i > static_cast<size_t>(window) ? i - window : 0;
+                     j < std::min(sent.size(), i + window + 1); j++)
+                    if (j != i) pairs.push_back({sent[i], sent[j]});
+        for (int epoch = 0; epoch < epochs; epoch++) {
+            rng_.shuffle(pairs);
+            for (const auto& [center, context] : pairs) {
+                std::vector<int> grams;
+                for (const auto& g : char_ngrams(center, min_n, max_n))
+                    if (auto it = ngram_vocab.find(g); it != ngram_vocab.end())
+                        grams.push_back(it->second);
+                std::vector<double> vc(dim, 0.0), grad_vec(dim);
+                for (int gi : grams) for (int k = 0; k < dim; k++) vc[k] += v_gram[gi][k];
+                int ctx = word_index[context];
+                std::vector<double> vo = v_out[ctx];
+                double grad = lr * (1 - sigmoid(dot(vc, vo)));
+                for (int k = 0; k < dim; k++)
+                    grad_vec[k] = grad * vo[k], v_out[ctx][k] = vo[k] + grad * vc[k];
+                for (int neg = 0; neg < negatives; neg++) {
+                    int neg_idx = rng_.randrange(static_cast<int>(word_list.size()));
+                    if (neg_idx == ctx) continue;
+                    std::vector<double> vneg = v_out[neg_idx];
+                    double neg_grad = lr * (0 - sigmoid(dot(vc, vneg)));
+                    for (int k = 0; k < dim; k++)
+                        grad_vec[k] += neg_grad * vneg[k],
+                        v_out[neg_idx][k] = vneg[k] + neg_grad * vc[k];
+                }
+                // 単語ベクトルへの勾配を、それを構成する各ngramベクトルへ分配する
+                for (int gi : grams) for (int k = 0; k < dim; k++) v_gram[gi][k] += grad_vec[k];
+            }
+        }
+    }
+
+private:
+    Rng rng_;
+};
+
+double cosine(const std::vector<double>& a, const std::vector<double>& b) {
+    double na = std::sqrt(dot(a, a)), nb = std::sqrt(dot(b, b));
+    return (na && nb) ? dot(a, b) / (na * nb) : 0.0;
+}
+```
+
+```rust
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+// 固定シードの小さな自前乱数(線形合同法)。再現できるようにする
+struct Rng { state: u32 }
+
+impl Rng {
+    fn new(seed: u32) -> Self { Rng { state: seed } }
+    fn next(&mut self) -> f64 {
+        self.state = self.state.wrapping_mul(1664525).wrapping_add(1013904223);
+        self.state as f64 / 4294967296.0
+    }
+    fn uniform(&mut self, lo: f64, hi: f64) -> f64 { lo + self.next() * (hi - lo) }
+    fn randrange(&mut self, n: usize) -> usize { (self.next() * n as f64) as usize }
+    fn shuffle<T>(&mut self, arr: &mut [T]) {
+        for i in (1..arr.len()).rev() { let j = self.randrange(i + 1); arr.swap(i, j); }
+    }
+}
+
+fn sigmoid(x: f64) -> f64 {
+    if x >= 0.0 { 1.0 / (1.0 + (-x).exp()) } else { let z = x.exp(); z / (1.0 + z) }
+}
+
+fn char_ngrams(word: &str, min_n: usize, max_n: usize) -> Vec<String> {
+    let padded: Vec<char> = format!("<{}>", word).chars().collect();
+    // 単語全体も1つのngramとして含める
+    let mut grams: BTreeSet<String> = BTreeSet::from([padded.iter().collect()]);
+    for n in min_n..=max_n {
+        if padded.len() >= n {
+            for i in 0..=padded.len() - n { grams.insert(padded[i..i + n].iter().collect()); }
+        }
+    }
+    grams.into_iter().collect()
+}
+
+fn build_ngram_vocab(words: &BTreeSet<String>, min_n: usize, max_n: usize)
+    -> BTreeMap<String, usize> {
+    let mut all = BTreeSet::new();
+    for w in words { all.extend(char_ngrams(w, min_n, max_n)); }
+    all.into_iter().enumerate().map(|(i, g)| (g, i)).collect()
+}
+
+fn dot(a: &[f64], b: &[f64]) -> f64 { a.iter().zip(b).map(|(x, y)| x * y).sum() }
+
+struct FastTextModel {
+    dim: usize, min_n: usize, max_n: usize,
+    word_list: Vec<String>,
+    word_index: HashMap<String, usize>,
+    ngram_vocab: BTreeMap<String, usize>,
+    v_gram: Vec<Vec<f64>>, v_out: Vec<Vec<f64>>,
+    rng: Rng,
+}
+
+impl FastTextModel {
+    fn new(corpus: &[Vec<String>], dim: usize, min_n: usize, max_n: usize, seed: u32) -> Self {
+        let mut rng = Rng::new(seed);
+        let words: BTreeSet<String> = corpus.iter().flatten().cloned().collect();
+        let word_list: Vec<String> = words.iter().cloned().collect();
+        let word_index = word_list.iter().enumerate().map(|(i, w)| (w.clone(), i)).collect();
+        let ngram_vocab = build_ngram_vocab(&words, min_n, max_n);
+        let init = |rows: usize, rng: &mut Rng| -> Vec<Vec<f64>> {
+            (0..rows).map(|_| (0..dim).map(|_| rng.uniform(-0.5, 0.5) / dim as f64).collect()).collect()
+        };
+        let v_gram = init(ngram_vocab.len(), &mut rng);
+        let v_out = init(word_list.len(), &mut rng);
+        FastTextModel { dim, min_n, max_n, word_list, word_index, ngram_vocab, v_gram, v_out, rng }
+    }
+
+    fn word_vector(&self, word: &str) -> Vec<f64> {
+        let mut vec = vec![0.0; self.dim];
+        for g in char_ngrams(word, self.min_n, self.max_n) {
+            // 既知の部分文字列だけを合計する(未知語でも既知のngramは拾える)
+            if let Some(&gi) = self.ngram_vocab.get(&g) {
+                for k in 0..self.dim { vec[k] += self.v_gram[gi][k]; }
+            }
+        }
+        vec
+    }
+
+    fn train(&mut self, corpus: &[Vec<String>], window: usize, epochs: usize,
+             lr: f64, negatives: usize) {
+        let mut pairs: Vec<(String, String)> = Vec::new();
+        for sent in corpus {
+            for i in 0..sent.len() {
+                for j in i.saturating_sub(window)..(i + window + 1).min(sent.len()) {
+                    if j != i { pairs.push((sent[i].clone(), sent[j].clone())); }
+                }
+            }
+        }
+        for _ in 0..epochs {
+            self.rng.shuffle(&mut pairs);
+            for (center, context) in &pairs {
+                let grams: Vec<usize> = char_ngrams(center, self.min_n, self.max_n)
+                    .iter().filter_map(|g| self.ngram_vocab.get(g).copied()).collect();
+                let mut vc = vec![0.0; self.dim];
+                for &gi in &grams { for k in 0..self.dim { vc[k] += self.v_gram[gi][k]; } }
+                let ctx = self.word_index[context];
+                let vo = self.v_out[ctx].clone();
+                let grad = lr * (1.0 - sigmoid(dot(&vc, &vo)));
+                let mut grad_vec: Vec<f64> = vo.iter().map(|x| grad * x).collect();
+                for k in 0..self.dim { self.v_out[ctx][k] = vo[k] + grad * vc[k]; }
+                for _ in 0..negatives {
+                    let neg_idx = self.rng.randrange(self.word_list.len());
+                    if neg_idx == ctx { continue; }
+                    let vneg = self.v_out[neg_idx].clone();
+                    let neg_grad = lr * (0.0 - sigmoid(dot(&vc, &vneg)));
+                    for k in 0..self.dim {
+                        grad_vec[k] += neg_grad * vneg[k];
+                        self.v_out[neg_idx][k] = vneg[k] + neg_grad * vc[k];
+                    }
+                }
+                // 単語ベクトルへの勾配を、それを構成する各ngramベクトルへ分配する
+                for &gi in &grams { for k in 0..self.dim { self.v_gram[gi][k] += grad_vec[k]; } }
+            }
+        }
+    }
+}
+
+fn cosine(a: &[f64], b: &[f64]) -> f64 {
+    let (na, nb) = (dot(a, a).sqrt(), dot(b, b).sqrt());
+    if na != 0.0 && nb != 0.0 { dot(a, b) / (na * nb) } else { 0.0 }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// 固定シードの小さな自前乱数(線形合同法)。再現できるようにする
+class Rng
+{
+    private uint _state;
+    public Rng(uint seed = 1) { _state = seed; }
+    public double Next()
+    {
+        _state = unchecked(_state * 1664525u + 1013904223u);
+        return _state / 4294967296.0;
+    }
+    public double Uniform(double lo, double hi) => lo + Next() * (hi - lo);
+    public int Randrange(int n) => (int)(Next() * n);
+    public void Shuffle<T>(List<T> arr)
+    {
+        for (int i = arr.Count - 1; i > 0; i--)
+        { int j = Randrange(i + 1); (arr[i], arr[j]) = (arr[j], arr[i]); }
+    }
+}
+
+static class FastText
+{
+    public static double Sigmoid(double x)
+    {
+        if (x >= 0) return 1 / (1 + Math.Exp(-x));
+        double z = Math.Exp(x);
+        return z / (1 + z);
+    }
+
+    public static List<string> CharNgrams(string word, int minN = 3, int maxN = 4)
+    {
+        string padded = $"<{word}>";
+        var grams = new SortedSet<string> { padded }; // 単語全体も1つのngramとして含める
+        for (int n = minN; n <= maxN; n++)
+            for (int i = 0; i + n <= padded.Length; i++) grams.Add(padded.Substring(i, n));
+        return new List<string>(grams);
+    }
+
+    public static Dictionary<string, int> BuildNgramVocab(
+        HashSet<string> words, int minN = 3, int maxN = 4)
+    {
+        var all = new SortedSet<string>();
+        foreach (var w in words) foreach (var g in CharNgrams(w, minN, maxN)) all.Add(g);
+        var vocab = new Dictionary<string, int>();
+        int i = 0;
+        foreach (var g in all) vocab[g] = i++;
+        return vocab;
+    }
+
+    public static double Dot(double[] a, double[] b)
+    {
+        double s = 0;
+        for (int i = 0; i < a.Length; i++) s += a[i] * b[i];
+        return s;
+    }
+
+    public static double Cosine(double[] a, double[] b)
+    {
+        double na = Math.Sqrt(Dot(a, a)), nb = Math.Sqrt(Dot(b, b));
+        return na != 0 && nb != 0 ? Dot(a, b) / (na * nb) : 0.0;
+    }
+}
+
+class FastTextModel
+{
+    public int Dim { get; } public int MinN { get; } public int MaxN { get; }
+    public List<string> WordList { get; }
+    public Dictionary<string, int> WordIndex { get; } = new();
+    public Dictionary<string, int> NgramVocab { get; }
+    public double[][] VGram { get; } public double[][] VOut { get; }
+    private readonly Rng _rng;
+
+    public FastTextModel(List<List<string>> corpus, int dim = 8, int minN = 3,
+        int maxN = 4, uint seed = 1)
+    {
+        _rng = new Rng(seed);
+        Dim = dim; MinN = minN; MaxN = maxN;
+        var words = new HashSet<string>();
+        foreach (var sent in corpus) foreach (var w in sent) words.Add(w);
+        WordList = new List<string>(new SortedSet<string>(words));
+        for (int i = 0; i < WordList.Count; i++) WordIndex[WordList[i]] = i;
+        NgramVocab = FastText.BuildNgramVocab(words, minN, maxN);
+        double[][] Init(int rows)
+        {
+            var m = new double[rows][];
+            for (int r = 0; r < rows; r++)
+            { m[r] = new double[dim]; for (int k = 0; k < dim; k++) m[r][k] = _rng.Uniform(-0.5, 0.5) / dim; }
+            return m;
+        }
+        VGram = Init(NgramVocab.Count);
+        VOut = Init(WordList.Count);
+    }
+
+    public double[] WordVector(string word)
+    {
+        var vec = new double[Dim];
+        foreach (var g in FastText.CharNgrams(word, MinN, MaxN))
+            // 既知の部分文字列だけを合計する(未知語でも既知のngramは拾える)
+            if (NgramVocab.TryGetValue(g, out int gi))
+                for (int k = 0; k < Dim; k++) vec[k] += VGram[gi][k];
+        return vec;
+    }
+
+    public void Train(List<List<string>> corpus, int window = 2, int epochs = 200,
+        double lr = 0.05, int negatives = 3)
+    {
+        var pairs = new List<(string, string)>();
+        foreach (var sent in corpus)
+            for (int i = 0; i < sent.Count; i++)
+                for (int j = Math.Max(0, i - window); j < Math.Min(sent.Count, i + window + 1); j++)
+                    if (j != i) pairs.Add((sent[i], sent[j]));
+        for (int epoch = 0; epoch < epochs; epoch++)
+        {
+            _rng.Shuffle(pairs);
+            foreach (var (center, context) in pairs)
+            {
+                var grams = new List<int>();
+                foreach (var g in FastText.CharNgrams(center, MinN, MaxN))
+                    if (NgramVocab.TryGetValue(g, out int gi)) grams.Add(gi);
+                var vc = new double[Dim];
+                foreach (int gi in grams)
+                    for (int k = 0; k < Dim; k++) vc[k] += VGram[gi][k];
+                int ctx = WordIndex[context];
+                double[] vo = (double[])VOut[ctx].Clone();
+                double grad = lr * (1 - FastText.Sigmoid(FastText.Dot(vc, vo)));
+                var gradVec = new double[Dim];
+                for (int k = 0; k < Dim; k++)
+                { gradVec[k] = grad * vo[k]; VOut[ctx][k] = vo[k] + grad * vc[k]; }
+                for (int neg = 0; neg < negatives; neg++)
+                {
+                    int negIdx = _rng.Randrange(WordList.Count);
+                    if (negIdx == ctx) continue;
+                    double[] vneg = (double[])VOut[negIdx].Clone();
+                    double negGrad = lr * (0 - FastText.Sigmoid(FastText.Dot(vc, vneg)));
+                    for (int k = 0; k < Dim; k++)
+                    { gradVec[k] += negGrad * vneg[k]; VOut[negIdx][k] = vneg[k] + negGrad * vc[k]; }
+                }
+                // 単語ベクトルへの勾配を、それを構成する各ngramベクトルへ分配する
+                foreach (int gi in grams)
+                    for (int k = 0; k < Dim; k++) VGram[gi][k] += gradVec[k];
+            }
+        }
+    }
+}
+```

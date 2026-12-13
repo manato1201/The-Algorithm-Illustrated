@@ -87,3 +87,61 @@ function stockSpan(prices: number[]): number[] {
 // 例: [100, 80, 60, 70, 60, 75, 85] -> [1, 1, 1, 2, 1, 4, 6]
 console.log(stockSpan([100, 80, 60, 70, 60, 75, 85]));
 ```
+
+```cpp
+#include <vector>
+
+std::vector<int> stockSpan(const std::vector<int>& prices) {
+    std::vector<int> spans(prices.size(), 0);
+    std::vector<int> stack;  // 株価が単調減少になるようインデックスを積むスタック
+    for (int i = 0; i < static_cast<int>(prices.size()); i++) {
+        while (!stack.empty() && prices[stack.back()] <= prices[i]) {
+            stack.pop_back();  // もう二度と使われない過去の日を貪欲に捨てる
+        }
+        spans[i] = stack.empty() ? i + 1 : i - stack.back();
+        stack.push_back(i);
+    }
+    return spans;
+}
+```
+
+```rust
+fn stock_span(prices: &[i64]) -> Vec<usize> {
+    let mut spans = vec![0usize; prices.len()];
+    let mut stack: Vec<usize> = Vec::new(); // 株価が単調減少になるようインデックスを積むスタック
+    for (i, &price) in prices.iter().enumerate() {
+        while let Some(&top) = stack.last() {
+            if prices[top] > price {
+                break;
+            }
+            stack.pop(); // もう二度と使われない過去の日を貪欲に捨てる
+        }
+        spans[i] = match stack.last() {
+            None => i + 1,
+            Some(&top) => i - top,
+        };
+        stack.push(i);
+    }
+    spans
+}
+```
+
+```csharp
+using System.Collections.Generic;
+
+static List<int> StockSpan(List<int> prices)
+{
+    var spans = new int[prices.Count];
+    var stack = new List<int>(); // 株価が単調減少になるようインデックスを積むスタック
+    for (int i = 0; i < prices.Count; i++)
+    {
+        while (stack.Count > 0 && prices[stack[^1]] <= prices[i])
+        {
+            stack.RemoveAt(stack.Count - 1); // もう二度と使われない過去の日を貪欲に捨てる
+        }
+        spans[i] = stack.Count == 0 ? i + 1 : i - stack[^1];
+        stack.Add(i);
+    }
+    return new List<int>(spans);
+}
+```

@@ -127,3 +127,172 @@ function weightedAStar(
   return null;
 }
 ```
+
+```cpp
+#include <functional>
+#include <optional>
+#include <queue>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+// weight=1.0なら通常のA*と一致する。weightを大きくするほど高速だが最適性の保証は緩む
+std::optional<std::vector<std::string>> weightedAStar(
+    const std::unordered_map<std::string, std::vector<std::pair<std::string, double>>>& graph,
+    const std::string& start, const std::string& goal,
+    const std::function<double(const std::string&)>& heuristic,
+    double weight = 1.5) {
+    using Entry = std::pair<double, std::string>;
+    std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> open;
+    open.push({weight * heuristic(start), start});
+    std::unordered_map<std::string, double> gScore{{start, 0.0}};
+    std::unordered_map<std::string, std::string> cameFrom;
+    std::unordered_set<std::string> visited;
+    while (!open.empty()) {
+        std::string node = open.top().second;
+        open.pop();
+        if (node == goal) {
+            std::vector<std::string> path{node};
+            while (cameFrom.count(node)) {
+                node = cameFrom[node];
+                path.push_back(node);
+            }
+            return std::vector<std::string>(path.rbegin(), path.rend());
+        }
+        if (visited.count(node)) continue;
+        visited.insert(node);
+        auto it = graph.find(node);
+        if (it == graph.end()) continue;
+        for (const auto& [neighbor, cost] : it->second) {
+            double tentativeG = gScore[node] + cost;
+            auto found = gScore.find(neighbor);
+            if (found == gScore.end() || tentativeG < found->second) {
+                gScore[neighbor] = tentativeG;
+                cameFrom[neighbor] = node;
+                open.push({tentativeG + weight * heuristic(neighbor), neighbor});
+            }
+        }
+    }
+    return std::nullopt;
+}
+```
+
+```rust
+use std::cmp::Ordering;
+use std::collections::{BinaryHeap, HashMap, HashSet};
+
+#[derive(PartialEq)]
+struct State {
+    f: f64,
+    node: String,
+}
+impl Eq for State {}
+impl Ord for State {
+    fn cmp(&self, other: &Self) -> Ordering {
+        // 最小ヒープにするため大小関係を反転させる(同点は名前の小さい方を先に)
+        other
+            .f
+            .partial_cmp(&self.f)
+            .unwrap_or(Ordering::Equal)
+            .then_with(|| other.node.cmp(&self.node))
+    }
+}
+impl PartialOrd for State {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+// weight=1.0なら通常のA*と一致する。weightを大きくするほど高速だが最適性の保証は緩む
+fn weighted_a_star(
+    graph: &HashMap<String, Vec<(String, f64)>>,
+    start: &str,
+    goal: &str,
+    heuristic: &dyn Fn(&str) -> f64,
+    weight: f64,
+) -> Option<Vec<String>> {
+    let mut open = BinaryHeap::new();
+    open.push(State { f: weight * heuristic(start), node: start.to_string() });
+    let mut g_score: HashMap<String, f64> = HashMap::from([(start.to_string(), 0.0)]);
+    let mut came_from: HashMap<String, String> = HashMap::new();
+    let mut visited: HashSet<String> = HashSet::new();
+    while let Some(State { node, .. }) = open.pop() {
+        if node == goal {
+            let mut path = vec![node.clone()];
+            let mut cur = node;
+            while let Some(prev) = came_from.get(&cur) {
+                cur = prev.clone();
+                path.push(cur.clone());
+            }
+            path.reverse();
+            return Some(path);
+        }
+        if !visited.insert(node.clone()) {
+            continue;
+        }
+        if let Some(neighbors) = graph.get(&node) {
+            for (neighbor, cost) in neighbors {
+                let tentative_g = g_score[&node] + cost;
+                if tentative_g < *g_score.get(neighbor).unwrap_or(&f64::INFINITY) {
+                    g_score.insert(neighbor.clone(), tentative_g);
+                    came_from.insert(neighbor.clone(), node.clone());
+                    open.push(State {
+                        f: tentative_g + weight * heuristic(neighbor),
+                        node: neighbor.clone(),
+                    });
+                }
+            }
+        }
+    }
+    None
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// weight=1.0なら通常のA*と一致する。weightを大きくするほど高速だが最適性の保証は緩む
+static List<string>? WeightedAStar(
+    Dictionary<string, List<(string to, double cost)>> graph,
+    string start, string goal,
+    Func<string, double> heuristic,
+    double weight = 1.5)
+{
+    var open = new PriorityQueue<string, (double, string)>();
+    open.Enqueue(start, (weight * heuristic(start), start));
+    var gScore = new Dictionary<string, double> { [start] = 0 };
+    var cameFrom = new Dictionary<string, string>();
+    var visited = new HashSet<string>();
+    while (open.Count > 0)
+    {
+        var node = open.Dequeue();
+        if (node == goal)
+        {
+            var path = new List<string> { node };
+            while (cameFrom.TryGetValue(node, out var prev))
+            {
+                node = prev;
+                path.Add(node);
+            }
+            path.Reverse();
+            return path;
+        }
+        if (!visited.Add(node)) continue;
+        if (!graph.TryGetValue(node, out var neighbors)) continue;
+        foreach (var (neighbor, cost) in neighbors)
+        {
+            double tentativeG = gScore[node] + cost;
+            if (!gScore.TryGetValue(neighbor, out var cur) || tentativeG < cur)
+            {
+                gScore[neighbor] = tentativeG;
+                cameFrom[neighbor] = node;
+                open.Enqueue(neighbor, (tentativeG + weight * heuristic(neighbor), neighbor));
+            }
+        }
+    }
+    return null;
+}
+```

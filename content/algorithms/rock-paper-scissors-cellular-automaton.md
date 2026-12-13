@@ -107,3 +107,147 @@ function rpsStep(
   return next;
 }
 ```
+
+```cpp
+#include <cstdint>
+#include <utility>
+#include <vector>
+
+// 固定シードで再現できる小さな線形合同法の乱数
+struct SimpleRng {
+    uint32_t state;
+    explicit SimpleRng(uint32_t seed = 0) : state(seed) {}
+    double next_double() {
+        state = 1664525u * state + 1013904223u;
+        return state / 4294967296.0;
+    }
+    int next_int(int n) { return static_cast<int>(next_double() * n); }
+};
+
+bool beats(int a, int b) {
+    // 0(グー)は1(チョキ)に勝つ、1(チョキ)は2(パー)に勝つ、2(パー)は0(グー)に勝つ
+    return (a - b + 3) % 3 == 1;
+}
+
+std::vector<std::vector<int>> rps_step(
+    const std::vector<std::vector<int>>& grid, SimpleRng& rng,
+    double capture_prob = 1.0) {
+    int rows = static_cast<int>(grid.size());
+    int cols = rows > 0 ? static_cast<int>(grid[0].size()) : 0;
+    std::vector<std::vector<int>> next_grid = grid;
+    const std::pair<int, int> directions[4] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+    int n_interactions = rows * cols;
+
+    for (int k = 0; k < n_interactions; k++) {
+        int r = rng.next_int(rows);
+        int c = rng.next_int(cols);
+        auto [dr, dc] = directions[rng.next_int(4)];
+        int nr = (r + dr + rows) % rows;  // 周期境界
+        int nc = (c + dc + cols) % cols;
+
+        int me = next_grid[r][c];
+        int neighbor = next_grid[nr][nc];
+        if (beats(me, neighbor) && rng.next_double() < capture_prob) {
+            next_grid[nr][nc] = me;
+        }
+    }
+    return next_grid;
+}
+```
+
+```rust
+// 固定シードで再現できる小さな線形合同法の乱数
+struct SimpleRng {
+    state: u32,
+}
+
+impl SimpleRng {
+    fn new(seed: u32) -> Self {
+        SimpleRng { state: seed }
+    }
+    fn next_double(&mut self) -> f64 {
+        self.state = self.state.wrapping_mul(1664525).wrapping_add(1013904223);
+        self.state as f64 / 4294967296.0
+    }
+    fn next_int(&mut self, n: usize) -> usize {
+        (self.next_double() * n as f64) as usize
+    }
+}
+
+fn beats(a: i32, b: i32) -> bool {
+    // 0(グー)は1(チョキ)に勝つ、1(チョキ)は2(パー)に勝つ、2(パー)は0(グー)に勝つ
+    (a - b + 3) % 3 == 1
+}
+
+fn rps_step(grid: &[Vec<i32>], rng: &mut SimpleRng, capture_prob: f64) -> Vec<Vec<i32>> {
+    let rows = grid.len();
+    let cols = if rows > 0 { grid[0].len() } else { 0 };
+    let mut next_grid = grid.to_vec();
+    let directions = [(-1isize, 0isize), (1, 0), (0, -1), (0, 1)];
+    let n_interactions = rows * cols;
+
+    for _ in 0..n_interactions {
+        let r = rng.next_int(rows);
+        let c = rng.next_int(cols);
+        let (dr, dc) = directions[rng.next_int(4)];
+        let nr = (r as isize + dr).rem_euclid(rows as isize) as usize; // 周期境界
+        let nc = (c as isize + dc).rem_euclid(cols as isize) as usize;
+
+        let me = next_grid[r][c];
+        let neighbor = next_grid[nr][nc];
+        if beats(me, neighbor) && rng.next_double() < capture_prob {
+            next_grid[nr][nc] = me;
+        }
+    }
+    next_grid
+}
+```
+
+```csharp
+static class RockPaperScissorsCellularAutomaton
+{
+    // 固定シードで再現できる小さな線形合同法の乱数
+    public class SimpleRng
+    {
+        private uint _state;
+        public SimpleRng(uint seed = 0) { _state = seed; }
+        public double NextDouble()
+        {
+            _state = 1664525u * _state + 1013904223u;
+            return _state / 4294967296.0;
+        }
+        public int NextInt(int n) => (int)(NextDouble() * n);
+    }
+
+    public static bool Beats(int a, int b)
+    {
+        // 0(グー)は1(チョキ)に勝つ、1(チョキ)は2(パー)に勝つ、2(パー)は0(グー)に勝つ
+        return (a - b + 3) % 3 == 1;
+    }
+
+    public static int[][] RpsStep(int[][] grid, SimpleRng rng, double captureProb = 1.0)
+    {
+        int rows = grid.Length;
+        int cols = rows > 0 ? grid[0].Length : 0;
+        var next = new int[rows][];
+        for (int r = 0; r < rows; r++) next[r] = (int[])grid[r].Clone();
+        var directions = new[] { (-1, 0), (1, 0), (0, -1), (0, 1) };
+        int nInteractions = rows * cols;
+
+        for (int k = 0; k < nInteractions; k++)
+        {
+            int r = rng.NextInt(rows);
+            int c = rng.NextInt(cols);
+            var (dr, dc) = directions[rng.NextInt(4)];
+            int nr = (r + dr + rows) % rows;  // 周期境界
+            int nc = (c + dc + cols) % cols;
+
+            int me = next[r][c];
+            int neighbor = next[nr][nc];
+            if (Beats(me, neighbor) && rng.NextDouble() < captureProb)
+                next[nr][nc] = me;
+        }
+        return next;
+    }
+}
+```

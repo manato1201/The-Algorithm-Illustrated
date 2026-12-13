@@ -130,3 +130,110 @@ function mooreHodgson(
   return { accepted: [...acceptedSet], late };
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <numeric>
+#include <queue>
+#include <utility>
+#include <vector>
+
+// jobs: (処理時間, 締切) のリスト
+// 戻り値: (締切内に処理できるジョブのインデックス列, 遅延させるジョブのインデックス列)
+std::pair<std::vector<int>, std::vector<int>> mooreHodgson(
+    const std::vector<std::pair<int, int>>& jobs) {
+    std::vector<int> order(jobs.size());
+    std::iota(order.begin(), order.end(), 0);
+    // 締切の早い順。同点では元の順序を保つ
+    std::stable_sort(order.begin(), order.end(),
+                     [&](int a, int b) { return jobs[a].second < jobs[b].second; });
+    std::vector<int> accepted, late;
+    // (処理時間, -インデックス) の最大ヒープ。同点では小さいインデックスを先に除く
+    std::priority_queue<std::pair<int, int>> heap;
+    long long totalTime = 0;
+    for (int idx : order) {
+        auto [p, d] = jobs[idx];
+        accepted.push_back(idx);
+        heap.push({p, -idx});
+        totalTime += p;
+        if (totalTime > d) {
+            // 締切を過ぎたら、処理時間が最長のジョブを遅延へ回す
+            auto [worstP, negWorstIdx] = heap.top();
+            heap.pop();
+            totalTime -= worstP;
+            accepted.erase(std::find(accepted.begin(), accepted.end(), -negWorstIdx));
+            late.push_back(-negWorstIdx);
+        }
+    }
+    return {accepted, late};
+}
+```
+
+```rust
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+
+// jobs: (処理時間, 締切) のリスト
+// 戻り値: (締切内に処理できるジョブのインデックス列, 遅延させるジョブのインデックス列)
+fn moore_hodgson(jobs: &[(i64, i64)]) -> (Vec<usize>, Vec<usize>) {
+    let mut order: Vec<usize> = (0..jobs.len()).collect();
+    // 締切の早い順。同点では元の順序を保つ(sort_byは安定ソート)
+    order.sort_by(|&a, &b| jobs[a].1.cmp(&jobs[b].1));
+    let mut accepted: Vec<usize> = Vec::new();
+    let mut late: Vec<usize> = Vec::new();
+    // (処理時間, Reverse(インデックス)) の最大ヒープ。同点では小さいインデックスを先に除く
+    let mut heap: BinaryHeap<(i64, Reverse<usize>)> = BinaryHeap::new();
+    let mut total_time: i64 = 0;
+    for idx in order {
+        let (p, d) = jobs[idx];
+        accepted.push(idx);
+        heap.push((p, Reverse(idx)));
+        total_time += p;
+        if total_time > d {
+            // 締切を過ぎたら、処理時間が最長のジョブを遅延へ回す
+            let (worst_p, Reverse(worst_idx)) = heap.pop().unwrap();
+            total_time -= worst_p;
+            let pos = accepted.iter().position(|&x| x == worst_idx).unwrap();
+            accepted.remove(pos);
+            late.push(worst_idx);
+        }
+    }
+    (accepted, late)
+}
+```
+
+```csharp
+using System.Collections.Generic;
+using System.Linq;
+
+// jobs: (処理時間, 締切) のリスト
+// 戻り値: (締切内に処理できるジョブのインデックス列, 遅延させるジョブのインデックス列)
+static (List<int> Accepted, List<int> Late) MooreHodgson(
+    List<(int processingTime, int deadline)> jobs)
+{
+    // 締切の早い順。OrderByは安定ソートなので同点では元の順序を保つ
+    var order = Enumerable.Range(0, jobs.Count)
+        .OrderBy(i => jobs[i].deadline).ToList();
+    var accepted = new List<int>();
+    var late = new List<int>();
+    // 優先度 (-処理時間, インデックス) の最小ヒープ。同点では小さいインデックスを先に除く
+    var heap = new PriorityQueue<int, (int, int)>();
+    long totalTime = 0;
+    foreach (int idx in order)
+    {
+        var (p, d) = jobs[idx];
+        accepted.Add(idx);
+        heap.Enqueue(idx, (-p, idx));
+        totalTime += p;
+        if (totalTime > d)
+        {
+            // 締切を過ぎたら、処理時間が最長のジョブを遅延へ回す
+            int worstIdx = heap.Dequeue();
+            totalTime -= jobs[worstIdx].processingTime;
+            accepted.Remove(worstIdx);
+            late.Add(worstIdx);
+        }
+    }
+    return (accepted, late);
+}
+```

@@ -120,3 +120,230 @@ class LotteryScheduler {
   }
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cstdint>
+#include <string>
+#include <utility>
+#include <vector>
+
+struct LotteryProcess {
+    std::string pid;
+    int tickets;
+};
+
+class LotteryScheduler {
+public:
+    // 再現できるよう、固定シードの自前の乱数(LCG)を使う
+    explicit LotteryScheduler(uint64_t seed = 42) : state_(seed == 0 ? 1 : seed) {}
+
+    void add(const LotteryProcess& proc) { processes_.push_back(proc); }
+
+    void remove(const std::string& pid) {
+        processes_.erase(std::remove_if(processes_.begin(), processes_.end(),
+                                        [&pid](const LotteryProcess& p) { return p.pid == pid; }),
+                         processes_.end());
+    }
+
+    // くじ券を1枚抽選し、当選プロセスを返す
+    const LotteryProcess* draw() {
+        int total = total_tickets();
+        if (total == 0) return nullptr;
+        long long winning_number =
+            static_cast<long long>(next_random() % static_cast<uint64_t>(total)) + 1;
+        long long cumulative = 0;
+        for (const auto& proc : processes_) {
+            cumulative += proc.tickets;
+            if (winning_number <= cumulative) return &proc;
+        }
+        return &processes_.back();  // 丸め誤差対策のフォールバック
+    }
+
+    // rounds回抽選し、各プロセスが当選した回数を集計する
+    std::vector<std::pair<std::string, int>> simulate(int rounds) {
+        std::vector<std::pair<std::string, int>> wins;
+        for (const auto& p : processes_) {
+            bool seen = false;
+            for (const auto& w : wins) seen = seen || w.first == p.pid;
+            if (!seen) wins.push_back({p.pid, 0});
+        }
+        for (int i = 0; i < rounds; i++) {
+            const LotteryProcess* winner = draw();
+            if (winner != nullptr) {
+                for (auto& w : wins) {
+                    if (w.first == winner->pid) w.second++;
+                }
+            }
+        }
+        return wins;
+    }
+
+private:
+    std::vector<LotteryProcess> processes_;
+    uint64_t state_;
+
+    int total_tickets() const {
+        int total = 0;
+        for (const auto& p : processes_) total += p.tickets;
+        return total;
+    }
+
+    uint64_t next_random() {
+        state_ = state_ * 6364136223846793005ULL + 1442695040888963407ULL;
+        return state_ >> 33;
+    }
+};
+```
+
+```rust
+struct LotteryProcess {
+    pid: String,
+    tickets: i64,
+}
+
+struct LotteryScheduler {
+    processes: Vec<LotteryProcess>,
+    state: u64, // 再現できるよう、固定シードの自前の乱数(LCG)を使う
+}
+
+impl LotteryScheduler {
+    fn new() -> Self {
+        Self::with_seed(42)
+    }
+
+    fn with_seed(seed: u64) -> Self {
+        LotteryScheduler {
+            processes: Vec::new(),
+            state: if seed == 0 { 1 } else { seed },
+        }
+    }
+
+    fn add(&mut self, proc: LotteryProcess) {
+        self.processes.push(proc);
+    }
+
+    fn remove(&mut self, pid: &str) {
+        self.processes.retain(|p| p.pid != pid);
+    }
+
+    fn total_tickets(&self) -> i64 {
+        self.processes.iter().map(|p| p.tickets).sum()
+    }
+
+    fn next_random(&mut self) -> u64 {
+        self.state = self
+            .state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        self.state >> 33
+    }
+
+    // くじ券を1枚抽選し、当選プロセスを返す
+    fn draw(&mut self) -> Option<&LotteryProcess> {
+        let idx = self.draw_index()?;
+        Some(&self.processes[idx])
+    }
+
+    fn draw_index(&mut self) -> Option<usize> {
+        let total = self.total_tickets();
+        if total == 0 {
+            return None;
+        }
+        let winning_number = (self.next_random() % total as u64) as i64 + 1;
+        let mut cumulative = 0;
+        for (i, proc) in self.processes.iter().enumerate() {
+            cumulative += proc.tickets;
+            if winning_number <= cumulative {
+                return Some(i);
+            }
+        }
+        Some(self.processes.len() - 1) // 丸め誤差対策のフォールバック
+    }
+
+    // rounds回抽選し、各プロセスが当選した回数を集計する
+    fn simulate(&mut self, rounds: usize) -> Vec<(String, i64)> {
+        let mut wins: Vec<(String, i64)> = Vec::new();
+        for p in &self.processes {
+            if !wins.iter().any(|(pid, _)| pid == &p.pid) {
+                wins.push((p.pid.clone(), 0));
+            }
+        }
+        for _ in 0..rounds {
+            if let Some(idx) = self.draw_index() {
+                let pid = self.processes[idx].pid.clone();
+                for w in &mut wins {
+                    if w.0 == pid {
+                        w.1 += 1;
+                    }
+                }
+            }
+        }
+        wins
+    }
+}
+```
+
+```csharp
+using System.Collections.Generic;
+
+class LotteryProcess
+{
+    public string Pid;
+    public int Tickets;
+    public LotteryProcess(string pid, int tickets) { Pid = pid; Tickets = tickets; }
+}
+
+class LotteryScheduler
+{
+    private readonly List<LotteryProcess> _processes = new();
+    private ulong _state; // 再現できるよう、固定シードの自前の乱数(LCG)を使う
+
+    public LotteryScheduler(ulong seed = 42) { _state = seed == 0 ? 1 : seed; }
+
+    public void Add(LotteryProcess proc) => _processes.Add(proc);
+
+    public void Remove(string pid) => _processes.RemoveAll(p => p.Pid == pid);
+
+    private int TotalTickets()
+    {
+        int total = 0;
+        foreach (var p in _processes) total += p.Tickets;
+        return total;
+    }
+
+    private ulong NextRandom()
+    {
+        unchecked { _state = _state * 6364136223846793005UL + 1442695040888963407UL; }
+        return _state >> 33;
+    }
+
+    // くじ券を1枚抽選し、当選プロセスを返す
+    public LotteryProcess? Draw()
+    {
+        int total = TotalTickets();
+        if (total == 0) return null;
+        long winningNumber = (long)(NextRandom() % (ulong)total) + 1;
+        long cumulative = 0;
+        foreach (var proc in _processes)
+        {
+            cumulative += proc.Tickets;
+            if (winningNumber <= cumulative) return proc;
+        }
+        return _processes[_processes.Count - 1]; // 丸め誤差対策のフォールバック
+    }
+
+    // rounds回抽選し、各プロセスが当選した回数を集計する
+    public Dictionary<string, int> Simulate(int rounds)
+    {
+        var wins = new Dictionary<string, int>();
+        foreach (var p in _processes) wins[p.Pid] = 0;
+        for (int i = 0; i < rounds; i++)
+        {
+            var winner = Draw();
+            if (winner != null) wins[winner.Pid]++;
+        }
+        return wins;
+    }
+}
+```

@@ -141,3 +141,220 @@ function encode(text: string, codes: Map<string, string>): string {
   return [...text].map((c) => codes.get(c)!).join("");
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cstdlib>
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+struct SFNode {
+    std::optional<std::string> ch;  // 葉なら記号、内部ノードなら nullopt
+    std::unique_ptr<SFNode> left;
+    std::unique_ptr<SFNode> right;
+};
+
+static std::unique_ptr<SFNode> splitSymbols(
+    const std::vector<std::pair<std::string, int>>& symbols, size_t lo, size_t hi) {
+    auto node = std::make_unique<SFNode>();
+    if (hi - lo == 1) {
+        node->ch = symbols[lo].first;
+        return node;
+    }
+    long long total = 0;
+    for (size_t i = lo; i < hi; i++) total += symbols[i].second;
+    long long running = 0;
+    size_t bestIdx = lo + 1;
+    long long bestDiff = -1;
+    // 累積頻度が全体の半分に最も近くなる分割位置を探す
+    for (size_t i = lo + 1; i < hi; i++) {
+        running += symbols[i - 1].second;
+        long long diff = std::llabs(2 * running - total);
+        if (bestDiff < 0 || diff < bestDiff) {
+            bestDiff = diff;
+            bestIdx = i;
+        }
+    }
+    node->left = splitSymbols(symbols, lo, bestIdx);
+    node->right = splitSymbols(symbols, bestIdx, hi);
+    return node;
+}
+
+// freqs は (記号, 頻度) のリスト。頻度が同点のときは入力順を保つ
+static std::unique_ptr<SFNode> buildShannonFanoTree(
+    std::vector<std::pair<std::string, int>> freqs) {
+    std::stable_sort(freqs.begin(), freqs.end(),
+                     [](const auto& a, const auto& b) { return a.second > b.second; });
+    return splitSymbols(freqs, 0, freqs.size());
+}
+
+static std::map<std::string, std::string> buildCodes(const SFNode& root) {
+    std::map<std::string, std::string> codes;
+    std::function<void(const SFNode*, const std::string&)> dfs =
+        [&](const SFNode* node, const std::string& prefix) {
+            if (node == nullptr) return;
+            if (node->ch.has_value()) {
+                codes[*node->ch] = prefix.empty() ? "0" : prefix;
+                return;
+            }
+            dfs(node->left.get(), prefix + "0");
+            dfs(node->right.get(), prefix + "1");
+        };
+    dfs(&root, "");
+    return codes;
+}
+
+static std::string encode(const std::string& text,
+                          const std::map<std::string, std::string>& codes) {
+    std::string result;
+    // UTF-8の1文字ごとに切り出して符号を引く
+    for (size_t i = 0; i < text.size();) {
+        unsigned char c = static_cast<unsigned char>(text[i]);
+        size_t len = c < 0x80 ? 1 : c < 0xE0 ? 2 : c < 0xF0 ? 3 : 4;
+        result += codes.at(text.substr(i, len));
+        i += len;
+    }
+    return result;
+}
+```
+
+```rust
+use std::collections::HashMap;
+
+struct SfNode {
+    ch: Option<String>, // 葉なら記号、内部ノードなら None
+    left: Option<Box<SfNode>>,
+    right: Option<Box<SfNode>>,
+}
+
+fn split(symbols: &[(String, i64)]) -> SfNode {
+    if symbols.len() == 1 {
+        return SfNode { ch: Some(symbols[0].0.clone()), left: None, right: None };
+    }
+    let total: i64 = symbols.iter().map(|(_, freq)| freq).sum();
+    let mut running: i64 = 0;
+    let mut best_idx = 1;
+    let mut best_diff = i64::MAX;
+    // 累積頻度が全体の半分に最も近くなる分割位置を探す
+    for i in 1..symbols.len() {
+        running += symbols[i - 1].1;
+        let diff = (2 * running - total).abs();
+        if diff < best_diff {
+            best_diff = diff;
+            best_idx = i;
+        }
+    }
+    SfNode {
+        ch: None,
+        left: Some(Box::new(split(&symbols[..best_idx]))),
+        right: Some(Box::new(split(&symbols[best_idx..]))),
+    }
+}
+
+// freqs は (記号, 頻度) のリスト。頻度が同点のときは入力順を保つ
+fn build_shannon_fano_tree(freqs: &[(String, i64)]) -> SfNode {
+    let mut symbols: Vec<(String, i64)> = freqs.to_vec();
+    // sort_by は安定ソート
+    symbols.sort_by(|a, b| b.1.cmp(&a.1));
+    split(&symbols)
+}
+
+fn build_codes(root: &SfNode) -> HashMap<String, String> {
+    fn dfs(node: &SfNode, prefix: &str, codes: &mut HashMap<String, String>) {
+        if let Some(ch) = &node.ch {
+            codes.insert(ch.clone(), if prefix.is_empty() { "0".into() } else { prefix.into() });
+            return;
+        }
+        if let Some(left) = &node.left {
+            dfs(left, &format!("{}0", prefix), codes);
+        }
+        if let Some(right) = &node.right {
+            dfs(right, &format!("{}1", prefix), codes);
+        }
+    }
+    let mut codes = HashMap::new();
+    dfs(root, "", &mut codes);
+    codes
+}
+
+fn encode(text: &str, codes: &HashMap<String, String>) -> String {
+    text.chars().map(|c| codes[&c.to_string()].as_str()).collect()
+}
+```
+
+```csharp
+using System.Collections.Generic;
+using System.Linq;
+using System.Text;
+
+class SFNode
+{
+    public string? Char; // 葉なら記号、内部ノードなら null
+    public SFNode? Left;
+    public SFNode? Right;
+}
+
+static SFNode Split(List<(string symbol, int freq)> symbols)
+{
+    if (symbols.Count == 1) return new SFNode { Char = symbols[0].symbol };
+    long total = symbols.Sum(s => (long)s.freq);
+    long running = 0;
+    int bestIdx = 1;
+    long bestDiff = long.MaxValue;
+    // 累積頻度が全体の半分に最も近くなる分割位置を探す
+    for (int i = 1; i < symbols.Count; i++)
+    {
+        running += symbols[i - 1].freq;
+        long diff = System.Math.Abs(2 * running - total);
+        if (diff < bestDiff)
+        {
+            bestDiff = diff;
+            bestIdx = i;
+        }
+    }
+    return new SFNode
+    {
+        Left = Split(symbols.GetRange(0, bestIdx)),
+        Right = Split(symbols.GetRange(bestIdx, symbols.Count - bestIdx)),
+    };
+}
+
+// freqs は (記号, 頻度) のリスト。頻度が同点のときは入力順を保つ
+static SFNode BuildShannonFanoTree(List<(string symbol, int freq)> freqs)
+{
+    // OrderByDescending は安定ソート
+    var symbols = freqs.OrderByDescending(p => p.freq).ToList();
+    return Split(symbols);
+}
+
+static Dictionary<string, string> BuildCodes(SFNode root)
+{
+    var codes = new Dictionary<string, string>();
+    void Dfs(SFNode? node, string prefix)
+    {
+        if (node == null) return;
+        if (node.Char != null)
+        {
+            codes[node.Char] = prefix.Length == 0 ? "0" : prefix;
+            return;
+        }
+        Dfs(node.Left, prefix + "0");
+        Dfs(node.Right, prefix + "1");
+    }
+    Dfs(root, "");
+    return codes;
+}
+
+static string Encode(string text, Dictionary<string, string> codes)
+{
+    var sb = new StringBuilder();
+    // サロゲートペアも1文字として扱うため Rune で列挙する
+    foreach (var rune in text.EnumerateRunes()) sb.Append(codes[rune.ToString()]);
+    return sb.ToString();
+}
+```

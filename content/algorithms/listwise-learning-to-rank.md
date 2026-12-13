@@ -126,3 +126,170 @@ function rankDocuments(w: number[], features: number[][]): number[] {
     .map(([i]) => i);
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <numeric>
+#include <utility>
+#include <vector>
+
+std::vector<double> softmax(const std::vector<double>& scores) {
+    double m = *std::max_element(scores.begin(), scores.end());
+    std::vector<double> exps;
+    for (double s : scores) exps.push_back(std::exp(s - m));
+    double total = std::accumulate(exps.begin(), exps.end(), 0.0);
+    for (double& e : exps) e /= total;
+    return exps;
+}
+
+// queries: [(候補文書の特徴ベクトル群, 正解関連度ラベル群), ...]
+std::vector<double> train_listnet(
+    const std::vector<std::pair<std::vector<std::vector<double>>, std::vector<double>>>& queries,
+    int n_features, double lr = 0.05, int epochs = 300) {
+    std::vector<double> w(n_features, 0.0);
+    auto score = [&w](const std::vector<double>& x) {
+        double s = 0.0;
+        for (size_t f = 0; f < w.size(); ++f) s += w[f] * x[f];
+        return s;
+    };
+
+    for (int epoch = 0; epoch < epochs; ++epoch) {
+        for (const auto& [features, labels] : queries) {
+            std::vector<double> pred_scores;
+            for (const auto& x : features) pred_scores.push_back(score(x));
+            std::vector<double> preds = softmax(pred_scores);
+            std::vector<double> targets = softmax(labels);
+
+            // 交差エントロピー損失の勾配: (予測Top-1確率 - 理想Top-1確率) を各特徴に掛けて集計
+            std::vector<double> grad(n_features, 0.0);
+            for (size_t i = 0; i < features.size(); ++i) {
+                double coeff = preds[i] - targets[i];
+                for (int f = 0; f < n_features; ++f) grad[f] += coeff * features[i][f];
+            }
+            for (int f = 0; f < n_features; ++f) w[f] -= lr * grad[f];
+        }
+    }
+    return w;
+}
+
+std::vector<int> rank_documents(const std::vector<double>& w,
+                                const std::vector<std::vector<double>>& features) {
+    std::vector<double> scores;
+    for (const auto& x : features) {
+        double s = 0.0;
+        for (size_t f = 0; f < w.size(); ++f) s += w[f] * x[f];
+        scores.push_back(s);
+    }
+    std::vector<int> order(features.size());
+    std::iota(order.begin(), order.end(), 0);
+    std::stable_sort(order.begin(), order.end(),
+                     [&scores](int a, int b) { return scores[a] > scores[b]; });
+    return order;
+}
+```
+
+```rust
+use std::cmp::Ordering;
+
+fn softmax(scores: &[f64]) -> Vec<f64> {
+    let m = scores.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
+    let exps: Vec<f64> = scores.iter().map(|s| (s - m).exp()).collect();
+    let total: f64 = exps.iter().sum();
+    exps.iter().map(|e| e / total).collect()
+}
+
+// queries: [(候補文書の特徴ベクトル群, 正解関連度ラベル群), ...]
+fn train_listnet(
+    queries: &[(Vec<Vec<f64>>, Vec<f64>)],
+    n_features: usize,
+    lr: f64,
+    epochs: usize,
+) -> Vec<f64> {
+    let mut w = vec![0.0; n_features];
+
+    for _ in 0..epochs {
+        for (features, labels) in queries {
+            let pred_scores: Vec<f64> = features
+                .iter()
+                .map(|x| w.iter().zip(x).map(|(wi, xi)| wi * xi).sum())
+                .collect();
+            let preds = softmax(&pred_scores);
+            let targets = softmax(labels);
+
+            // 交差エントロピー損失の勾配: (予測Top-1確率 - 理想Top-1確率) を各特徴に掛けて集計
+            let mut grad = vec![0.0; n_features];
+            for (i, x) in features.iter().enumerate() {
+                let coeff = preds[i] - targets[i];
+                for f in 0..n_features {
+                    grad[f] += coeff * x[f];
+                }
+            }
+            for f in 0..n_features {
+                w[f] -= lr * grad[f];
+            }
+        }
+    }
+    w
+}
+
+fn rank_documents(w: &[f64], features: &[Vec<f64>]) -> Vec<usize> {
+    let scores: Vec<f64> = features
+        .iter()
+        .map(|x| w.iter().zip(x).map(|(wi, xi)| wi * xi).sum())
+        .collect();
+    let mut order: Vec<usize> = (0..features.len()).collect();
+    order.sort_by(|&a, &b| scores[b].partial_cmp(&scores[a]).unwrap_or(Ordering::Equal));
+    order
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+static List<double> Softmax(List<double> scores)
+{
+    double m = scores.Max();
+    var exps = scores.Select(s => Math.Exp(s - m)).ToList();
+    double total = exps.Sum();
+    return exps.Select(e => e / total).ToList();
+}
+
+// queries: [(候補文書の特徴ベクトル群, 正解関連度ラベル群), ...]
+static List<double> TrainListNet(
+    List<(List<List<double>> Features, List<double> Labels)> queries,
+    int nFeatures, double lr = 0.05, int epochs = 300)
+{
+    var w = new List<double>(new double[nFeatures]);
+    double Score(List<double> x) => w.Select((wi, f) => wi * x[f]).Sum();
+
+    for (int epoch = 0; epoch < epochs; epoch++)
+    {
+        foreach (var (features, labels) in queries)
+        {
+            var preds = Softmax(features.Select(Score).ToList());
+            var targets = Softmax(labels);
+
+            // 交差エントロピー損失の勾配: (予測Top-1確率 - 理想Top-1確率) を各特徴に掛けて集計
+            var grad = new double[nFeatures];
+            for (int i = 0; i < features.Count; i++)
+            {
+                double coeff = preds[i] - targets[i];
+                for (int f = 0; f < nFeatures; f++) grad[f] += coeff * features[i][f];
+            }
+            for (int f = 0; f < nFeatures; f++) w[f] -= lr * grad[f];
+        }
+    }
+    return w;
+}
+
+static List<int> RankDocuments(List<double> w, List<List<double>> features)
+{
+    var scores = features.Select(x => w.Select((wi, f) => wi * x[f]).Sum()).ToList();
+    return Enumerable.Range(0, features.Count)
+        .OrderByDescending(i => scores[i])
+        .ToList();
+}
+```

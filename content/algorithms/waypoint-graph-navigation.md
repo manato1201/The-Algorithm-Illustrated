@@ -135,3 +135,244 @@ class WaypointGraph {
   }
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <optional>
+#include <queue>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+using Vec2 = std::pair<double, double>;
+
+class WaypointGraph {
+public:
+    std::map<std::string, Vec2> positions;
+    std::map<std::string, std::vector<std::pair<std::string, double>>> edges;
+
+    void add_waypoint(const std::string& name, Vec2 pos) {
+        positions[name] = pos;
+        edges.try_emplace(name);
+    }
+
+    void add_edge(const std::string& a, const std::string& b) {
+        // 辺の重みは2点間のユークリッド距離(無向辺)
+        Vec2 pa = positions.at(a);
+        Vec2 pb = positions.at(b);
+        double dist = std::hypot(pa.first - pb.first, pa.second - pb.second);
+        set_edge(a, b, dist);
+        set_edge(b, a, dist);
+    }
+
+    // A*探索で始点から終点までの経路を返す。なければ nullopt
+    std::optional<std::vector<std::string>> find_path(const std::string& start,
+                                                     const std::string& goal) const {
+        auto heuristic = [&](const std::string& n) {
+            Vec2 g = positions.at(goal);
+            Vec2 p = positions.at(n);
+            return std::hypot(g.first - p.first, g.second - p.second);
+        };
+        // (f, g, ノード) の小さい順に取り出す
+        using Entry = std::tuple<double, double, std::string>;
+        std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> open;
+        std::map<std::string, double> best_g{{start, 0.0}};
+        std::map<std::string, std::string> came_from;
+        open.push({heuristic(start), 0.0, start});
+
+        while (!open.empty()) {
+            auto [f, g, node] = open.top();
+            open.pop();
+            (void)f;
+            if (g > best_g.at(node)) continue;  // 古い候補は捨てる
+            if (node == goal) {
+                std::vector<std::string> path{node};
+                while (came_from.count(path.back()))
+                    path.push_back(came_from.at(path.back()));
+                std::reverse(path.begin(), path.end());
+                return path;
+            }
+            auto it = edges.find(node);
+            if (it == edges.end()) continue;
+            for (const auto& [neighbor, weight] : it->second) {
+                double new_g = g + weight;
+                auto found = best_g.find(neighbor);
+                if (found == best_g.end() || new_g < found->second) {
+                    best_g[neighbor] = new_g;
+                    came_from[neighbor] = node;
+                    open.push({new_g + heuristic(neighbor), new_g, neighbor});
+                }
+            }
+        }
+        return std::nullopt;
+    }
+
+private:
+    void set_edge(const std::string& from, const std::string& to, double dist) {
+        for (auto& [name, weight] : edges[from])
+            if (name == to) { weight = dist; return; }
+        edges[from].push_back({to, dist});
+    }
+};
+```
+
+```rust
+use std::cmp::Ordering;
+use std::collections::{BTreeMap, BinaryHeap};
+
+type Vec2 = (f64, f64);
+
+#[derive(PartialEq)]
+struct Entry { f: f64, g: f64, node: String }
+impl Eq for Entry {}
+impl Ord for Entry {
+    fn cmp(&self, other: &Self) -> Ordering {
+        // 最小ヒープにするため (f, g, ノード) の大小を反転させる
+        other.f.partial_cmp(&self.f).unwrap_or(Ordering::Equal)
+            .then_with(|| other.g.partial_cmp(&self.g).unwrap_or(Ordering::Equal))
+            .then_with(|| other.node.cmp(&self.node))
+    }
+}
+impl PartialOrd for Entry {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> { Some(self.cmp(other)) }
+}
+
+pub struct WaypointGraph {
+    pub positions: BTreeMap<String, Vec2>,
+    pub edges: BTreeMap<String, Vec<(String, f64)>>,
+}
+
+impl WaypointGraph {
+    pub fn new() -> Self {
+        WaypointGraph { positions: BTreeMap::new(), edges: BTreeMap::new() }
+    }
+    pub fn add_waypoint(&mut self, name: &str, pos: Vec2) {
+        self.positions.insert(name.to_string(), pos);
+        self.edges.entry(name.to_string()).or_default();
+    }
+    pub fn add_edge(&mut self, a: &str, b: &str) {
+        // 辺の重みは2点間のユークリッド距離(無向辺)
+        let pa = self.positions[a];
+        let pb = self.positions[b];
+        let dist = (pa.0 - pb.0).hypot(pa.1 - pb.1);
+        Self::set_edge(&mut self.edges, a, b, dist);
+        Self::set_edge(&mut self.edges, b, a, dist);
+    }
+    fn set_edge(edges: &mut BTreeMap<String, Vec<(String, f64)>>,
+                from: &str, to: &str, dist: f64) {
+        let list = edges.entry(from.to_string()).or_default();
+        for entry in list.iter_mut() {
+            if entry.0 == to { entry.1 = dist; return; }
+        }
+        list.push((to.to_string(), dist));
+    }
+    // A*探索で始点から終点までの経路を返す。なければ None
+    pub fn find_path(&self, start: &str, goal: &str) -> Option<Vec<String>> {
+        let heuristic = |n: &str| {
+            let g = self.positions[goal];
+            let p = self.positions[n];
+            (g.0 - p.0).hypot(g.1 - p.1)
+        };
+        let mut open = BinaryHeap::new();
+        let mut best_g: BTreeMap<String, f64> =
+            [(start.to_string(), 0.0)].into_iter().collect();
+        let mut came_from: BTreeMap<String, String> = BTreeMap::new();
+        open.push(Entry { f: heuristic(start), g: 0.0, node: start.to_string() });
+        while let Some(Entry { g, node, .. }) = open.pop() {
+            if g > best_g[&node] { continue; }  // 古い候補は捨てる
+            if node == goal {
+                let mut path = vec![node];
+                while let Some(prev) = came_from.get(path.last().unwrap()) {
+                    path.push(prev.clone());
+                }
+                path.reverse();
+                return Some(path);
+            }
+            if let Some(neighbors) = self.edges.get(&node) {
+                for (neighbor, weight) in neighbors {
+                    let new_g = g + weight;
+                    if new_g < *best_g.get(neighbor).unwrap_or(&f64::INFINITY) {
+                        best_g.insert(neighbor.clone(), new_g);
+                        came_from.insert(neighbor.clone(), node.clone());
+                        open.push(Entry { f: new_g + heuristic(neighbor),
+                                          g: new_g, node: neighbor.clone() });
+                    }
+                }
+            }
+        }
+        None
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+class WaypointGraph
+{
+    public Dictionary<string, (double X, double Y)> Positions = new();
+    public Dictionary<string, Dictionary<string, double>> Edges = new();
+
+    public void AddWaypoint(string name, (double X, double Y) pos)
+    {
+        Positions[name] = pos;
+        if (!Edges.ContainsKey(name)) Edges[name] = new Dictionary<string, double>();
+    }
+
+    public void AddEdge(string a, string b)
+    {
+        // 辺の重みは2点間のユークリッド距離(無向辺)
+        var pa = Positions[a];
+        var pb = Positions[b];
+        double dist = Math.Sqrt(Math.Pow(pa.X - pb.X, 2) + Math.Pow(pa.Y - pb.Y, 2));
+        Edges[a][b] = dist;
+        Edges[b][a] = dist;
+    }
+
+    // A*探索で始点から終点までの経路を返す。なければ null
+    public List<string>? FindPath(string start, string goal)
+    {
+        double Heuristic(string n)
+        {
+            var g = Positions[goal];
+            var p = Positions[n];
+            return Math.Sqrt(Math.Pow(g.X - p.X, 2) + Math.Pow(g.Y - p.Y, 2));
+        }
+
+        var bestG = new Dictionary<string, double> { [start] = 0.0 };
+        var cameFrom = new Dictionary<string, string>();
+        // (f, g, ノード) の小さい順に取り出す
+        var open = new PriorityQueue<(double G, string Node), (double F, double G, string Node)>();
+        open.Enqueue((0.0, start), (Heuristic(start), 0.0, start));
+
+        while (open.Count > 0)
+        {
+            var (g, node) = open.Dequeue();
+            if (g > bestG[node]) continue; // 古い候補は捨てる
+            if (node == goal)
+            {
+                var path = new List<string> { node };
+                while (cameFrom.TryGetValue(path[^1], out var prev)) path.Add(prev);
+                path.Reverse();
+                return path;
+            }
+            if (!Edges.TryGetValue(node, out var neighbors)) continue;
+            foreach (var (neighbor, weight) in neighbors)
+            {
+                double newG = g + weight;
+                if (!bestG.TryGetValue(neighbor, out var cur) || newG < cur)
+                {
+                    bestG[neighbor] = newG;
+                    cameFrom[neighbor] = node;
+                    open.Enqueue((newG, neighbor), (newG + Heuristic(neighbor), newG, neighbor));
+                }
+            }
+        }
+        return null;
+    }
+}
+```

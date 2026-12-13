@@ -166,3 +166,249 @@ function hirschberg(a: string, b: string, match = 1, mismatch = -1, gap = -2): [
   return [leftA + rightA, leftB + rightB];
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <string>
+#include <utility>
+#include <vector>
+
+// Needleman-Wunschの最終行だけを線形空間で計算する(前半・後半パスで使う)
+std::vector<int> nw_score_row(const std::string& a, const std::string& b,
+                              int match = 1, int mismatch = -1, int gap = -2) {
+    int m = static_cast<int>(b.size());
+    std::vector<int> prev(m + 1), curr(m + 1);
+    for (int j = 0; j <= m; j++) prev[j] = j * gap;
+    for (int i = 1; i <= static_cast<int>(a.size()); i++) {
+        curr[0] = i * gap;
+        for (int j = 1; j <= m; j++) {
+            int s = a[i - 1] == b[j - 1] ? match : mismatch;
+            curr[j] = std::max({prev[j - 1] + s, prev[j] + gap, curr[j - 1] + gap});
+        }
+        prev = curr;
+    }
+    return prev;
+}
+
+// 基底ケース用: 小さい部分問題は通常のNeedleman-Wunschで経路も含めて直接解く
+static std::pair<std::string, std::string> needleman_wunsch_full(
+    const std::string& a, const std::string& b, int match, int mismatch, int gap) {
+    int n = static_cast<int>(a.size()), m = static_cast<int>(b.size());
+    std::vector<std::vector<int>> dp(n + 1, std::vector<int>(m + 1, 0));
+    for (int i = 0; i <= n; i++) dp[i][0] = i * gap;
+    for (int j = 0; j <= m; j++) dp[0][j] = j * gap;
+    for (int i = 1; i <= n; i++)
+        for (int j = 1; j <= m; j++) {
+            int s = a[i - 1] == b[j - 1] ? match : mismatch;
+            dp[i][j] = std::max({dp[i - 1][j - 1] + s, dp[i - 1][j] + gap, dp[i][j - 1] + gap});
+        }
+
+    std::string aligned_a, aligned_b;
+    int i = n, j = m;
+    while (i > 0 || j > 0) {
+        int s = (i > 0 && j > 0 && a[i - 1] == b[j - 1]) ? match : mismatch;
+        if (i > 0 && j > 0 && dp[i][j] == dp[i - 1][j - 1] + s) {
+            aligned_a += a[i - 1]; aligned_b += b[j - 1]; i--; j--;
+        } else if (i > 0 && dp[i][j] == dp[i - 1][j] + gap) {
+            aligned_a += a[i - 1]; aligned_b += '-'; i--;
+        } else {
+            aligned_a += '-'; aligned_b += b[j - 1]; j--;
+        }
+    }
+    std::reverse(aligned_a.begin(), aligned_a.end());
+    std::reverse(aligned_b.begin(), aligned_b.end());
+    return {aligned_a, aligned_b};
+}
+
+std::pair<std::string, std::string> hirschberg(const std::string& a, const std::string& b,
+                                               int match = 1, int mismatch = -1, int gap = -2) {
+    if (a.empty()) return {std::string(b.size(), '-'), b};
+    if (b.empty()) return {a, std::string(a.size(), '-')};
+    if (a.size() == 1 || b.size() == 1) return needleman_wunsch_full(a, b, match, mismatch, gap);
+
+    int mid = static_cast<int>(a.size()) / 2;
+    std::vector<int> score_left = nw_score_row(a.substr(0, mid), b, match, mismatch, gap);
+    std::string a_rev = a.substr(mid), b_rev = b;
+    std::reverse(a_rev.begin(), a_rev.end());
+    std::reverse(b_rev.begin(), b_rev.end());
+    std::vector<int> score_right = nw_score_row(a_rev, b_rev, match, mismatch, gap);
+    std::reverse(score_right.begin(), score_right.end());
+
+    int split = 0;
+    for (int j = 1; j < static_cast<int>(score_left.size()); j++)
+        if (score_left[j] + score_right[j] > score_left[split] + score_right[split]) split = j;
+
+    auto left = hirschberg(a.substr(0, mid), b.substr(0, split), match, mismatch, gap);
+    auto right = hirschberg(a.substr(mid), b.substr(split), match, mismatch, gap);
+    return {left.first + right.first, left.second + right.second};
+}
+```
+
+```rust
+// Needleman-Wunschの最終行だけを線形空間で計算する(前半・後半パスで使う)
+fn nw_score_row(a: &str, b: &str, match_score: i32, mismatch: i32, gap: i32) -> Vec<i32> {
+    let (a, b) = (a.as_bytes(), b.as_bytes());
+    let m = b.len();
+    let mut prev: Vec<i32> = (0..=m).map(|j| j as i32 * gap).collect();
+    for i in 1..=a.len() {
+        let mut curr = vec![0; m + 1];
+        curr[0] = i as i32 * gap;
+        for j in 1..=m {
+            let s = if a[i - 1] == b[j - 1] { match_score } else { mismatch };
+            curr[j] = (prev[j - 1] + s).max(prev[j] + gap).max(curr[j - 1] + gap);
+        }
+        prev = curr;
+    }
+    prev
+}
+
+// 基底ケース用: 小さい部分問題は通常のNeedleman-Wunschで経路も含めて直接解く
+fn needleman_wunsch_full(a: &str, b: &str, match_score: i32, mismatch: i32, gap: i32)
+    -> (String, String)
+{
+    let (ab, bb) = (a.as_bytes(), b.as_bytes());
+    let (n, m) = (ab.len(), bb.len());
+    let mut dp = vec![vec![0; m + 1]; n + 1];
+    for i in 0..=n { dp[i][0] = i as i32 * gap; }
+    for j in 0..=m { dp[0][j] = j as i32 * gap; }
+    for i in 1..=n {
+        for j in 1..=m {
+            let s = if ab[i - 1] == bb[j - 1] { match_score } else { mismatch };
+            dp[i][j] = (dp[i - 1][j - 1] + s).max(dp[i - 1][j] + gap).max(dp[i][j - 1] + gap);
+        }
+    }
+
+    let (mut aligned_a, mut aligned_b) = (Vec::new(), Vec::new());
+    let (mut i, mut j) = (n, m);
+    while i > 0 || j > 0 {
+        let s = if i > 0 && j > 0 && ab[i - 1] == bb[j - 1] { match_score } else { mismatch };
+        if i > 0 && j > 0 && dp[i][j] == dp[i - 1][j - 1] + s {
+            aligned_a.push(ab[i - 1]); aligned_b.push(bb[j - 1]); i -= 1; j -= 1;
+        } else if i > 0 && dp[i][j] == dp[i - 1][j] + gap {
+            aligned_a.push(ab[i - 1]); aligned_b.push(b'-'); i -= 1;
+        } else {
+            aligned_a.push(b'-'); aligned_b.push(bb[j - 1]); j -= 1;
+        }
+    }
+    aligned_a.reverse();
+    aligned_b.reverse();
+    (String::from_utf8(aligned_a).unwrap(), String::from_utf8(aligned_b).unwrap())
+}
+
+fn hirschberg(a: &str, b: &str, match_score: i32, mismatch: i32, gap: i32) -> (String, String) {
+    if a.is_empty() {
+        return ("-".repeat(b.len()), b.to_string());
+    }
+    if b.is_empty() {
+        return (a.to_string(), "-".repeat(a.len()));
+    }
+    if a.len() == 1 || b.len() == 1 {
+        return needleman_wunsch_full(a, b, match_score, mismatch, gap);
+    }
+
+    let mid = a.len() / 2;
+    let score_left = nw_score_row(&a[..mid], b, match_score, mismatch, gap);
+    let a_rev: String = a[mid..].chars().rev().collect();
+    let b_rev: String = b.chars().rev().collect();
+    let mut score_right = nw_score_row(&a_rev, &b_rev, match_score, mismatch, gap);
+    score_right.reverse();
+
+    let mut split = 0;
+    for j in 1..score_left.len() {
+        if score_left[j] + score_right[j] > score_left[split] + score_right[split] {
+            split = j;
+        }
+    }
+
+    let (left_a, left_b) = hirschberg(&a[..mid], &b[..split], match_score, mismatch, gap);
+    let (right_a, right_b) = hirschberg(&a[mid..], &b[split..], match_score, mismatch, gap);
+    (left_a + &right_a, left_b + &right_b)
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// Needleman-Wunschの最終行だけを線形空間で計算する(前半・後半パスで使う)
+static int[] NwScoreRow(string a, string b, int matchScore = 1, int mismatch = -1, int gap = -2)
+{
+    int m = b.Length;
+    var prev = new int[m + 1];
+    for (int j = 0; j <= m; j++) prev[j] = j * gap;
+    for (int i = 1; i <= a.Length; i++)
+    {
+        var curr = new int[m + 1];
+        curr[0] = i * gap;
+        for (int j = 1; j <= m; j++)
+        {
+            int s = a[i - 1] == b[j - 1] ? matchScore : mismatch;
+            curr[j] = Math.Max(prev[j - 1] + s, Math.Max(prev[j] + gap, curr[j - 1] + gap));
+        }
+        prev = curr;
+    }
+    return prev;
+}
+
+// 基底ケース用: 小さい部分問題は通常のNeedleman-Wunschで経路も含めて直接解く
+static (string, string) NeedlemanWunschFull(string a, string b, int matchScore, int mismatch, int gap)
+{
+    int n = a.Length, m = b.Length;
+    var dp = new int[n + 1, m + 1];
+    for (int i = 0; i <= n; i++) dp[i, 0] = i * gap;
+    for (int j = 0; j <= m; j++) dp[0, j] = j * gap;
+    for (int i = 1; i <= n; i++)
+        for (int j = 1; j <= m; j++)
+        {
+            int s = a[i - 1] == b[j - 1] ? matchScore : mismatch;
+            dp[i, j] = Math.Max(dp[i - 1, j - 1] + s, Math.Max(dp[i - 1, j] + gap, dp[i, j - 1] + gap));
+        }
+
+    var alignedA = new List<char>();
+    var alignedB = new List<char>();
+    int x = n, y = m;
+    while (x > 0 || y > 0)
+    {
+        int s = x > 0 && y > 0 && a[x - 1] == b[y - 1] ? matchScore : mismatch;
+        if (x > 0 && y > 0 && dp[x, y] == dp[x - 1, y - 1] + s)
+        {
+            alignedA.Add(a[x - 1]); alignedB.Add(b[y - 1]); x--; y--;
+        }
+        else if (x > 0 && dp[x, y] == dp[x - 1, y] + gap)
+        {
+            alignedA.Add(a[x - 1]); alignedB.Add('-'); x--;
+        }
+        else
+        {
+            alignedA.Add('-'); alignedB.Add(b[y - 1]); y--;
+        }
+    }
+    alignedA.Reverse();
+    alignedB.Reverse();
+    return (new string(alignedA.ToArray()), new string(alignedB.ToArray()));
+}
+
+static (string, string) Hirschberg(string a, string b, int matchScore = 1, int mismatch = -1, int gap = -2)
+{
+    if (a.Length == 0) return (new string('-', b.Length), b);
+    if (b.Length == 0) return (a, new string('-', a.Length));
+    if (a.Length == 1 || b.Length == 1) return NeedlemanWunschFull(a, b, matchScore, mismatch, gap);
+
+    int mid = a.Length / 2;
+    int[] scoreLeft = NwScoreRow(a.Substring(0, mid), b, matchScore, mismatch, gap);
+    char[] aRev = a.Substring(mid).ToCharArray();
+    char[] bRev = b.ToCharArray();
+    Array.Reverse(aRev);
+    Array.Reverse(bRev);
+    int[] scoreRight = NwScoreRow(new string(aRev), new string(bRev), matchScore, mismatch, gap);
+    Array.Reverse(scoreRight);
+
+    int split = 0;
+    for (int j = 1; j < scoreLeft.Length; j++)
+        if (scoreLeft[j] + scoreRight[j] > scoreLeft[split] + scoreRight[split]) split = j;
+
+    var left = Hirschberg(a.Substring(0, mid), b.Substring(0, split), matchScore, mismatch, gap);
+    var right = Hirschberg(a.Substring(mid), b.Substring(split), matchScore, mismatch, gap);
+    return (left.Item1 + right.Item1, left.Item2 + right.Item2);
+}
+```

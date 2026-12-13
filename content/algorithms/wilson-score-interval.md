@@ -82,3 +82,46 @@ console.log(
   byWilson.map((k) => (wilsonLowerBound(...items[k]) * 100).toFixed(1)),
 );
 ```
+
+```cpp
+#include <cmath>
+
+// 高評価の割合そのものではなく、信頼区間の下限を返す。
+// 評価数が少ない項目は下限が大きく下がり、たまたまの満点で上位に来ない。
+double wilson_lower_bound(double positive, double total, double z = 1.96) {
+    if (total == 0) return 0.0;
+    double p = positive / total;
+    double center = p + z * z / (2 * total);
+    double margin = z * std::sqrt(p * (1 - p) / total + z * z / (4 * total * total));
+    return (center - margin) / (1 + z * z / total);
+}
+```
+
+```rust
+// 高評価の割合そのものではなく、信頼区間の下限を返す。
+// 評価数が少ない項目は下限が大きく下がり、たまたまの満点で上位に来ない。
+fn wilson_lower_bound(positive: f64, total: f64, z: f64) -> f64 {
+    if total == 0.0 {
+        return 0.0;
+    }
+    let p = positive / total;
+    let center = p + z * z / (2.0 * total);
+    let margin = z * (p * (1.0 - p) / total + z * z / (4.0 * total * total)).sqrt();
+    (center - margin) / (1.0 + z * z / total)
+}
+```
+
+```csharp
+using System;
+
+// 高評価の割合そのものではなく、信頼区間の下限を返す。
+// 評価数が少ない項目は下限が大きく下がり、たまたまの満点で上位に来ない。
+static double WilsonLowerBound(double positive, double total, double z = 1.96)
+{
+    if (total == 0) return 0.0;
+    double p = positive / total;
+    double center = p + z * z / (2 * total);
+    double margin = z * Math.Sqrt(p * (1 - p) / total + z * z / (4 * total * total));
+    return (center - margin) / (1 + z * z / total);
+}
+```

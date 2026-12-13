@@ -63,3 +63,70 @@ async function forkJoinSum(arr: number[]): Promise<number> {
   return leftResult + rightResult;
 }
 ```
+
+```cpp
+#include <cstddef>
+#include <future>
+#include <numeric>
+#include <vector>
+
+constexpr std::size_t THRESHOLD = 1000;
+
+long long fork_join_sum(const std::vector<long long>& arr,
+                        std::size_t lo, std::size_t hi) {
+    if (hi - lo <= THRESHOLD)  // 基底ケース: 逐次実行に切り替える
+        return std::accumulate(arr.begin() + lo, arr.begin() + hi, 0LL);
+    std::size_t mid = lo + (hi - lo) / 2;
+    auto left = std::async(std::launch::async, fork_join_sum,
+                           std::cref(arr), lo, mid);  // フォーク
+    long long right = fork_join_sum(arr, mid, hi);    // 自スレッドは右半分を担当
+    return left.get() + right;                        // ジョイン
+}
+
+long long parallel_sum(const std::vector<long long>& arr) {
+    return fork_join_sum(arr, 0, arr.size());
+}
+```
+
+```rust
+const THRESHOLD: usize = 1000;
+
+fn fork_join_sum(arr: &[i64]) -> i64 {
+    if arr.len() <= THRESHOLD {
+        return arr.iter().sum(); // 基底ケース: 逐次実行に切り替える
+    }
+    let mid = arr.len() / 2;
+    std::thread::scope(|scope| {
+        let left = scope.spawn(|| fork_join_sum(&arr[..mid])); // フォーク
+        let right = fork_join_sum(&arr[mid..]); // 自スレッドは右半分を担当
+        left.join().unwrap() + right // ジョイン: 左側の完了を待つ
+    })
+}
+
+fn parallel_sum(arr: &[i64]) -> i64 {
+    fork_join_sum(arr)
+}
+```
+
+```csharp
+using System;
+using System.Linq;
+using System.Threading.Tasks;
+
+static class ForkJoin
+{
+    private const int Threshold = 1000;
+
+    public static long ForkJoinSum(long[] arr, int lo, int hi)
+    {
+        if (hi - lo <= Threshold) // 基底ケース: 逐次実行に切り替える
+            return arr.Skip(lo).Take(hi - lo).Sum();
+        int mid = lo + (hi - lo) / 2;
+        var left = Task.Run(() => ForkJoinSum(arr, lo, mid)); // フォーク
+        long right = ForkJoinSum(arr, mid, hi); // 自スレッドは右半分を担当
+        return left.Result + right; // ジョイン: 左側の完了を待つ
+    }
+
+    public static long ParallelSum(long[] arr) => ForkJoinSum(arr, 0, arr.Length);
+}
+```

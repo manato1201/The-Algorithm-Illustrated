@@ -196,3 +196,252 @@ function thetaStar(
   return null;
 }
 ```
+
+```cpp
+#include <cmath>
+#include <functional>
+#include <map>
+#include <optional>
+#include <queue>
+#include <set>
+#include <utility>
+#include <vector>
+
+using Point = std::pair<int, int>;
+
+// Bresenhamライクな格子走査でa-b間に障害物が無いか確認する
+bool lineOfSight(Point a, Point b, const std::function<bool(Point)>& blocked) {
+    auto [x, y] = a;
+    auto [x1, y1] = b;
+    int dx = std::abs(x1 - x), dy = std::abs(y1 - y);
+    int sx = x1 > x ? 1 : -1, sy = y1 > y ? 1 : -1;
+    int err = dx - dy;
+    while (x != x1 || y != y1) {
+        if (blocked({x, y})) return false;
+        int e2 = 2 * err;
+        if (e2 > -dy) { err -= dy; x += sx; }
+        if (e2 < dx) { err += dx; y += sy; }
+    }
+    return !blocked(b);
+}
+
+double heuristic(Point a, Point b) {
+    return std::hypot(a.first - b.first, a.second - b.second);
+}
+
+std::optional<std::vector<Point>> thetaStar(
+    Point start, Point goal,
+    const std::function<std::vector<Point>(Point)>& neighborsFn,
+    const std::function<bool(Point)>& blocked) {
+    std::map<Point, double> gScore{{start, 0.0}};
+    std::map<Point, Point> parent{{start, start}};
+    std::set<Point> closed;
+    using Entry = std::pair<double, Point>;
+    std::priority_queue<Entry, std::vector<Entry>, std::greater<Entry>> open;
+    open.push({heuristic(start, goal), start});
+    while (!open.empty()) {
+        Point current = open.top().second;
+        open.pop();
+        if (closed.count(current)) continue;
+        if (current == goal) {
+            std::vector<Point> path{current};
+            while (parent[current] != current) {
+                current = parent[current];
+                path.push_back(current);
+            }
+            return std::vector<Point>(path.rbegin(), path.rend());
+        }
+        closed.insert(current);
+        for (Point nbr : neighborsFn(current)) {
+            if (blocked(nbr) || closed.count(nbr)) continue;
+            Point p = parent[current];
+            // 視線が通れば親を飛び越えてつなぎ直し、通らなければ通常のA*と同じ
+            Point from = lineOfSight(p, nbr, blocked) ? p : current;
+            double newG = gScore[from] + heuristic(from, nbr);
+            auto it = gScore.find(nbr);
+            if (it == gScore.end() || newG < it->second) {
+                gScore[nbr] = newG;
+                parent[nbr] = from;
+                open.push({newG + heuristic(nbr, goal), nbr});
+            }
+        }
+    }
+    return std::nullopt;
+}
+```
+
+```rust
+use std::cmp::Ordering;
+use std::collections::{BinaryHeap, HashMap, HashSet};
+
+type Point = (i32, i32);
+
+// Bresenhamライクな格子走査でa-b間に障害物が無いか確認する
+fn line_of_sight(a: Point, b: Point, blocked: &dyn Fn(Point) -> bool) -> bool {
+    let (mut x, mut y) = a;
+    let (x1, y1) = b;
+    let dx = (x1 - x).abs();
+    let dy = (y1 - y).abs();
+    let sx = if x1 > x { 1 } else { -1 };
+    let sy = if y1 > y { 1 } else { -1 };
+    let mut err = dx - dy;
+    while (x, y) != (x1, y1) {
+        if blocked((x, y)) {
+            return false;
+        }
+        let e2 = 2 * err;
+        if e2 > -dy {
+            err -= dy;
+            x += sx;
+        }
+        if e2 < dx {
+            err += dx;
+            y += sy;
+        }
+    }
+    !blocked(b)
+}
+
+fn heuristic(a: Point, b: Point) -> f64 {
+    ((a.0 - b.0) as f64).hypot((a.1 - b.1) as f64)
+}
+
+#[derive(PartialEq)]
+struct State {
+    f: f64,
+    point: Point,
+}
+impl Eq for State {}
+impl Ord for State {
+    fn cmp(&self, other: &Self) -> Ordering {
+        // 最小ヒープにするため大小関係を反転させる(同点は座標の小さい方を先に)
+        other
+            .f
+            .partial_cmp(&self.f)
+            .unwrap_or(Ordering::Equal)
+            .then_with(|| other.point.cmp(&self.point))
+    }
+}
+impl PartialOrd for State {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+fn theta_star(
+    start: Point,
+    goal: Point,
+    neighbors_fn: &dyn Fn(Point) -> Vec<Point>,
+    blocked: &dyn Fn(Point) -> bool,
+) -> Option<Vec<Point>> {
+    let mut g_score: HashMap<Point, f64> = HashMap::from([(start, 0.0)]);
+    let mut parent: HashMap<Point, Point> = HashMap::from([(start, start)]);
+    let mut closed: HashSet<Point> = HashSet::new();
+    let mut open = BinaryHeap::new();
+    open.push(State { f: heuristic(start, goal), point: start });
+    while let Some(State { point: current, .. }) = open.pop() {
+        if closed.contains(&current) {
+            continue;
+        }
+        if current == goal {
+            let mut path = vec![current];
+            let mut cur = current;
+            while parent[&cur] != cur {
+                cur = parent[&cur];
+                path.push(cur);
+            }
+            path.reverse();
+            return Some(path);
+        }
+        closed.insert(current);
+        for nbr in neighbors_fn(current) {
+            if blocked(nbr) || closed.contains(&nbr) {
+                continue;
+            }
+            let p = parent[&current];
+            // 視線が通れば親を飛び越えてつなぎ直し、通らなければ通常のA*と同じ
+            let from = if line_of_sight(p, nbr, blocked) { p } else { current };
+            let new_g = g_score[&from] + heuristic(from, nbr);
+            if new_g < *g_score.get(&nbr).unwrap_or(&f64::INFINITY) {
+                g_score.insert(nbr, new_g);
+                parent.insert(nbr, from);
+                open.push(State { f: new_g + heuristic(nbr, goal), point: nbr });
+            }
+        }
+    }
+    None
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// Bresenhamライクな格子走査でa-b間に障害物が無いか確認する
+static bool LineOfSight((int, int) a, (int, int) b, Func<(int, int), bool> blocked)
+{
+    var (x, y) = a;
+    var (x1, y1) = b;
+    int dx = Math.Abs(x1 - x), dy = Math.Abs(y1 - y);
+    int sx = x1 > x ? 1 : -1, sy = y1 > y ? 1 : -1;
+    int err = dx - dy;
+    while (x != x1 || y != y1)
+    {
+        if (blocked((x, y))) return false;
+        int e2 = 2 * err;
+        if (e2 > -dy) { err -= dy; x += sx; }
+        if (e2 < dx) { err += dx; y += sy; }
+    }
+    return !blocked(b);
+}
+
+static double Heuristic((int, int) a, (int, int) b)
+{
+    double dx = a.Item1 - b.Item1, dy = a.Item2 - b.Item2;
+    return Math.Sqrt(dx * dx + dy * dy);
+}
+
+static List<(int, int)>? ThetaStar(
+    (int, int) start, (int, int) goal,
+    Func<(int, int), List<(int, int)>> neighborsFn,
+    Func<(int, int), bool> blocked)
+{
+    var gScore = new Dictionary<(int, int), double> { [start] = 0 };
+    var parent = new Dictionary<(int, int), (int, int)> { [start] = start };
+    var closed = new HashSet<(int, int)>();
+    var open = new PriorityQueue<(int, int), (double, int, int)>();
+    open.Enqueue(start, (Heuristic(start, goal), start.Item1, start.Item2));
+    while (open.Count > 0)
+    {
+        var current = open.Dequeue();
+        if (closed.Contains(current)) continue;
+        if (current == goal)
+        {
+            var path = new List<(int, int)> { current };
+            while (parent[current] != current)
+            {
+                current = parent[current];
+                path.Add(current);
+            }
+            path.Reverse();
+            return path;
+        }
+        closed.Add(current);
+        foreach (var nbr in neighborsFn(current))
+        {
+            if (blocked(nbr) || closed.Contains(nbr)) continue;
+            var p = parent[current];
+            // 視線が通れば親を飛び越えてつなぎ直し、通らなければ通常のA*と同じ
+            var from = LineOfSight(p, nbr, blocked) ? p : current;
+            double newG = gScore[from] + Heuristic(from, nbr);
+            if (!gScore.TryGetValue(nbr, out var cur) || newG < cur)
+            {
+                gScore[nbr] = newG;
+                parent[nbr] = from;
+                open.Enqueue(nbr, (newG + Heuristic(nbr, goal), nbr.Item1, nbr.Item2));
+            }
+        }
+    }
+    return null;
+}
+```

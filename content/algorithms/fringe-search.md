@@ -152,3 +152,200 @@ function fringeSearch(
   return null;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <functional>
+#include <limits>
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+std::optional<std::vector<std::string>> fringe_search(
+    const std::unordered_map<std::string, std::vector<std::pair<std::string, double>>>& graph,
+    const std::string& start, const std::string& goal,
+    const std::function<double(const std::string&)>& heuristic) {
+    const double INF = std::numeric_limits<double>::infinity();
+    std::unordered_map<std::string, double> g{{start, 0.0}};
+    std::unordered_map<std::string, std::string> came_from;
+    std::vector<std::string> fringe{start}; // 単純なリストで代用(本来は双方向連結リスト)
+    std::unordered_set<std::string> in_fringe{start};
+    double f_limit = heuristic(start);
+    while (!fringe.empty()) {
+        double next_limit = INF;
+        size_t i = 0;
+        while (i < fringe.size()) {
+            std::string node = fringe[i];
+            double f = g[node] + heuristic(node);
+            if (f > f_limit) {
+                // しきい値を超えたので今回はスキップし、次回のしきい値候補を更新
+                next_limit = std::min(next_limit, f);
+                i++;
+                continue;
+            }
+            if (node == goal) {
+                std::vector<std::string> path{node};
+                while (came_from.count(node)) { node = came_from[node]; path.push_back(node); }
+                std::reverse(path.begin(), path.end());
+                return path;
+            }
+            // このノードを展開し、fringeから取り除いて隣接ノードに置き換える
+            fringe.erase(fringe.begin() + i);
+            in_fringe.erase(node);
+            size_t inserted = 0;
+            auto it = graph.find(node);
+            if (it != graph.end()) {
+                for (const auto& [neighbor, cost] : it->second) {
+                    double tentative_g = g[node] + cost;
+                    auto found = g.find(neighbor);
+                    if (found == g.end() || tentative_g < found->second) {
+                        g[neighbor] = tentative_g;
+                        came_from[neighbor] = node;
+                        if (!in_fringe.count(neighbor)) {
+                            fringe.insert(fringe.begin() + i + inserted, neighbor);
+                            in_fringe.insert(neighbor);
+                            inserted++;
+                        }
+                    }
+                }
+            }
+            i += inserted;
+        }
+        if (next_limit == INF) return std::nullopt; // fringeが尽きても解なし
+        f_limit = next_limit;
+    }
+    return std::nullopt;
+}
+```
+
+```rust
+use std::collections::{HashMap, HashSet};
+
+fn fringe_search(
+    graph: &HashMap<String, Vec<(String, f64)>>,
+    start: &str,
+    goal: &str,
+    heuristic: &dyn Fn(&str) -> f64,
+) -> Option<Vec<String>> {
+    let mut g: HashMap<String, f64> = HashMap::from([(start.to_string(), 0.0)]);
+    let mut came_from: HashMap<String, String> = HashMap::new();
+    let mut fringe: Vec<String> = vec![start.to_string()]; // 単純なリストで代用(本来は双方向連結リスト)
+    let mut in_fringe: HashSet<String> = HashSet::from([start.to_string()]);
+    let mut f_limit = heuristic(start);
+    while !fringe.is_empty() {
+        let mut next_limit = f64::INFINITY;
+        let mut i = 0;
+        while i < fringe.len() {
+            let node = fringe[i].clone();
+            let f = g[&node] + heuristic(&node);
+            if f > f_limit {
+                // しきい値を超えたので今回はスキップし、次回のしきい値候補を更新
+                next_limit = next_limit.min(f);
+                i += 1;
+                continue;
+            }
+            if node == goal {
+                let mut path = vec![node.clone()];
+                let mut cur = node;
+                while let Some(prev) = came_from.get(&cur) {
+                    cur = prev.clone();
+                    path.push(cur.clone());
+                }
+                path.reverse();
+                return Some(path);
+            }
+            // このノードを展開し、fringeから取り除いて隣接ノードに置き換える
+            fringe.remove(i);
+            in_fringe.remove(&node);
+            let mut inserted = 0;
+            if let Some(neighbors) = graph.get(&node) {
+                for (neighbor, cost) in neighbors {
+                    let tentative_g = g[&node] + cost;
+                    if tentative_g < *g.get(neighbor).unwrap_or(&f64::INFINITY) {
+                        g.insert(neighbor.clone(), tentative_g);
+                        came_from.insert(neighbor.clone(), node.clone());
+                        if !in_fringe.contains(neighbor) {
+                            fringe.insert(i + inserted, neighbor.clone());
+                            in_fringe.insert(neighbor.clone());
+                            inserted += 1;
+                        }
+                    }
+                }
+            }
+            i += inserted;
+        }
+        if next_limit == f64::INFINITY { return None; } // fringeが尽きても解なし
+        f_limit = next_limit;
+    }
+    None
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+static List<string>? FringeSearch(
+    Dictionary<string, List<(string, double)>> graph,
+    string start, string goal, Func<string, double> heuristic)
+{
+    var g = new Dictionary<string, double> { [start] = 0.0 };
+    var cameFrom = new Dictionary<string, string>();
+    var fringe = new List<string> { start }; // 単純なリストで代用(本来は双方向連結リスト)
+    var inFringe = new HashSet<string> { start };
+    double fLimit = heuristic(start);
+    while (fringe.Count > 0)
+    {
+        double nextLimit = double.PositiveInfinity;
+        int i = 0;
+        while (i < fringe.Count)
+        {
+            string node = fringe[i];
+            double f = g[node] + heuristic(node);
+            if (f > fLimit)
+            {
+                // しきい値を超えたので今回はスキップし、次回のしきい値候補を更新
+                nextLimit = Math.Min(nextLimit, f);
+                i++;
+                continue;
+            }
+            if (node == goal)
+            {
+                var path = new List<string> { node };
+                while (cameFrom.TryGetValue(node, out var prev)) { node = prev; path.Add(node); }
+                path.Reverse();
+                return path;
+            }
+            // このノードを展開し、fringeから取り除いて隣接ノードに置き換える
+            fringe.RemoveAt(i);
+            inFringe.Remove(node);
+            int inserted = 0;
+            if (graph.TryGetValue(node, out var neighbors))
+            {
+                foreach (var (neighbor, cost) in neighbors)
+                {
+                    double tentativeG = g[node] + cost;
+                    if (!g.TryGetValue(neighbor, out var cur) || tentativeG < cur)
+                    {
+                        g[neighbor] = tentativeG;
+                        cameFrom[neighbor] = node;
+                        if (!inFringe.Contains(neighbor))
+                        {
+                            fringe.Insert(i + inserted, neighbor);
+                            inFringe.Add(neighbor);
+                            inserted++;
+                        }
+                    }
+                }
+            }
+            i += inserted;
+        }
+        if (nextLimit == double.PositiveInfinity) return null; // fringeが尽きても解なし
+        fLimit = nextLimit;
+    }
+    return null;
+}
+```

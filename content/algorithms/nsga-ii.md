@@ -139,3 +139,248 @@ const objs: Obj[] = [[1, 9], [2, 7], [3, 8], [4, 4], [6, 5], [7, 2], [8, 3], [9,
 console.log(nonDominatedSort(objs)); // [[0, 1, 3, 5, 7], [2, 4, 6]]
 console.log(crowdingDistance([0, 1, 3, 5, 7], objs));
 ```
+
+```cpp
+#include <algorithm>
+#include <limits>
+#include <unordered_map>
+#include <vector>
+
+using Objs = std::vector<std::vector<double>>;
+
+// 最小化。a が b を優越する(全目的で a <= b かつ、どれかで a < b)
+bool dominates(const std::vector<double>& a, const std::vector<double>& b) {
+    bool strictly = false;
+    for (size_t i = 0; i < a.size(); i++) {
+        if (a[i] > b[i]) return false;
+        if (a[i] < b[i]) strictly = true;
+    }
+    return strictly;
+}
+
+std::vector<std::vector<int>> non_dominated_sort(const Objs& objs) {
+    int n = static_cast<int>(objs.size());
+    std::vector<std::vector<int>> dominated_by(n);  // 自分が優越する個体
+    std::vector<int> count(n, 0);                   // 自分を優越する個体の数
+    for (int p = 0; p < n; p++) {
+        for (int q = 0; q < n; q++) {
+            if (dominates(objs[p], objs[q])) {
+                dominated_by[p].push_back(q);
+            } else if (dominates(objs[q], objs[p])) {
+                count[p]++;
+            }
+        }
+    }
+    std::vector<std::vector<int>> fronts;
+    std::vector<int> first;
+    for (int i = 0; i < n; i++) if (count[i] == 0) first.push_back(i);
+    fronts.push_back(first);
+    while (!fronts.back().empty()) {
+        std::vector<int> nxt;
+        for (int p : fronts.back()) {
+            for (int q : dominated_by[p]) {
+                if (--count[q] == 0) nxt.push_back(q);
+            }
+        }
+        fronts.push_back(nxt);
+    }
+    fronts.pop_back();
+    return fronts;
+}
+
+std::unordered_map<int, double> crowding_distance(
+    const std::vector<int>& front, const Objs& objs) {
+    std::unordered_map<int, double> dist;
+    for (int i : front) dist[i] = 0.0;
+    for (size_t m = 0; m < objs[0].size(); m++) {
+        std::vector<int> order = front;
+        std::stable_sort(order.begin(), order.end(),
+                         [&](int a, int b) { return objs[a][m] < objs[b][m]; });
+        dist[order.front()] = dist[order.back()] =
+            std::numeric_limits<double>::infinity();
+        double span = objs[order.back()][m] - objs[order.front()][m];
+        if (span == 0.0) span = 1.0;
+        for (size_t k = 1; k + 1 < order.size(); k++) {
+            dist[order[k]] += (objs[order[k + 1]][m] - objs[order[k - 1]][m]) / span;
+        }
+    }
+    return dist;
+}
+
+std::vector<int> select_survivors(const Objs& objs, int size) {
+    std::vector<int> chosen;
+    for (const auto& front : non_dominated_sort(objs)) {
+        if (static_cast<int>(chosen.size() + front.size()) <= size) {
+            chosen.insert(chosen.end(), front.begin(), front.end());
+        } else {
+            auto d = crowding_distance(front, objs);
+            std::vector<int> order = front;
+            std::stable_sort(order.begin(), order.end(),
+                             [&](int a, int b) { return d[a] > d[b]; });
+            int take = size - static_cast<int>(chosen.size());
+            chosen.insert(chosen.end(), order.begin(), order.begin() + take);
+            break;
+        }
+    }
+    return chosen;
+}
+```
+
+```rust
+use std::collections::HashMap;
+
+// 最小化。a が b を優越する(全目的で a <= b かつ、どれかで a < b)
+fn dominates(a: &[f64], b: &[f64]) -> bool {
+    a.iter().zip(b).all(|(x, y)| x <= y) && a.iter().zip(b).any(|(x, y)| x < y)
+}
+
+fn non_dominated_sort(objs: &[Vec<f64>]) -> Vec<Vec<usize>> {
+    let n = objs.len();
+    let mut dominated_by: Vec<Vec<usize>> = vec![Vec::new(); n]; // 自分が優越する個体
+    let mut count = vec![0usize; n]; // 自分を優越する個体の数
+    for p in 0..n {
+        for q in 0..n {
+            if dominates(&objs[p], &objs[q]) {
+                dominated_by[p].push(q);
+            } else if dominates(&objs[q], &objs[p]) {
+                count[p] += 1;
+            }
+        }
+    }
+    let mut fronts = vec![(0..n).filter(|&i| count[i] == 0).collect::<Vec<_>>()];
+    while !fronts.last().unwrap().is_empty() {
+        let mut nxt = Vec::new();
+        for &p in fronts.last().unwrap() {
+            for &q in &dominated_by[p] {
+                count[q] -= 1;
+                if count[q] == 0 {
+                    nxt.push(q);
+                }
+            }
+        }
+        fronts.push(nxt);
+    }
+    fronts.pop();
+    fronts
+}
+
+fn crowding_distance(front: &[usize], objs: &[Vec<f64>]) -> HashMap<usize, f64> {
+    let mut dist: HashMap<usize, f64> = front.iter().map(|&i| (i, 0.0)).collect();
+    for m in 0..objs[0].len() {
+        let mut order = front.to_vec();
+        order.sort_by(|&a, &b| objs[a][m].partial_cmp(&objs[b][m]).unwrap());
+        dist.insert(order[0], f64::INFINITY);
+        dist.insert(*order.last().unwrap(), f64::INFINITY);
+        let span = objs[*order.last().unwrap()][m] - objs[order[0]][m];
+        let span = if span == 0.0 { 1.0 } else { span };
+        for k in 1..order.len().saturating_sub(1) {
+            *dist.get_mut(&order[k]).unwrap() +=
+                (objs[order[k + 1]][m] - objs[order[k - 1]][m]) / span;
+        }
+    }
+    dist
+}
+
+fn select_survivors(objs: &[Vec<f64>], size: usize) -> Vec<usize> {
+    let mut chosen = Vec::new();
+    for front in non_dominated_sort(objs) {
+        if chosen.len() + front.len() <= size {
+            chosen.extend(front);
+        } else {
+            let d = crowding_distance(&front, objs);
+            let mut order = front;
+            order.sort_by(|a, b| d[b].partial_cmp(&d[a]).unwrap());
+            chosen.extend(&order[..size - chosen.len()]);
+            break;
+        }
+    }
+    chosen
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+static class NsgaIi
+{
+    // 最小化。a が b を優越する(全目的で a <= b かつ、どれかで a < b)
+    public static bool Dominates(double[] a, double[] b)
+    {
+        bool strictly = false;
+        for (int i = 0; i < a.Length; i++)
+        {
+            if (a[i] > b[i]) return false;
+            if (a[i] < b[i]) strictly = true;
+        }
+        return strictly;
+    }
+
+    public static List<List<int>> NonDominatedSort(List<double[]> objs)
+    {
+        int n = objs.Count;
+        var dominatedBy = new List<int>[n]; // 自分が優越する個体
+        var count = new int[n];             // 自分を優越する個体の数
+        for (int i = 0; i < n; i++) dominatedBy[i] = new List<int>();
+        for (int p = 0; p < n; p++)
+        {
+            for (int q = 0; q < n; q++)
+            {
+                if (Dominates(objs[p], objs[q])) dominatedBy[p].Add(q);
+                else if (Dominates(objs[q], objs[p])) count[p]++;
+            }
+        }
+        var fronts = new List<List<int>>
+        {
+            Enumerable.Range(0, n).Where(i => count[i] == 0).ToList()
+        };
+        while (fronts[fronts.Count - 1].Count > 0)
+        {
+            var nxt = new List<int>();
+            foreach (int p in fronts[fronts.Count - 1])
+                foreach (int q in dominatedBy[p])
+                    if (--count[q] == 0) nxt.Add(q);
+            fronts.Add(nxt);
+        }
+        fronts.RemoveAt(fronts.Count - 1);
+        return fronts;
+    }
+
+    public static Dictionary<int, double> CrowdingDistance(
+        List<int> front, List<double[]> objs)
+    {
+        var dist = front.ToDictionary(i => i, i => 0.0);
+        for (int m = 0; m < objs[0].Length; m++)
+        {
+            var order = front.OrderBy(i => objs[i][m]).ToList();
+            dist[order[0]] = dist[order[order.Count - 1]] = double.PositiveInfinity;
+            double span = objs[order[order.Count - 1]][m] - objs[order[0]][m];
+            if (span == 0.0) span = 1.0;
+            for (int k = 1; k + 1 < order.Count; k++)
+                dist[order[k]] += (objs[order[k + 1]][m] - objs[order[k - 1]][m]) / span;
+        }
+        return dist;
+    }
+
+    public static List<int> SelectSurvivors(List<double[]> objs, int size)
+    {
+        var chosen = new List<int>();
+        foreach (var front in NonDominatedSort(objs))
+        {
+            if (chosen.Count + front.Count <= size)
+            {
+                chosen.AddRange(front);
+            }
+            else
+            {
+                var d = CrowdingDistance(front, objs);
+                chosen.AddRange(front.OrderByDescending(i => d[i])
+                                     .Take(size - chosen.Count));
+                break;
+            }
+        }
+        return chosen;
+    }
+}
+```

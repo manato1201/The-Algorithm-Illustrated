@@ -183,3 +183,283 @@ function matchDescriptors(descA: number[][], descB: number[][]): [number, number
   return matches;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cstdint>
+#include <limits>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+using Image = std::vector<std::vector<double>>;
+using Pattern = std::vector<std::tuple<int, int, int, int>>;
+
+// 3x3近傍の8方向の輝度差で簡易的にコーナーらしさを判定する
+bool is_fast_corner(const Image& img, int y, int x, double threshold = 20.0) {
+    int h = static_cast<int>(img.size()), w = static_cast<int>(img[0].size());
+    if (y - 1 < 0 || y + 1 >= h || x - 1 < 0 || x + 1 >= w) return false;
+    double center = img[y][x];
+    double ring[8] = {img[y - 1][x], img[y - 1][x + 1], img[y][x + 1], img[y + 1][x + 1],
+                      img[y + 1][x], img[y + 1][x - 1], img[y][x - 1], img[y - 1][x - 1]};
+    int brighter = 0, darker = 0;
+    for (double v : ring) {
+        if (v - center > threshold) brighter++;
+        if (center - v > threshold) darker++;
+    }
+    return brighter >= 6 || darker >= 6;
+}
+
+std::vector<std::pair<int, int>> detect_fast_keypoints(const Image& img, double threshold = 20.0) {
+    std::vector<std::pair<int, int>> keypoints;
+    for (int y = 0; y < static_cast<int>(img.size()); y++)
+        for (int x = 0; x < static_cast<int>(img[0].size()); x++)
+            if (is_fast_corner(img, y, x, threshold)) keypoints.emplace_back(y, x);
+    return keypoints;
+}
+
+// パッチ内で比較する画素ペアの相対座標を固定パターンとして生成する
+// 再現性のため、固定シードの小さな線形合同法を自前で回す
+Pattern make_brief_pattern(int patch_size, int n_bits, std::uint32_t seed = 42) {
+    std::uint32_t state = seed;
+    int half = patch_size / 2;
+    auto rand_int = [&]() {
+        state = state * 1664525u + 1013904223u;
+        return static_cast<int>((state >> 16) % static_cast<std::uint32_t>(2 * half + 1)) - half;
+    };
+    Pattern pattern;
+    for (int i = 0; i < n_bits; i++) {
+        // 引数の評価順に頼らないよう1つずつ引く
+        int dy1 = rand_int(), dx1 = rand_int(), dy2 = rand_int(), dx2 = rand_int();
+        pattern.emplace_back(dy1, dx1, dy2, dx2);
+    }
+    return pattern;
+}
+
+std::vector<int> brief_descriptor(const Image& img, std::pair<int, int> center,
+                                  const Pattern& pattern) {
+    int h = static_cast<int>(img.size()), w = static_cast<int>(img[0].size());
+    std::vector<int> bits;
+    for (auto [dy1, dx1, dy2, dx2] : pattern) {
+        int y1 = std::min(std::max(center.first + dy1, 0), h - 1);
+        int x1 = std::min(std::max(center.second + dx1, 0), w - 1);
+        int y2 = std::min(std::max(center.first + dy2, 0), h - 1);
+        int x2 = std::min(std::max(center.second + dx2, 0), w - 1);
+        bits.push_back(img[y1][x1] < img[y2][x2] ? 1 : 0);
+    }
+    return bits;
+}
+
+int hamming_distance(const std::vector<int>& a, const std::vector<int>& b) {
+    int d = 0;
+    for (std::size_t i = 0; i < std::min(a.size(), b.size()); i++)
+        if (a[i] != b[i]) d++;
+    return d;
+}
+
+// 各記述子について最も近い相手をハミング距離で総当たり探索する
+// 相手が無い場合は (i, -1, 無限大) を返す
+std::vector<std::tuple<int, int, double>> match_descriptors(
+    const std::vector<std::vector<int>>& desc_a,
+    const std::vector<std::vector<int>>& desc_b) {
+    std::vector<std::tuple<int, int, double>> matches;
+    for (int i = 0; i < static_cast<int>(desc_a.size()); i++) {
+        int best_j = -1;
+        double best_dist = std::numeric_limits<double>::infinity();
+        for (int j = 0; j < static_cast<int>(desc_b.size()); j++) {
+            int d = hamming_distance(desc_a[i], desc_b[j]);
+            if (d < best_dist) {
+                best_dist = d;
+                best_j = j;
+            }
+        }
+        matches.emplace_back(i, best_j, best_dist);
+    }
+    return matches;
+}
+```
+
+```rust
+// 3x3近傍の8方向の輝度差で簡易的にコーナーらしさを判定する
+fn is_fast_corner(img: &[Vec<f64>], y: i32, x: i32, threshold: f64) -> bool {
+    let (h, w) = (img.len() as i32, img[0].len() as i32);
+    if y - 1 < 0 || y + 1 >= h || x - 1 < 0 || x + 1 >= w {
+        return false;
+    }
+    let (y, x) = (y as usize, x as usize);
+    let center = img[y][x];
+    let ring = [
+        img[y - 1][x], img[y - 1][x + 1], img[y][x + 1], img[y + 1][x + 1],
+        img[y + 1][x], img[y + 1][x - 1], img[y][x - 1], img[y - 1][x - 1],
+    ];
+    let brighter = ring.iter().filter(|&&v| v - center > threshold).count();
+    let darker = ring.iter().filter(|&&v| center - v > threshold).count();
+    brighter >= 6 || darker >= 6
+}
+
+fn detect_fast_keypoints(img: &[Vec<f64>], threshold: f64) -> Vec<(usize, usize)> {
+    let mut keypoints = Vec::new();
+    for y in 0..img.len() {
+        for x in 0..img[0].len() {
+            if is_fast_corner(img, y as i32, x as i32, threshold) {
+                keypoints.push((y, x));
+            }
+        }
+    }
+    keypoints
+}
+
+// パッチ内で比較する画素ペアの相対座標を固定パターンとして生成する
+// 再現性のため、固定シードの小さな線形合同法を自前で回す
+fn make_brief_pattern(patch_size: i32, n_bits: usize, seed: u32) -> Vec<(i32, i32, i32, i32)> {
+    let mut state = seed;
+    let half = patch_size / 2;
+    let mut rand_int = || {
+        state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+        ((state >> 16) % (2 * half + 1) as u32) as i32 - half
+    };
+    (0..n_bits)
+        .map(|_| (rand_int(), rand_int(), rand_int(), rand_int()))
+        .collect()
+}
+
+fn brief_descriptor(
+    img: &[Vec<f64>],
+    center: (i32, i32),
+    pattern: &[(i32, i32, i32, i32)],
+) -> Vec<i32> {
+    let (h, w) = (img.len() as i32, img[0].len() as i32);
+    pattern
+        .iter()
+        .map(|&(dy1, dx1, dy2, dx2)| {
+            let y1 = (center.0 + dy1).clamp(0, h - 1) as usize;
+            let x1 = (center.1 + dx1).clamp(0, w - 1) as usize;
+            let y2 = (center.0 + dy2).clamp(0, h - 1) as usize;
+            let x2 = (center.1 + dx2).clamp(0, w - 1) as usize;
+            if img[y1][x1] < img[y2][x2] { 1 } else { 0 }
+        })
+        .collect()
+}
+
+fn hamming_distance(a: &[i32], b: &[i32]) -> usize {
+    a.iter().zip(b).filter(|(x, y)| x != y).count()
+}
+
+// 各記述子について最も近い相手をハミング距離で総当たり探索する
+// 相手が無い場合は (i, -1, 無限大) を返す
+fn match_descriptors(
+    desc_a: &[Vec<i32>],
+    desc_b: &[Vec<i32>],
+) -> Vec<(usize, i32, f64)> {
+    desc_a
+        .iter()
+        .enumerate()
+        .map(|(i, da)| {
+            let (mut best_j, mut best_dist) = (-1, f64::INFINITY);
+            for (j, db) in desc_b.iter().enumerate() {
+                let d = hamming_distance(da, db) as f64;
+                if d < best_dist {
+                    best_dist = d;
+                    best_j = j as i32;
+                }
+            }
+            (i, best_j, best_dist)
+        })
+        .collect()
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// 3x3近傍の8方向の輝度差で簡易的にコーナーらしさを判定する
+static bool IsFastCorner(double[][] img, int y, int x, double threshold = 20.0)
+{
+    int h = img.Length, w = img[0].Length;
+    if (y - 1 < 0 || y + 1 >= h || x - 1 < 0 || x + 1 >= w) return false;
+    double center = img[y][x];
+    double[] ring =
+    {
+        img[y - 1][x], img[y - 1][x + 1], img[y][x + 1], img[y + 1][x + 1],
+        img[y + 1][x], img[y + 1][x - 1], img[y][x - 1], img[y - 1][x - 1],
+    };
+    int brighter = 0, darker = 0;
+    foreach (double v in ring)
+    {
+        if (v - center > threshold) brighter++;
+        if (center - v > threshold) darker++;
+    }
+    return brighter >= 6 || darker >= 6;
+}
+
+static List<(int, int)> DetectFastKeypoints(double[][] img, double threshold = 20.0)
+{
+    var keypoints = new List<(int, int)>();
+    for (int y = 0; y < img.Length; y++)
+        for (int x = 0; x < img[0].Length; x++)
+            if (IsFastCorner(img, y, x, threshold)) keypoints.Add((y, x));
+    return keypoints;
+}
+
+// パッチ内で比較する画素ペアの相対座標を固定パターンとして生成する
+// 再現性のため、固定シードの小さな線形合同法を自前で回す
+static List<(int, int, int, int)> MakeBriefPattern(int patchSize, int nBits, uint seed = 42)
+{
+    uint state = seed;
+    int half = patchSize / 2;
+    int RandInt()
+    {
+        state = unchecked(state * 1664525u + 1013904223u);
+        return (int)((state >> 16) % (uint)(2 * half + 1)) - half;
+    }
+    var pattern = new List<(int, int, int, int)>();
+    for (int i = 0; i < nBits; i++)
+        pattern.Add((RandInt(), RandInt(), RandInt(), RandInt()));
+    return pattern;
+}
+
+static List<int> BriefDescriptor(
+    double[][] img, (int, int) center, List<(int, int, int, int)> pattern)
+{
+    int h = img.Length, w = img[0].Length;
+    var bits = new List<int>();
+    foreach (var (dy1, dx1, dy2, dx2) in pattern)
+    {
+        int y1 = Math.Min(Math.Max(center.Item1 + dy1, 0), h - 1);
+        int x1 = Math.Min(Math.Max(center.Item2 + dx1, 0), w - 1);
+        int y2 = Math.Min(Math.Max(center.Item1 + dy2, 0), h - 1);
+        int x2 = Math.Min(Math.Max(center.Item2 + dx2, 0), w - 1);
+        bits.Add(img[y1][x1] < img[y2][x2] ? 1 : 0);
+    }
+    return bits;
+}
+
+static int HammingDistance(List<int> a, List<int> b)
+{
+    int d = 0;
+    for (int i = 0; i < Math.Min(a.Count, b.Count); i++)
+        if (a[i] != b[i]) d++;
+    return d;
+}
+
+// 各記述子について最も近い相手をハミング距離で総当たり探索する
+// 相手が無い場合は (i, -1, 無限大) を返す
+static List<(int, int, double)> MatchDescriptors(
+    List<List<int>> descA, List<List<int>> descB)
+{
+    var matches = new List<(int, int, double)>();
+    for (int i = 0; i < descA.Count; i++)
+    {
+        int bestJ = -1;
+        double bestDist = double.PositiveInfinity;
+        for (int j = 0; j < descB.Count; j++)
+        {
+            int d = HammingDistance(descA[i], descB[j]);
+            if (d < bestDist) { bestDist = d; bestJ = j; }
+        }
+        matches.Add((i, bestJ, bestDist));
+    }
+    return matches;
+}
+```

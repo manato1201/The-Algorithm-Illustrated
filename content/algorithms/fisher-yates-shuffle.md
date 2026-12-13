@@ -85,3 +85,139 @@ const deck = Array.from({ length: 52 }, (_, i) => i);
 const shuffled = fisherYatesShuffledCopy(deck);
 console.log(shuffled);
 ```
+
+```cpp
+#include <cstdint>
+#include <utility>
+#include <vector>
+
+// 固定シードで再現できる小さな自前乱数(xorshift64*)
+struct SimpleRng {
+    std::uint64_t state;
+    explicit SimpleRng(std::uint64_t seed) : state(seed ? seed : 0x9E3779B97F4A7C15ULL) {}
+    std::uint64_t next_u64() {
+        state ^= state >> 12;
+        state ^= state << 25;
+        state ^= state >> 27;
+        return state * 2685821657736338717ULL;
+    }
+    // [0, bound) の一様な整数(偏りを避けるため棄却法)
+    std::uint64_t next_below(std::uint64_t bound) {
+        std::uint64_t rem = (UINT64_MAX % bound + 1) % bound;  // 2^64 mod bound
+        std::uint64_t r;
+        do {
+            r = next_u64();
+        } while (rem && r > UINT64_MAX - rem);
+        return r % bound;
+    }
+};
+
+// arrをその場でシャッフルし、同じ配列への参照を返す(破壊的)
+template <typename T>
+std::vector<T>& fisher_yates_shuffle(std::vector<T>& arr, SimpleRng& rng) {
+    for (int i = static_cast<int>(arr.size()) - 1; i > 0; i--) {
+        int j = static_cast<int>(rng.next_below(i + 1));  // [0, i] の一様な整数
+        std::swap(arr[i], arr[j]);
+    }
+    return arr;
+}
+
+// 元の配列を変更せず、シャッフル済みの新しい配列を返す
+template <typename T>
+std::vector<T> fisher_yates_shuffled_copy(const std::vector<T>& arr, SimpleRng& rng) {
+    std::vector<T> result = arr;
+    fisher_yates_shuffle(result, rng);
+    return result;
+}
+```
+
+```rust
+// 固定シードで再現できる小さな自前乱数(xorshift64*)
+struct SimpleRng {
+    state: u64,
+}
+
+impl SimpleRng {
+    fn new(seed: u64) -> Self {
+        SimpleRng { state: if seed == 0 { 0x9E3779B97F4A7C15 } else { seed } }
+    }
+
+    fn next_u64(&mut self) -> u64 {
+        self.state ^= self.state >> 12;
+        self.state ^= self.state << 25;
+        self.state ^= self.state >> 27;
+        self.state.wrapping_mul(2685821657736338717)
+    }
+
+    // [0, bound) の一様な整数(偏りを避けるため棄却法)
+    fn next_below(&mut self, bound: u64) -> u64 {
+        let rem = (u64::MAX % bound + 1) % bound; // 2^64 mod bound
+        loop {
+            let r = self.next_u64();
+            if rem == 0 || r <= u64::MAX - rem {
+                return r % bound;
+            }
+        }
+    }
+}
+
+// arrをその場でシャッフルする(破壊的)
+fn fisher_yates_shuffle<T>(arr: &mut [T], rng: &mut SimpleRng) {
+    for i in (1..arr.len()).rev() {
+        let j = rng.next_below(i as u64 + 1) as usize; // [0, i] の一様な整数
+        arr.swap(i, j);
+    }
+}
+
+// 元の配列を変更せず、シャッフル済みの新しい配列を返す
+fn fisher_yates_shuffled_copy<T: Clone>(arr: &[T], rng: &mut SimpleRng) -> Vec<T> {
+    let mut result = arr.to_vec();
+    fisher_yates_shuffle(&mut result, rng);
+    result
+}
+```
+
+```csharp
+// 固定シードで再現できる小さな自前乱数(xorshift64*)
+public class SimpleRng
+{
+    private ulong _state;
+    public SimpleRng(ulong seed) { _state = seed == 0 ? 0x9E3779B97F4A7C15UL : seed; }
+
+    public ulong NextU64()
+    {
+        _state ^= _state >> 12;
+        _state ^= _state << 25;
+        _state ^= _state >> 27;
+        return _state * 2685821657736338717UL;
+    }
+
+    // [0, bound) の一様な整数(偏りを避けるため棄却法)
+    public ulong NextBelow(ulong bound)
+    {
+        ulong rem = (ulong.MaxValue % bound + 1) % bound; // 2^64 mod bound
+        while (true)
+        {
+            ulong r = NextU64();
+            if (rem == 0 || r <= ulong.MaxValue - rem) return r % bound;
+        }
+    }
+}
+
+// arrをその場でシャッフルし、同じ配列を返す(破壊的)
+public static T[] FisherYatesShuffle<T>(T[] arr, SimpleRng rng)
+{
+    for (int i = arr.Length - 1; i > 0; i--)
+    {
+        int j = (int)rng.NextBelow((ulong)(i + 1)); // [0, i] の一様な整数
+        (arr[i], arr[j]) = (arr[j], arr[i]);
+    }
+    return arr;
+}
+
+// 元の配列を変更せず、シャッフル済みの新しい配列を返す
+public static T[] FisherYatesShuffledCopy<T>(T[] arr, SimpleRng rng)
+{
+    return FisherYatesShuffle((T[])arr.Clone(), rng);
+}
+```

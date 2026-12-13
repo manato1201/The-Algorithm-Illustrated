@@ -115,3 +115,177 @@ class ORSet<T> {
   }
 }
 ```
+
+```cpp
+#include <set>
+#include <string>
+#include <utility>
+
+template <typename T>
+class ORSet {
+public:
+    using Tag = std::pair<std::string, long long>;
+
+    std::string node_id;
+    std::set<std::pair<T, Tag>> added;
+    std::set<Tag> removed;
+
+    explicit ORSet(std::string nodeId) : node_id(std::move(nodeId)) {}
+
+    void add(const T& value) {
+        added.insert({value, newTag()});
+    }
+
+    void remove(const T& value) {
+        // 現在このノードが観測できているタグだけを削除対象にする
+        for (const auto& [v, tag] : added) {
+            if (v == value) removed.insert(tag);
+        }
+    }
+
+    bool contains(const T& value) const {
+        for (const auto& [v, tag] : added) {
+            if (v == value && !removed.count(tag)) return true;
+        }
+        return false;
+    }
+
+    std::set<T> values() const {
+        std::set<T> result;
+        for (const auto& [v, tag] : added) {
+            if (!removed.count(tag)) result.insert(v);
+        }
+        return result;
+    }
+
+    void merge(const ORSet& other) {
+        // 追加済み集合・削除済みタグ集合それぞれの和集合を取るだけでよい
+        added.insert(other.added.begin(), other.added.end());
+        removed.insert(other.removed.begin(), other.removed.end());
+    }
+
+private:
+    long long counter_ = 0;
+
+    Tag newTag() { return {node_id, counter_++}; }
+};
+```
+
+```rust
+use std::collections::HashSet;
+use std::hash::Hash;
+
+pub struct OrSet<T> {
+    pub node_id: String,
+    counter: u64,
+    pub added: HashSet<(T, (String, u64))>,
+    pub removed: HashSet<(String, u64)>,
+}
+
+impl<T: Clone + Eq + Hash> OrSet<T> {
+    pub fn new(node_id: &str) -> Self {
+        OrSet {
+            node_id: node_id.to_string(),
+            counter: 0,
+            added: HashSet::new(),
+            removed: HashSet::new(),
+        }
+    }
+
+    fn new_tag(&mut self) -> (String, u64) {
+        let tag = (self.node_id.clone(), self.counter);
+        self.counter += 1;
+        tag
+    }
+
+    pub fn add(&mut self, value: T) {
+        let tag = self.new_tag();
+        self.added.insert((value, tag));
+    }
+
+    pub fn remove(&mut self, value: &T) {
+        // 現在このノードが観測できているタグだけを削除対象にする
+        let tags: Vec<_> = self
+            .added
+            .iter()
+            .filter(|(v, _)| v == value)
+            .map(|(_, tag)| tag.clone())
+            .collect();
+        self.removed.extend(tags);
+    }
+
+    pub fn contains(&self, value: &T) -> bool {
+        self.added
+            .iter()
+            .any(|(v, tag)| v == value && !self.removed.contains(tag))
+    }
+
+    pub fn values(&self) -> HashSet<T> {
+        self.added
+            .iter()
+            .filter(|(_, tag)| !self.removed.contains(tag))
+            .map(|(v, _)| v.clone())
+            .collect()
+    }
+
+    pub fn merge(&mut self, other: &OrSet<T>) {
+        // 追加済み集合・削除済みタグ集合それぞれの和集合を取るだけでよい
+        self.added.extend(other.added.iter().cloned());
+        self.removed.extend(other.removed.iter().cloned());
+    }
+}
+```
+
+```csharp
+using System.Collections.Generic;
+
+class OrSet<T>
+{
+    public string NodeId { get; }
+    private long _counter;
+    public HashSet<(T, (string, long))> Added { get; } = new();
+    public HashSet<(string, long)> Removed { get; } = new();
+
+    public OrSet(string nodeId) => NodeId = nodeId;
+
+    private (string, long) NewTag() => (NodeId, _counter++);
+
+    public void Add(T value) => Added.Add((value, NewTag()));
+
+    public void Remove(T value)
+    {
+        // 現在このノードが観測できているタグだけを削除対象にする
+        foreach (var (v, tag) in Added)
+        {
+            if (EqualityComparer<T>.Default.Equals(v, value)) Removed.Add(tag);
+        }
+    }
+
+    public bool Contains(T value)
+    {
+        foreach (var (v, tag) in Added)
+        {
+            if (EqualityComparer<T>.Default.Equals(v, value) && !Removed.Contains(tag))
+                return true;
+        }
+        return false;
+    }
+
+    public HashSet<T> Values()
+    {
+        var result = new HashSet<T>();
+        foreach (var (v, tag) in Added)
+        {
+            if (!Removed.Contains(tag)) result.Add(v);
+        }
+        return result;
+    }
+
+    public void Merge(OrSet<T> other)
+    {
+        // 追加済み集合・削除済みタグ集合それぞれの和集合を取るだけでよい
+        Added.UnionWith(other.Added);
+        Removed.UnionWith(other.Removed);
+    }
+}
+```

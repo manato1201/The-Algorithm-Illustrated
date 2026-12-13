@@ -144,3 +144,221 @@ function gradientBoostingPredict(
   return f0 + stumps.reduce((sum, stump) => sum + learningRate * stumpPredict(stump, x), 0);
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <limits>
+#include <utility>
+#include <vector>
+
+struct Stump {
+    int feature;
+    double threshold, leftValue, rightValue;
+};
+
+// 1特徴・1閾値で残差を最もよく分割する決定株を、二乗誤差最小化で探す
+Stump bestSplit(const std::vector<std::vector<double>>& X,
+                const std::vector<double>& residuals) {
+    int n = (int)X.size(), d = (int)X[0].size();
+    double bestSse = std::numeric_limits<double>::infinity();
+    Stump best{0, 0.0, 0.0, 0.0};
+    for (int f = 0; f < d; f++) {
+        std::vector<double> thresholds;
+        for (auto& row : X) thresholds.push_back(row[f]);
+        std::sort(thresholds.begin(), thresholds.end());
+        thresholds.erase(std::unique(thresholds.begin(), thresholds.end()), thresholds.end());
+        for (double threshold : thresholds) {
+            double leftSum = 0, rightSum = 0;
+            int leftCount = 0, rightCount = 0;
+            for (int i = 0; i < n; i++)
+                if (X[i][f] <= threshold) { leftSum += residuals[i]; leftCount++; }
+                else { rightSum += residuals[i]; rightCount++; }
+            if (leftCount == 0 || rightCount == 0) continue;
+            double leftVal = leftSum / leftCount, rightVal = rightSum / rightCount, sse = 0;
+            for (int i = 0; i < n; i++) {
+                double diff = residuals[i] - (X[i][f] <= threshold ? leftVal : rightVal);
+                sse += diff * diff;
+            }
+            if (sse < bestSse) { bestSse = sse; best = {f, threshold, leftVal, rightVal}; }
+        }
+    }
+    return best;
+}
+
+double stumpPredict(const Stump& stump, const std::vector<double>& x) {
+    return x[stump.feature] <= stump.threshold ? stump.leftValue : stump.rightValue;
+}
+
+std::pair<double, std::vector<Stump>> gradientBoostingTrain(
+    const std::vector<std::vector<double>>& X, const std::vector<double>& y,
+    int nEstimators = 50, double learningRate = 0.1) {
+    int n = (int)X.size();
+    double f0 = 0;
+    for (double v : y) f0 += v;
+    f0 /= n;  // 初期モデルは目的変数の平均
+    std::vector<double> predictions(n, f0);
+    std::vector<Stump> stumps;
+    for (int t = 0; t < nEstimators; t++) {
+        std::vector<double> residuals(n);
+        for (int i = 0; i < n; i++) residuals[i] = y[i] - predictions[i];  // 残差
+        Stump stump = bestSplit(X, residuals);
+        stumps.push_back(stump);
+        for (int i = 0; i < n; i++) predictions[i] += learningRate * stumpPredict(stump, X[i]);
+    }
+    return {f0, stumps};
+}
+
+double gradientBoostingPredict(double f0, const std::vector<Stump>& stumps,
+                               const std::vector<double>& x, double learningRate = 0.1) {
+    double sum = f0;
+    for (auto& stump : stumps) sum += learningRate * stumpPredict(stump, x);
+    return sum;
+}
+```
+
+```rust
+#[derive(Clone, Copy)]
+struct Stump {
+    feature: usize,
+    threshold: f64,
+    left_value: f64,
+    right_value: f64,
+}
+
+// 1特徴・1閾値で残差を最もよく分割する決定株を、二乗誤差最小化で探す
+fn best_split(x: &[Vec<f64>], residuals: &[f64]) -> Stump {
+    let (n, d) = (x.len(), x[0].len());
+    let mut best_sse = f64::INFINITY;
+    let mut best = Stump { feature: 0, threshold: 0.0, left_value: 0.0, right_value: 0.0 };
+    for f in 0..d {
+        let mut thresholds: Vec<f64> = x.iter().map(|row| row[f]).collect();
+        thresholds.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        thresholds.dedup();
+        for threshold in thresholds {
+            let (mut left_sum, mut right_sum) = (0.0, 0.0);
+            let (mut left_count, mut right_count) = (0usize, 0usize);
+            for i in 0..n {
+                if x[i][f] <= threshold { left_sum += residuals[i]; left_count += 1; }
+                else { right_sum += residuals[i]; right_count += 1; }
+            }
+            if left_count == 0 || right_count == 0 { continue; }
+            let left_val = left_sum / left_count as f64;
+            let right_val = right_sum / right_count as f64;
+            let mut sse = 0.0;
+            for i in 0..n {
+                let diff = residuals[i] - if x[i][f] <= threshold { left_val } else { right_val };
+                sse += diff * diff;
+            }
+            if sse < best_sse {
+                best_sse = sse;
+                best = Stump { feature: f, threshold, left_value: left_val, right_value: right_val };
+            }
+        }
+    }
+    best
+}
+
+fn stump_predict(stump: &Stump, x: &[f64]) -> f64 {
+    if x[stump.feature] <= stump.threshold { stump.left_value } else { stump.right_value }
+}
+
+fn gradient_boosting_train(
+    x: &[Vec<f64>], y: &[f64], n_estimators: usize, learning_rate: f64,
+) -> (f64, Vec<Stump>) {
+    let n = x.len();
+    let f0 = y.iter().sum::<f64>() / n as f64; // 初期モデルは目的変数の平均
+    let mut predictions = vec![f0; n];
+    let mut stumps = Vec::new();
+    for _ in 0..n_estimators {
+        // 二乗誤差損失の負の勾配=残差
+        let residuals: Vec<f64> = (0..n).map(|i| y[i] - predictions[i]).collect();
+        let stump = best_split(x, &residuals);
+        stumps.push(stump);
+        for i in 0..n { predictions[i] += learning_rate * stump_predict(&stump, &x[i]); }
+    }
+    (f0, stumps)
+}
+
+fn gradient_boosting_predict(f0: f64, stumps: &[Stump], x: &[f64], learning_rate: f64) -> f64 {
+    f0 + stumps.iter().map(|s| learning_rate * stump_predict(s, x)).sum::<f64>()
+}
+```
+
+```csharp
+using System.Collections.Generic;
+
+static class GradientBoosting
+{
+    public struct Stump
+    {
+        public int Feature;
+        public double Threshold, LeftValue, RightValue;
+    }
+
+    // 1特徴・1閾値で残差を最もよく分割する決定株を、二乗誤差最小化で探す
+    static Stump BestSplit(List<List<double>> X, List<double> residuals)
+    {
+        int n = X.Count, d = X[0].Count;
+        double bestSse = double.PositiveInfinity;
+        var best = new Stump();
+        for (int f = 0; f < d; f++)
+        {
+            var thresholds = new SortedSet<double>();
+            foreach (var row in X) thresholds.Add(row[f]);
+            foreach (double threshold in thresholds)
+            {
+                double leftSum = 0, rightSum = 0;
+                int leftCount = 0, rightCount = 0;
+                for (int i = 0; i < n; i++)
+                    if (X[i][f] <= threshold) { leftSum += residuals[i]; leftCount++; }
+                    else { rightSum += residuals[i]; rightCount++; }
+                if (leftCount == 0 || rightCount == 0) continue;
+                double leftVal = leftSum / leftCount, rightVal = rightSum / rightCount, sse = 0;
+                for (int i = 0; i < n; i++)
+                {
+                    double diff = residuals[i] - (X[i][f] <= threshold ? leftVal : rightVal);
+                    sse += diff * diff;
+                }
+                if (sse < bestSse)
+                {
+                    bestSse = sse;
+                    best = new Stump { Feature = f, Threshold = threshold, LeftValue = leftVal, RightValue = rightVal };
+                }
+            }
+        }
+        return best;
+    }
+
+    static double StumpPredict(Stump stump, List<double> x) =>
+        x[stump.Feature] <= stump.Threshold ? stump.LeftValue : stump.RightValue;
+
+    public static (double, List<Stump>) Train(
+        List<List<double>> X, List<double> y, int nEstimators = 50, double learningRate = 0.1)
+    {
+        int n = X.Count;
+        double f0 = 0;
+        foreach (double v in y) f0 += v;
+        f0 /= n; // 初期モデルは目的変数の平均
+        var predictions = new double[n];
+        for (int i = 0; i < n; i++) predictions[i] = f0;
+        var stumps = new List<Stump>();
+        for (int t = 0; t < nEstimators; t++)
+        {
+            var residuals = new List<double>();
+            for (int i = 0; i < n; i++) residuals.Add(y[i] - predictions[i]); // 残差
+            var stump = BestSplit(X, residuals);
+            stumps.Add(stump);
+            for (int i = 0; i < n; i++) predictions[i] += learningRate * StumpPredict(stump, X[i]);
+        }
+        return (f0, stumps);
+    }
+
+    public static double Predict(
+        double f0, List<Stump> stumps, List<double> x, double learningRate = 0.1)
+    {
+        double sum = f0;
+        foreach (var stump in stumps) sum += learningRate * StumpPredict(stump, x);
+        return sum;
+    }
+}
+```

@@ -109,3 +109,146 @@ const ivs: Interval[] = [
 ];
 console.log(linearScan(ivs, 2));
 ```
+
+```cpp
+#include <algorithm>
+#include <map>
+#include <optional>
+#include <string>
+#include <tuple>
+#include <utility>
+#include <vector>
+// intervals: (名前, 開始, 終了)。戻り値は {名前: レジスタ番号、退避なら無し(spill)}
+std::map<std::string, std::optional<int>> linearScan(
+    std::vector<std::tuple<std::string, int, int>> intervals, int numRegisters) {
+    std::stable_sort(intervals.begin(), intervals.end(),
+                     [](const auto& a, const auto& b) { return std::get<1>(a) < std::get<1>(b); });
+    std::vector<int> freeRegs;
+    for (int i = 0; i < numRegisters; i++) freeRegs.push_back(i);
+    std::vector<std::pair<int, std::string>> active;  // (終了, 名前)を終了の昇順で保持
+    std::map<std::string, int> reg;
+    std::map<std::string, std::optional<int>> result;
+    for (const auto& [name, start, end] : intervals) {
+        // 期限切れの区間を取り除き、レジスタを解放する
+        while (!active.empty() && active.front().first < start) {
+            freeRegs.push_back(reg[active.front().second]);
+            active.erase(active.begin());
+        }
+        if (!freeRegs.empty()) {
+            reg[name] = freeRegs.front();
+            freeRegs.erase(freeRegs.begin());
+            result[name] = reg[name];
+        } else {
+            // 終了が最も遠い区間を追い出す
+            auto [farEnd, farName] = active.back();
+            if (farEnd > end) {
+                reg[name] = reg[farName];
+                result[name] = reg[name];
+                result[farName] = std::nullopt;  // spill
+                active.pop_back();
+            } else {
+                result[name] = std::nullopt;  // spill
+                continue;
+            }
+        }
+        active.emplace_back(end, name);
+        std::stable_sort(active.begin(), active.end());
+    }
+    return result;
+}
+```
+
+```rust
+use std::collections::HashMap;
+// intervals: (名前, 開始, 終了)。戻り値は {名前: レジスタ番号、退避ならNone(spill)}
+fn linear_scan(intervals: &[(String, i64, i64)],
+    num_registers: usize) -> HashMap<String, Option<usize>> {
+    let mut intervals = intervals.to_vec();
+    intervals.sort_by_key(|iv| iv.1); // 安定ソート(Python版と同じ)
+    let mut free: Vec<usize> = (0..num_registers).collect();
+    let mut active: Vec<(i64, String)> = Vec::new(); // (終了, 名前)を終了の昇順で保持
+    let mut reg: HashMap<String, usize> = HashMap::new();
+    let mut result: HashMap<String, Option<usize>> = HashMap::new();
+    for (name, start, end) in intervals {
+        // 期限切れの区間を取り除き、レジスタを解放する
+        while !active.is_empty() && active[0].0 < start {
+            let (_, done) = active.remove(0);
+            free.push(reg[&done]);
+        }
+        if !free.is_empty() {
+            let r = free.remove(0);
+            reg.insert(name.clone(), r);
+            result.insert(name.clone(), Some(r));
+        } else {
+            // 終了が最も遠い区間を追い出す
+            let (far_end, far_name) = active.last().unwrap().clone();
+            if far_end > end {
+                let r = reg[&far_name];
+                reg.insert(name.clone(), r);
+                result.insert(name.clone(), Some(r));
+                result.insert(far_name, None); // spill
+                active.pop();
+            } else {
+                result.insert(name, None); // spill
+                continue;
+            }
+        }
+        active.push((end, name));
+        active.sort();
+    }
+    result
+}
+```
+
+```csharp
+using System.Collections.Generic;
+using System.Linq;
+record Interval(string Name, int Start, int End);
+static class LinearScan
+{
+    // 戻り値は {名前: レジスタ番号、退避ならnull(spill)}
+    public static Dictionary<string, int?> Run(List<Interval> intervals, int numRegisters)
+    {
+        var sorted = intervals.OrderBy(iv => iv.Start).ToList(); // 安定ソート
+        var free = Enumerable.Range(0, numRegisters).ToList();
+        var active = new List<(int End, string Name)>(); // 終了の昇順で保持
+        var reg = new Dictionary<string, int>();
+        var result = new Dictionary<string, int?>();
+        foreach (var (name, start, end) in sorted)
+        {
+            // 期限切れの区間を取り除き、レジスタを解放する
+            while (active.Count > 0 && active[0].End < start)
+            {
+                free.Add(reg[active[0].Name]);
+                active.RemoveAt(0);
+            }
+            if (free.Count > 0)
+            {
+                reg[name] = free[0];
+                free.RemoveAt(0);
+                result[name] = reg[name];
+            }
+            else
+            {
+                // 終了が最も遠い区間を追い出す
+                var (farEnd, farName) = active[^1];
+                if (farEnd > end)
+                {
+                    reg[name] = reg[farName];
+                    result[name] = reg[name];
+                    result[farName] = null; // spill
+                    active.RemoveAt(active.Count - 1);
+                }
+                else
+                {
+                    result[name] = null; // spill
+                    continue;
+                }
+            }
+            active.Add((end, name));
+            active = active.OrderBy(a => a.End).ToList();
+        }
+        return result;
+    }
+}
+```

@@ -128,3 +128,144 @@ function aLawDecode(byteIn: number): number {
   return sign * x;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+
+const double MU = 255;
+const double A = 87.6;
+
+int muLawEncode(double x) {
+    x = std::max(-1.0, std::min(1.0, x));
+    int sign = x >= 0 ? 1 : -1;
+    double magnitude = std::log1p(MU * std::abs(x)) / std::log1p(MU);
+    int quantized = (int)std::nearbyint(magnitude * 127); // Python版の偶数丸め
+    return (sign > 0 ? 0 : 0x80) | (127 - quantized);
+}
+
+double muLawDecode(int byte) {
+    byte ^= 0xFF;
+    int sign = (byte & 0x80) == 0 ? 1 : -1;
+    double magnitude = (byte & 0x7F) / 127.0;
+    return sign * (1.0 / MU) * (std::pow(1 + MU, magnitude) - 1);
+}
+
+int aLawEncode(double x) {
+    x = std::max(-1.0, std::min(1.0, x));
+    int sign = x >= 0 ? 1 : -1;
+    double ax = std::abs(x);
+    double magnitude = ax < 1 / A ? A * ax / (1 + std::log(A))
+                                  : (1 + std::log(A * ax)) / (1 + std::log(A));
+    int quantized = (int)std::nearbyint(magnitude * 127);
+    int byte = (sign > 0 ? 0 : 0x80) | quantized;
+    return byte ^ 0x55;
+}
+
+double aLawDecode(int byte) {
+    byte ^= 0x55;
+    int sign = (byte & 0x80) == 0 ? 1 : -1;
+    double magnitude = (byte & 0x7F) / 127.0;
+    double lnA = std::log(A);
+    double x = magnitude < 1 / (1 + lnA) ? magnitude * (1 + lnA) / A
+                                         : std::exp(magnitude * (1 + lnA) - 1) / A;
+    return sign * x;
+}
+```
+
+```rust
+const MU: f64 = 255.0;
+const A: f64 = 87.6;
+
+fn mu_law_encode(x: f64) -> i32 {
+    let x = x.clamp(-1.0, 1.0);
+    let sign = if x >= 0.0 { 1 } else { -1 };
+    let magnitude = (MU * x.abs()).ln_1p() / MU.ln_1p();
+    // Python版のround(偶数丸め)に合わせる
+    let quantized = (magnitude * 127.0).round_ties_even() as i32;
+    (if sign > 0 { 0 } else { 0x80 }) | (127 - quantized)
+}
+
+fn mu_law_decode(byte: i32) -> f64 {
+    let byte = byte ^ 0xFF;
+    let sign = if byte & 0x80 == 0 { 1.0 } else { -1.0 };
+    let magnitude = (byte & 0x7F) as f64 / 127.0;
+    sign * (1.0 / MU) * ((1.0 + MU).powf(magnitude) - 1.0)
+}
+
+fn a_law_encode(x: f64) -> i32 {
+    let x = x.clamp(-1.0, 1.0);
+    let sign = if x >= 0.0 { 1 } else { -1 };
+    let ax = x.abs();
+    let magnitude = if ax < 1.0 / A {
+        A * ax / (1.0 + A.ln())
+    } else {
+        (1.0 + (A * ax).ln()) / (1.0 + A.ln())
+    };
+    let quantized = (magnitude * 127.0).round_ties_even() as i32;
+    let byte = (if sign > 0 { 0 } else { 0x80 }) | quantized;
+    byte ^ 0x55
+}
+
+fn a_law_decode(byte: i32) -> f64 {
+    let byte = byte ^ 0x55;
+    let sign = if byte & 0x80 == 0 { 1.0 } else { -1.0 };
+    let magnitude = (byte & 0x7F) as f64 / 127.0;
+    let ln_a = A.ln();
+    let x = if magnitude < 1.0 / (1.0 + ln_a) {
+        magnitude * (1.0 + ln_a) / A
+    } else {
+        (magnitude * (1.0 + ln_a) - 1.0).exp() / A
+    };
+    sign * x
+}
+```
+
+```csharp
+using System;
+
+const double Mu = 255;
+const double ALawA = 87.6;
+
+static int MuLawEncode(double x)
+{
+    x = Math.Max(-1.0, Math.Min(1.0, x));
+    int sign = x >= 0 ? 1 : -1;
+    double magnitude = Math.Log(1 + Mu * Math.Abs(x)) / Math.Log(1 + Mu);
+    int quantized = (int)Math.Round(magnitude * 127); // 既定の偶数丸めでPython版と一致
+    return (sign > 0 ? 0 : 0x80) | (127 - quantized);
+}
+
+static double MuLawDecode(int byteIn)
+{
+    int b = byteIn ^ 0xFF;
+    int sign = (b & 0x80) == 0 ? 1 : -1;
+    double magnitude = (b & 0x7F) / 127.0;
+    return sign * (1.0 / Mu) * (Math.Pow(1 + Mu, magnitude) - 1);
+}
+
+static int ALawEncode(double x)
+{
+    x = Math.Max(-1.0, Math.Min(1.0, x));
+    int sign = x >= 0 ? 1 : -1;
+    double ax = Math.Abs(x);
+    double magnitude = ax < 1 / ALawA
+        ? ALawA * ax / (1 + Math.Log(ALawA))
+        : (1 + Math.Log(ALawA * ax)) / (1 + Math.Log(ALawA));
+    int quantized = (int)Math.Round(magnitude * 127);
+    int b = (sign > 0 ? 0 : 0x80) | quantized;
+    return b ^ 0x55;
+}
+
+static double ALawDecode(int byteIn)
+{
+    int b = byteIn ^ 0x55;
+    int sign = (b & 0x80) == 0 ? 1 : -1;
+    double magnitude = (b & 0x7F) / 127.0;
+    double lnA = Math.Log(ALawA);
+    double x = magnitude < 1 / (1 + lnA)
+        ? magnitude * (1 + lnA) / ALawA
+        : Math.Exp(magnitude * (1 + lnA) - 1) / ALawA;
+    return sign * x;
+}
+```

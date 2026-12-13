@@ -135,3 +135,174 @@ class BspSimulator {
   }
 }
 ```
+
+```cpp
+#include <map>
+#include <vector>
+
+struct BspNode {
+    int node_id;
+    long long value;
+    long long known_sum;
+    std::vector<long long> inbox;
+    std::map<int, long long> outbox;
+};
+
+class BspSimulator {
+public:
+    std::vector<BspNode> nodes;
+    int superstep_count = 0;
+
+    explicit BspSimulator(const std::vector<long long>& initial_values)
+        : num_nodes_(static_cast<int>(initial_values.size())) {
+        for (int i = 0; i < num_nodes_; ++i)
+            nodes.push_back({i, initial_values[i], initial_values[i], {}, {}});
+    }
+
+    void run_superstep() {
+        // 1) 計算フェーズ: known_sumを隣(リング上の次)へ送る準備をする
+        for (auto& node : nodes)
+            node.outbox = {{(node.node_id + 1) % num_nodes_, node.known_sum}};
+        // 2) 通信フェーズ: 送信する(受信側にはまだ反映されない)
+        std::vector<std::vector<long long>> pending(num_nodes_);
+        for (const auto& node : nodes)
+            for (const auto& [dest, msg] : node.outbox) pending[dest].push_back(msg);
+        // 3) バリア: 全メッセージが出揃ってから一斉に反映する
+        for (auto& node : nodes) {
+            node.inbox = pending[node.node_id];
+            for (long long msg : node.inbox) node.known_sum += msg;
+            node.inbox.clear();
+        }
+        ++superstep_count;
+    }
+
+    int run_until_converged(int max_supersteps) {
+        long long total = 0;
+        for (const auto& n : nodes) total += n.value;
+        for (int i = 0; i < max_supersteps; ++i) {
+            run_superstep();
+            bool done = true;
+            for (const auto& n : nodes) done = done && n.known_sum == total;
+            if (done) break;
+        }
+        return superstep_count;
+    }
+
+private:
+    int num_nodes_;
+};
+```
+
+```rust
+use std::collections::HashMap;
+
+struct BspNode {
+    node_id: usize,
+    value: i64,
+    known_sum: i64,
+    inbox: Vec<i64>,
+    outbox: HashMap<usize, i64>,
+}
+
+struct BspSimulator {
+    nodes: Vec<BspNode>,
+    num_nodes: usize,
+    superstep_count: usize,
+}
+
+impl BspSimulator {
+    fn new(initial_values: &[i64]) -> Self {
+        let nodes = initial_values.iter().enumerate().map(|(i, &v)| BspNode {
+            node_id: i, value: v, known_sum: v, inbox: Vec::new(), outbox: HashMap::new(),
+        }).collect();
+        BspSimulator { nodes, num_nodes: initial_values.len(), superstep_count: 0 }
+    }
+
+    fn run_superstep(&mut self) {
+        // 1) 計算フェーズ: known_sumを隣(リング上の次)へ送る準備をする
+        for node in &mut self.nodes {
+            let next_id = (node.node_id + 1) % self.num_nodes;
+            node.outbox = HashMap::from([(next_id, node.known_sum)]);
+        }
+        // 2) 通信フェーズ: 送信する(受信側にはまだ反映されない)
+        let mut pending: Vec<Vec<i64>> = vec![Vec::new(); self.num_nodes];
+        for node in &self.nodes {
+            for (&dest, &msg) in &node.outbox { pending[dest].push(msg); }
+        }
+        // 3) バリア: 全メッセージが出揃ってから一斉に反映する
+        for node in &mut self.nodes {
+            node.inbox = pending[node.node_id].clone();
+            for &msg in &node.inbox { node.known_sum += msg; }
+            node.inbox.clear();
+        }
+        self.superstep_count += 1;
+    }
+
+    fn run_until_converged(&mut self, max_supersteps: usize) -> usize {
+        let total: i64 = self.nodes.iter().map(|n| n.value).sum();
+        for _ in 0..max_supersteps {
+            self.run_superstep();
+            if self.nodes.iter().all(|n| n.known_sum == total) { break; }
+        }
+        self.superstep_count
+    }
+}
+```
+
+```csharp
+using System.Collections.Generic;
+using System.Linq;
+
+class BspNode
+{
+    public int NodeId;
+    public long Value;
+    public long KnownSum;
+    public List<long> Inbox = new();
+    public Dictionary<int, long> Outbox = new();
+    public BspNode(int nodeId, long value) { NodeId = nodeId; Value = value; KnownSum = value; }
+}
+
+class BspSimulator
+{
+    public List<BspNode> Nodes;
+    public int SuperstepCount;
+    private readonly int _numNodes;
+
+    public BspSimulator(List<long> initialValues)
+    {
+        _numNodes = initialValues.Count;
+        Nodes = initialValues.Select((v, i) => new BspNode(i, v)).ToList();
+    }
+
+    public void RunSuperstep()
+    {
+        // 1) 計算フェーズ: KnownSumを隣(リング上の次)へ送る準備をする
+        foreach (var node in Nodes)
+            node.Outbox = new Dictionary<int, long> { [(node.NodeId + 1) % _numNodes] = node.KnownSum };
+        // 2) 通信フェーズ: 送信する(受信側にはまだ反映されない)
+        var pending = Enumerable.Range(0, _numNodes).Select(_ => new List<long>()).ToList();
+        foreach (var node in Nodes)
+            foreach (var (dest, msg) in node.Outbox) pending[dest].Add(msg);
+        // 3) バリア: 全メッセージが出揃ってから一斉に反映する
+        foreach (var node in Nodes)
+        {
+            node.Inbox = pending[node.NodeId];
+            foreach (long msg in node.Inbox) node.KnownSum += msg;
+            node.Inbox = new List<long>();
+        }
+        SuperstepCount++;
+    }
+
+    public int RunUntilConverged(int maxSupersteps)
+    {
+        long total = Nodes.Sum(n => n.Value);
+        for (int i = 0; i < maxSupersteps; i++)
+        {
+            RunSuperstep();
+            if (Nodes.All(n => n.KnownSum == total)) break;
+        }
+        return SuperstepCount;
+    }
+}
+```

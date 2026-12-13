@@ -108,3 +108,139 @@ const rpsPayoff = [
 const { rowStrategy } = solveZeroSumMWU(rpsPayoff);
 console.log(rowStrategy); // おおよそ [1/3, 1/3, 1/3] に収束する
 ```
+
+```cpp
+#include <cmath>
+#include <numeric>
+#include <utility>
+#include <vector>
+
+// 乗算重み更新法(Multiplicative Weights Update)で二人零和ゲームの近似混合戦略を求める。
+// payoff[i][j]: 行プレイヤーの手iと列プレイヤーの手jに対する行プレイヤーの利得
+std::pair<std::vector<double>, std::vector<double>> solve_zero_sum_mwu(
+    const std::vector<std::vector<double>>& payoff, int iterations = 5000, double eta = 0.05) {
+    std::size_t n_rows = payoff.size();
+    std::size_t n_cols = payoff[0].size();
+    std::vector<double> row_weights(n_rows, 1.0);
+    std::vector<double> col_weights(n_cols, 1.0);
+    auto normalize = [](const std::vector<double>& w) {
+        double total = std::accumulate(w.begin(), w.end(), 0.0);
+        std::vector<double> probs(w.size());
+        for (std::size_t i = 0; i < w.size(); ++i) probs[i] = w[i] / total;
+        return probs;
+    };
+
+    for (int iter = 0; iter < iterations; ++iter) {
+        std::vector<double> row_probs = normalize(row_weights);
+        std::vector<double> col_probs = normalize(col_weights);
+
+        // 相手の現在の混合戦略に対する各手の期待利得で重みを更新する
+        std::vector<double> row_gain(n_rows, 0.0), col_loss(n_cols, 0.0);
+        for (std::size_t i = 0; i < n_rows; ++i) {
+            for (std::size_t j = 0; j < n_cols; ++j) {
+                row_gain[i] += payoff[i][j] * col_probs[j];
+                col_loss[j] += row_probs[i] * payoff[i][j];
+            }
+        }
+        for (std::size_t i = 0; i < n_rows; ++i) {
+            row_weights[i] *= std::exp(eta * row_gain[i]);
+        }
+        for (std::size_t j = 0; j < n_cols; ++j) {
+            col_weights[j] *= std::exp(-eta * col_loss[j]);  // 列は -payoff を最大化
+        }
+    }
+    return {normalize(row_weights), normalize(col_weights)};
+}
+```
+
+```rust
+// 乗算重み更新法(Multiplicative Weights Update)で二人零和ゲームの近似混合戦略を求める。
+// payoff[i][j]: 行プレイヤーの手iと列プレイヤーの手jに対する行プレイヤーの利得
+fn solve_zero_sum_mwu(
+    payoff: &[Vec<f64>],
+    iterations: usize,
+    eta: f64,
+) -> (Vec<f64>, Vec<f64>) {
+    let n_rows = payoff.len();
+    let n_cols = payoff[0].len();
+    let mut row_weights = vec![1.0; n_rows];
+    let mut col_weights = vec![1.0; n_cols];
+    let normalize = |w: &[f64]| -> Vec<f64> {
+        let total: f64 = w.iter().sum();
+        w.iter().map(|v| v / total).collect()
+    };
+
+    for _ in 0..iterations {
+        let row_probs = normalize(&row_weights);
+        let col_probs = normalize(&col_weights);
+
+        // 相手の現在の混合戦略に対する各手の期待利得で重みを更新する
+        let mut row_gain = vec![0.0; n_rows];
+        let mut col_loss = vec![0.0; n_cols];
+        for i in 0..n_rows {
+            for j in 0..n_cols {
+                row_gain[i] += payoff[i][j] * col_probs[j];
+                col_loss[j] += row_probs[i] * payoff[i][j];
+            }
+        }
+        for i in 0..n_rows {
+            row_weights[i] *= (eta * row_gain[i]).exp();
+        }
+        for j in 0..n_cols {
+            col_weights[j] *= (-eta * col_loss[j]).exp(); // 列は -payoff を最大化
+        }
+    }
+    (normalize(&row_weights), normalize(&col_weights))
+}
+```
+
+```csharp
+using System;
+
+static class ZeroSumGameSolving
+{
+    // 乗算重み更新法(Multiplicative Weights Update)で二人零和ゲームの近似混合戦略を求める。
+    // payoff[i][j]: 行プレイヤーの手iと列プレイヤーの手jに対する行プレイヤーの利得
+    public static (double[] RowStrategy, double[] ColStrategy) SolveZeroSumMwu(
+        double[][] payoff, int iterations = 5000, double eta = 0.05)
+    {
+        int nRows = payoff.Length;
+        int nCols = payoff[0].Length;
+        var rowWeights = new double[nRows];
+        var colWeights = new double[nCols];
+        Array.Fill(rowWeights, 1.0);
+        Array.Fill(colWeights, 1.0);
+
+        static double[] Normalize(double[] w)
+        {
+            double total = 0;
+            foreach (double v in w) total += v;
+            var probs = new double[w.Length];
+            for (int i = 0; i < w.Length; i++) probs[i] = w[i] / total;
+            return probs;
+        }
+
+        for (int iter = 0; iter < iterations; iter++)
+        {
+            double[] rowProbs = Normalize(rowWeights);
+            double[] colProbs = Normalize(colWeights);
+
+            // 相手の現在の混合戦略に対する各手の期待利得で重みを更新する
+            var rowGain = new double[nRows];
+            var colLoss = new double[nCols];
+            for (int i = 0; i < nRows; i++)
+            {
+                for (int j = 0; j < nCols; j++)
+                {
+                    rowGain[i] += payoff[i][j] * colProbs[j];
+                    colLoss[j] += rowProbs[i] * payoff[i][j];
+                }
+            }
+            for (int i = 0; i < nRows; i++) rowWeights[i] *= Math.Exp(eta * rowGain[i]);
+            // 列プレイヤーは -payoff を最大化したい
+            for (int j = 0; j < nCols; j++) colWeights[j] *= Math.Exp(-eta * colLoss[j]);
+        }
+        return (Normalize(rowWeights), Normalize(colWeights));
+    }
+}
+```

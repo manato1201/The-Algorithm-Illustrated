@@ -93,3 +93,86 @@ console.log(
   iterations,
 ); // 解は [1, 2, -1, 1]
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <utility>
+#include <vector>
+
+std::pair<std::vector<double>, int> gauss_seidel(
+    const std::vector<std::vector<double>>& a, const std::vector<double>& b,
+    double tol = 1e-10, int max_iter = 1000) {
+    int n = static_cast<int>(b.size());
+    std::vector<double> x(n, 0.0);
+    for (int k = 1; k <= max_iter; k++) {
+        double change = 0.0;
+        for (int i = 0; i < n; i++) {
+            double s = 0.0;
+            for (int j = 0; j < n; j++)
+                if (j != i) s += a[i][j] * x[j];  // 更新済みの x[j] もそのまま使う
+            double next = (b[i] - s) / a[i][i];
+            change = std::max(change, std::abs(next - x[i]));
+            x[i] = next;
+        }
+        if (change < tol) return {x, k};
+    }
+    return {x, max_iter};
+}
+```
+
+```rust
+fn gauss_seidel(
+    a: &[Vec<f64>],
+    b: &[f64],
+    tol: f64,
+    max_iter: usize,
+) -> (Vec<f64>, usize) {
+    let n = b.len();
+    let mut x = vec![0.0; n];
+    for k in 1..=max_iter {
+        let mut change = 0.0f64;
+        for i in 0..n {
+            let mut s = 0.0;
+            for j in 0..n {
+                if j != i {
+                    s += a[i][j] * x[j]; // 更新済みの x[j] もそのまま使う
+                }
+            }
+            let next = (b[i] - s) / a[i][i];
+            change = change.max((next - x[i]).abs());
+            x[i] = next;
+        }
+        if change < tol {
+            return (x, k);
+        }
+    }
+    (x, max_iter)
+}
+```
+
+```csharp
+using System;
+
+static (double[] x, int iterations) GaussSeidel(double[][] a, double[] b,
+    double tol = 1e-10, int maxIter = 1000)
+{
+    int n = b.Length;
+    var x = new double[n];
+    for (int k = 1; k <= maxIter; k++)
+    {
+        double change = 0;
+        for (int i = 0; i < n; i++)
+        {
+            double s = 0;
+            for (int j = 0; j < n; j++)
+                if (j != i) s += a[i][j] * x[j]; // 更新済みの x[j] もそのまま使う
+            double next = (b[i] - s) / a[i][i];
+            change = Math.Max(change, Math.Abs(next - x[i]));
+            x[i] = next;
+        }
+        if (change < tol) return (x, k);
+    }
+    return (x, maxIter);
+}
+```

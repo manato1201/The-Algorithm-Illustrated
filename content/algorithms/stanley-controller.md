@@ -131,3 +131,194 @@ function simulate(
   return trace;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <utility>
+#include <vector>
+
+using Pt = std::pair<double, double>;
+
+// posに最も近い経路上の点のインデックスと、その点での接線方向(進行方向)を返す
+std::pair<int, double> nearest_point_and_heading(const std::vector<Pt>& path, Pt pos) {
+    int idx = 0;
+    double best = 1e100;
+    for (int i = 0; i < static_cast<int>(path.size()); i++) {
+        double d = std::hypot(path[i].first - pos.first, path[i].second - pos.second);
+        if (d < best) { best = d; idx = i; }
+    }
+    int next_idx = std::min(idx + 1, static_cast<int>(path.size()) - 1);
+    int prev_idx = std::max(idx - 1, 0);
+    double dx = path[next_idx].first - path[prev_idx].first;
+    double dy = path[next_idx].second - path[prev_idx].second;
+    return {idx, std::atan2(dy, dx)};
+}
+
+// 前輪位置posから経路への符号付き横方向誤差(進行方向基準、左が正)を計算する
+double signed_cross_track_error(const std::vector<Pt>& path, int idx, double path_heading, Pt pos) {
+    double dx = pos.first - path[idx].first;
+    double dy = pos.second - path[idx].second;
+    // 経路接線方向に垂直な方向への射影が横方向誤差
+    return -dx * std::sin(path_heading) + dy * std::cos(path_heading);
+}
+
+double stanley_steering(const std::vector<Pt>& path, Pt pos, double heading, double speed,
+                        double k = 1.0) {
+    auto [idx, path_heading] = nearest_point_and_heading(path, pos);
+    double heading_error = std::atan2(std::sin(path_heading - heading),
+                                      std::cos(path_heading - heading));
+    double cross_track_error = signed_cross_track_error(path, idx, path_heading, pos);
+    return heading_error + std::atan2(k * cross_track_error, std::max(speed, 1e-3));
+}
+
+std::vector<Pt> simulate(const std::vector<Pt>& path, Pt start_pos, double start_heading,
+                         double speed = 2.0, double wheelbase = 1.0, double dt = 0.05,
+                         double k = 1.0, int max_steps = 3000, double goal_tol = 0.3) {
+    Pt pos = start_pos;
+    double heading = start_heading;
+    std::vector<Pt> trace = {pos};
+    Pt goal = path.back();
+    for (int i = 0; i < max_steps; i++) {
+        double delta = stanley_steering(path, pos, heading, speed, k);
+        heading += (speed / wheelbase) * std::tan(delta) * dt;
+        pos = {pos.first + speed * std::cos(heading) * dt,
+               pos.second + speed * std::sin(heading) * dt};
+        trace.push_back(pos);
+        if (std::hypot(pos.first - goal.first, pos.second - goal.second) < goal_tol) break;
+    }
+    return trace;
+}
+```
+
+```rust
+type Pt = (f64, f64);
+
+// posに最も近い経路上の点のインデックスと、その点での接線方向(進行方向)を返す
+fn nearest_point_and_heading(path: &[Pt], pos: Pt) -> (usize, f64) {
+    let mut idx = 0;
+    let mut best = f64::INFINITY;
+    for (i, p) in path.iter().enumerate() {
+        let d = (p.0 - pos.0).hypot(p.1 - pos.1);
+        if d < best {
+            best = d;
+            idx = i;
+        }
+    }
+    let next_idx = (idx + 1).min(path.len() - 1);
+    let prev_idx = idx.saturating_sub(1);
+    let dx = path[next_idx].0 - path[prev_idx].0;
+    let dy = path[next_idx].1 - path[prev_idx].1;
+    (idx, dy.atan2(dx))
+}
+
+// 前輪位置posから経路への符号付き横方向誤差(進行方向基準、左が正)を計算する
+fn signed_cross_track_error(path: &[Pt], idx: usize, path_heading: f64, pos: Pt) -> f64 {
+    let dx = pos.0 - path[idx].0;
+    let dy = pos.1 - path[idx].1;
+    // 経路接線方向に垂直な方向への射影が横方向誤差
+    -dx * path_heading.sin() + dy * path_heading.cos()
+}
+
+fn stanley_steering(path: &[Pt], pos: Pt, heading: f64, speed: f64, k: f64) -> f64 {
+    let (idx, path_heading) = nearest_point_and_heading(path, pos);
+    let heading_error = (path_heading - heading).sin().atan2((path_heading - heading).cos());
+    let cross_track_error = signed_cross_track_error(path, idx, path_heading, pos);
+    heading_error + (k * cross_track_error).atan2(speed.max(1e-3))
+}
+
+fn simulate(
+    path: &[Pt],
+    start_pos: Pt,
+    start_heading: f64,
+    speed: f64,
+    wheelbase: f64,
+    dt: f64,
+    k: f64,
+    max_steps: usize,
+    goal_tol: f64,
+) -> Vec<Pt> {
+    let mut pos = start_pos;
+    let mut heading = start_heading;
+    let mut trace = vec![pos];
+    let goal = *path.last().unwrap();
+    for _ in 0..max_steps {
+        let delta = stanley_steering(path, pos, heading, speed, k);
+        heading += (speed / wheelbase) * delta.tan() * dt;
+        pos = (
+            pos.0 + speed * heading.cos() * dt,
+            pos.1 + speed * heading.sin() * dt,
+        );
+        trace.push(pos);
+        if (pos.0 - goal.0).hypot(pos.1 - goal.1) < goal_tol {
+            break;
+        }
+    }
+    trace
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// posに最も近い経路上の点のインデックスと、その点での接線方向(進行方向)を返す
+static (int, double) NearestPointAndHeading(List<(double, double)> path, (double, double) pos)
+{
+    int idx = 0;
+    double best = double.PositiveInfinity;
+    for (int i = 0; i < path.Count; i++)
+    {
+        double dx = path[i].Item1 - pos.Item1, dy = path[i].Item2 - pos.Item2;
+        double d = Math.Sqrt(dx * dx + dy * dy);
+        if (d < best) { best = d; idx = i; }
+    }
+    int nextIdx = Math.Min(idx + 1, path.Count - 1);
+    int prevIdx = Math.Max(idx - 1, 0);
+    double tx = path[nextIdx].Item1 - path[prevIdx].Item1;
+    double ty = path[nextIdx].Item2 - path[prevIdx].Item2;
+    return (idx, Math.Atan2(ty, tx));
+}
+
+// 前輪位置posから経路への符号付き横方向誤差(進行方向基準、左が正)を計算する
+static double SignedCrossTrackError(
+    List<(double, double)> path, int idx, double pathHeading, (double, double) pos)
+{
+    double dx = pos.Item1 - path[idx].Item1;
+    double dy = pos.Item2 - path[idx].Item2;
+    // 経路接線方向に垂直な方向への射影が横方向誤差
+    return -dx * Math.Sin(pathHeading) + dy * Math.Cos(pathHeading);
+}
+
+static double StanleySteering(
+    List<(double, double)> path, (double, double) pos, double heading, double speed, double k = 1.0)
+{
+    var (idx, pathHeading) = NearestPointAndHeading(path, pos);
+    double headingError = Math.Atan2(
+        Math.Sin(pathHeading - heading), Math.Cos(pathHeading - heading));
+    double crossTrackError = SignedCrossTrackError(path, idx, pathHeading, pos);
+    return headingError + Math.Atan2(k * crossTrackError, Math.Max(speed, 1e-3));
+}
+
+static List<(double, double)> Simulate(
+    List<(double, double)> path, (double, double) startPos, double startHeading,
+    double speed = 2.0, double wheelbase = 1.0, double dt = 0.05, double k = 1.0,
+    int maxSteps = 3000, double goalTol = 0.3)
+{
+    var pos = startPos;
+    double heading = startHeading;
+    var trace = new List<(double, double)> { pos };
+    var goal = path[path.Count - 1];
+    for (int i = 0; i < maxSteps; i++)
+    {
+        double delta = StanleySteering(path, pos, heading, speed, k);
+        heading += speed / wheelbase * Math.Tan(delta) * dt;
+        pos = (pos.Item1 + speed * Math.Cos(heading) * dt,
+               pos.Item2 + speed * Math.Sin(heading) * dt);
+        trace.Add(pos);
+        double dx = pos.Item1 - goal.Item1, dy = pos.Item2 - goal.Item2;
+        if (Math.Sqrt(dx * dx + dy * dy) < goalTol) break;
+    }
+    return trace;
+}
+```

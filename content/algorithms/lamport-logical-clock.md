@@ -129,3 +129,130 @@ p2.receive(ts); // P2: C=max(1,2)+1=3 (受信、P1のイベントより後だと
 // ランポート論理時計だけではこの2つの因果関係(無関係)を判定できない。
 console.log(p1.counter, p2.counter); // 2, 3
 ```
+
+```cpp
+#include <algorithm>
+#include <tuple>
+
+class LamportClock {
+public:
+    int process_id;
+    int counter = 0;
+
+    explicit LamportClock(int process_id) : process_id(process_id) {}
+
+    // 内部イベント発生時に呼ぶ。カウンタを1増やして返す
+    int tick() { return ++counter; }
+
+    // メッセージ送信時に呼ぶ。カウンタを1増やし、添付するタイムスタンプを返す
+    int send() { return ++counter; }
+
+    // メッセージ受信時に呼ぶ。max(自分, 受信値) + 1 に更新する
+    int receive(int incoming_timestamp) {
+        counter = std::max(counter, incoming_timestamp) + 1;
+        return counter;
+    }
+};
+
+// タイムスタンプとプロセスIDの辞書式順序で全順序化するためのキー
+struct TotalOrderKey {
+    int timestamp;
+    int process_id;
+
+    bool operator<(const TotalOrderKey& other) const {
+        return std::tie(timestamp, process_id) <
+               std::tie(other.timestamp, other.process_id);
+    }
+    bool operator==(const TotalOrderKey& other) const {
+        return timestamp == other.timestamp && process_id == other.process_id;
+    }
+};
+
+TotalOrderKey total_order_key(int clock_value, int process_id) {
+    return TotalOrderKey{clock_value, process_id};
+}
+```
+
+```rust
+pub struct LamportClock {
+    pub process_id: i64,
+    pub counter: i64,
+}
+
+impl LamportClock {
+    pub fn new(process_id: i64) -> Self {
+        LamportClock { process_id, counter: 0 }
+    }
+
+    /// 内部イベント発生時に呼ぶ。カウンタを1増やして返す。
+    pub fn tick(&mut self) -> i64 {
+        self.counter += 1;
+        self.counter
+    }
+
+    /// メッセージ送信時に呼ぶ。カウンタを1増やし、添付するタイムスタンプを返す。
+    pub fn send(&mut self) -> i64 {
+        self.counter += 1;
+        self.counter
+    }
+
+    /// メッセージ受信時に呼ぶ。max(自分, 受信値) + 1 に更新する。
+    pub fn receive(&mut self, incoming_timestamp: i64) -> i64 {
+        self.counter = self.counter.max(incoming_timestamp) + 1;
+        self.counter
+    }
+}
+
+/// タイムスタンプとプロセスIDの辞書式順序で全順序化するためのキー。
+/// フィールドの宣言順がそのまま比較順になる。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct TotalOrderKey {
+    pub timestamp: i64,
+    pub process_id: i64,
+}
+
+pub fn total_order_key(clock_value: i64, process_id: i64) -> TotalOrderKey {
+    TotalOrderKey { timestamp: clock_value, process_id }
+}
+```
+
+```csharp
+using System;
+
+class LamportClock
+{
+    public int ProcessId { get; }
+    public int Counter { get; private set; }
+
+    public LamportClock(int processId) { ProcessId = processId; }
+
+    /// 内部イベント発生時に呼ぶ。カウンタを1増やして返す。
+    public int Tick() => ++Counter;
+
+    /// メッセージ送信時に呼ぶ。カウンタを1増やし、添付するタイムスタンプを返す。
+    public int Send() => ++Counter;
+
+    /// メッセージ受信時に呼ぶ。max(自分, 受信値) + 1 に更新する。
+    public int Receive(int incomingTimestamp)
+    {
+        Counter = Math.Max(Counter, incomingTimestamp) + 1;
+        return Counter;
+    }
+}
+
+/// タイムスタンプとプロセスIDの辞書式順序で全順序化するためのキー。
+struct TotalOrderKey : IComparable<TotalOrderKey>
+{
+    public int Timestamp;
+    public int ProcessId;
+
+    public static TotalOrderKey Of(int clockValue, int processId) =>
+        new TotalOrderKey { Timestamp = clockValue, ProcessId = processId };
+
+    public int CompareTo(TotalOrderKey other)
+    {
+        int byTimestamp = Timestamp.CompareTo(other.Timestamp);
+        return byTimestamp != 0 ? byTimestamp : ProcessId.CompareTo(other.ProcessId);
+    }
+}
+```

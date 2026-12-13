@@ -146,3 +146,200 @@ function araStar(
   return bestPath;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <functional>
+#include <limits>
+#include <optional>
+#include <queue>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+using Node = std::string;
+
+// epsilonを段階的に下げながら重み付きA*を繰り返し、最後の経路を返す
+std::optional<std::vector<Node>> araStar(
+    const std::unordered_map<Node, std::vector<std::pair<Node, double>>>& graph,
+    const Node& start, const Node& goal,
+    const std::function<double(const Node&)>& heuristic,
+    double epsStart = 2.5, double epsStep = 0.5) {
+    std::optional<std::vector<Node>> bestPath;
+    double epsilon = epsStart;
+    while (true) {
+        std::unordered_map<Node, double> g{{start, 0.0}};
+        std::unordered_map<Node, Node> parent;
+        std::unordered_set<Node> closed;
+        using Item = std::pair<double, Node>;  // (f値, ノード)
+        std::priority_queue<Item, std::vector<Item>, std::greater<Item>> open;
+        open.push({g[start] + epsilon * heuristic(start), start});
+        while (!open.empty()) {
+            Node node = open.top().second;
+            open.pop();
+            if (closed.count(node)) continue;
+            if (node == goal) {
+                std::vector<Node> path{node};
+                while (parent.count(path.back())) path.push_back(parent[path.back()]);
+                std::reverse(path.begin(), path.end());
+                bestPath = path;
+                break;
+            }
+            closed.insert(node);
+            auto it = graph.find(node);
+            if (it == graph.end()) continue;
+            for (const auto& [neighbor, weight] : it->second) {
+                double tentativeG = g[node] + weight;
+                auto found = g.find(neighbor);
+                if (found == g.end() || tentativeG < found->second) {
+                    g[neighbor] = tentativeG;
+                    parent[neighbor] = node;
+                    if (!closed.count(neighbor))
+                        open.push({tentativeG + epsilon * heuristic(neighbor), neighbor});
+                }
+            }
+        }
+        if (epsilon <= 1.0) break;
+        epsilon = std::max(1.0, epsilon - epsStep);
+    }
+    return bestPath;
+}
+```
+
+```rust
+use std::cmp::Ordering;
+use std::collections::{BinaryHeap, HashMap, HashSet};
+
+type Node = String;
+
+#[derive(PartialEq)]
+struct State {
+    f: f64,
+    node: Node,
+}
+impl Eq for State {}
+impl Ord for State {
+    fn cmp(&self, other: &Self) -> Ordering {
+        // 最小ヒープにするため大小関係を反転させる(同点はノード名順)
+        other
+            .f
+            .partial_cmp(&self.f)
+            .unwrap_or(Ordering::Equal)
+            .then_with(|| other.node.cmp(&self.node))
+    }
+}
+impl PartialOrd for State {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+// epsilonを段階的に下げながら重み付きA*を繰り返し、最後の経路を返す
+fn ara_star(
+    graph: &HashMap<Node, Vec<(Node, f64)>>,
+    start: &str,
+    goal: &str,
+    heuristic: &dyn Fn(&str) -> f64,
+    eps_start: f64,
+    eps_step: f64,
+) -> Option<Vec<Node>> {
+    let mut best_path: Option<Vec<Node>> = None;
+    let mut epsilon = eps_start;
+    loop {
+        let mut g: HashMap<Node, f64> = HashMap::from([(start.to_string(), 0.0)]);
+        let mut parent: HashMap<Node, Node> = HashMap::new();
+        let mut closed: HashSet<Node> = HashSet::new();
+        let mut open = BinaryHeap::new();
+        open.push(State { f: epsilon * heuristic(start), node: start.to_string() });
+        while let Some(State { node, .. }) = open.pop() {
+            if closed.contains(&node) {
+                continue;
+            }
+            if node == goal {
+                let mut path = vec![node];
+                while let Some(p) = parent.get(path.last().unwrap()) {
+                    path.push(p.clone());
+                }
+                path.reverse();
+                best_path = Some(path);
+                break;
+            }
+            closed.insert(node.clone());
+            if let Some(neighbors) = graph.get(&node) {
+                for (neighbor, weight) in neighbors {
+                    let tentative_g = g[&node] + weight;
+                    if tentative_g < *g.get(neighbor).unwrap_or(&f64::INFINITY) {
+                        g.insert(neighbor.clone(), tentative_g);
+                        parent.insert(neighbor.clone(), node.clone());
+                        if !closed.contains(neighbor) {
+                            open.push(State {
+                                f: tentative_g + epsilon * heuristic(neighbor),
+                                node: neighbor.clone(),
+                            });
+                        }
+                    }
+                }
+            }
+        }
+        if epsilon <= 1.0 {
+            break;
+        }
+        epsilon = (epsilon - eps_step).max(1.0);
+    }
+    best_path
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// epsilonを段階的に下げながら重み付きA*を繰り返し、最後の経路を返す
+static List<string>? AraStar(
+    Dictionary<string, List<(string to, double weight)>> graph,
+    string start, string goal, Func<string, double> heuristic,
+    double epsStart = 2.5, double epsStep = 0.5)
+{
+    List<string>? bestPath = null;
+    double epsilon = epsStart;
+    while (true)
+    {
+        var g = new Dictionary<string, double> { [start] = 0 };
+        var parent = new Dictionary<string, string>();
+        var closed = new HashSet<string>();
+        var open = new PriorityQueue<string, (double, string)>();
+        open.Enqueue(start, (epsilon * heuristic(start), start));
+        while (open.Count > 0)
+        {
+            string node = open.Dequeue();
+            if (closed.Contains(node)) continue;
+            if (node == goal)
+            {
+                var path = new List<string> { node };
+                while (parent.TryGetValue(path[^1], out var p)) path.Add(p);
+                path.Reverse();
+                bestPath = path;
+                break;
+            }
+            closed.Add(node);
+            if (!graph.TryGetValue(node, out var neighbors)) continue;
+            foreach (var (neighbor, weight) in neighbors)
+            {
+                double tentativeG = g[node] + weight;
+                if (!g.TryGetValue(neighbor, out var cur) || tentativeG < cur)
+                {
+                    g[neighbor] = tentativeG;
+                    parent[neighbor] = node;
+                    if (!closed.Contains(neighbor))
+                        open.Enqueue(neighbor, (tentativeG + epsilon * heuristic(neighbor), neighbor));
+                }
+            }
+        }
+        if (epsilon <= 1.0) break;
+        epsilon = Math.Max(1.0, epsilon - epsStep);
+    }
+    return bestPath;
+}
+```

@@ -154,3 +154,198 @@ function fieldDStar(
   return g;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <limits>
+#include <map>
+#include <queue>
+#include <set>
+#include <utility>
+#include <vector>
+
+using Point = std::pair<int, int>;
+
+// 隣接する2セル(コストcost1, cost2)の間の辺を、g値gS1, gS2を持つ2頂点との
+// 組み合わせで通過するときの、単純化した補間コストを返す(Field D*のコア計算の簡略版)
+double interpolatedCost(double gS1, double gS2, double cost1, double cost2) {
+    const double inf = std::numeric_limits<double>::infinity();
+    if (std::min(cost1, cost2) == inf)
+        return std::min(gS1 + std::max(cost1, cost2), gS2 + std::max(cost1, cost2));
+    if (std::abs(gS1 - gS2) >= std::max(cost1, cost2))
+        return std::min(gS1, gS2) + std::min(cost1, cost2);
+    double f = gS1 - gS2;
+    double y = std::min(std::max(f / std::max(cost1, cost2), 0.0), 1.0);
+    return y * cost2 + (1 - y) * cost1 + std::hypot(y, 1 - y) * std::min(cost1, cost2);
+}
+
+// ゴールから逆伝播させた g コストマップを返す(再計画は簡略化して省略)
+std::map<Point, double> fieldDStar(
+    Point start, Point goal,
+    const std::function<double(Point)>& cellCost,
+    const std::function<std::vector<Point>(Point)>& neighborsFn,
+    const std::function<double(Point, Point)>& heuristic) {
+    std::map<Point, double> g{{goal, 0.0}};
+    using Item = std::pair<double, Point>;
+    std::priority_queue<Item, std::vector<Item>, std::greater<Item>> open;
+    open.push({heuristic(goal, start), goal});
+    std::set<Point> visited;
+    while (!open.empty()) {
+        Point node = open.top().second;
+        open.pop();
+        if (visited.count(node)) continue;
+        visited.insert(node);
+        for (Point nbr : neighborsFn(node)) {
+            double cost = cellCost(nbr);
+            std::vector<double> candidates{g[node] + cost};
+            for (Point other : neighborsFn(node)) {
+                auto it = g.find(other);
+                if (other != nbr && it != g.end())
+                    candidates.push_back(
+                        interpolatedCost(g[node], it->second, cost, cellCost(other)));
+            }
+            double newG = candidates[0];
+            for (double c : candidates) if (c < newG) newG = c;
+            auto found = g.find(nbr);
+            if (found == g.end() || newG < found->second) {
+                g[nbr] = newG;
+                open.push({newG + heuristic(nbr, start), nbr});
+            }
+        }
+    }
+    return g;
+}
+```
+
+```rust
+use std::cmp::Ordering;
+use std::collections::{BinaryHeap, HashMap, HashSet};
+
+type Point = (i32, i32);
+
+// 隣接する2セル(コストcost1, cost2)の間の辺を、g値g_s1, g_s2を持つ2頂点との
+// 組み合わせで通過するときの、単純化した補間コストを返す(Field D*のコア計算の簡略版)
+fn interpolated_cost(g_s1: f64, g_s2: f64, cost1: f64, cost2: f64) -> f64 {
+    if cost1.min(cost2) == f64::INFINITY {
+        return (g_s1 + cost1.max(cost2)).min(g_s2 + cost1.max(cost2));
+    }
+    if (g_s1 - g_s2).abs() >= cost1.max(cost2) {
+        return g_s1.min(g_s2) + cost1.min(cost2);
+    }
+    let f = g_s1 - g_s2;
+    let y = (f / cost1.max(cost2)).clamp(0.0, 1.0);
+    y * cost2 + (1.0 - y) * cost1 + y.hypot(1.0 - y) * cost1.min(cost2)
+}
+
+#[derive(PartialEq)]
+struct State { f: f64, point: Point }
+impl Eq for State {}
+impl Ord for State {
+    fn cmp(&self, other: &Self) -> Ordering {
+        // 最小ヒープにするため大小関係を反転させる(同点は座標の辞書式順序)
+        other
+            .f
+            .partial_cmp(&self.f)
+            .unwrap_or(Ordering::Equal)
+            .then_with(|| other.point.cmp(&self.point))
+    }
+}
+impl PartialOrd for State {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+// ゴールから逆伝播させた g コストマップを返す(再計画は簡略化して省略)
+fn field_d_star(
+    start: Point,
+    goal: Point,
+    cell_cost: &dyn Fn(Point) -> f64,
+    neighbors_fn: &dyn Fn(Point) -> Vec<Point>,
+    heuristic: &dyn Fn(Point, Point) -> f64,
+) -> HashMap<Point, f64> {
+    let mut g: HashMap<Point, f64> = HashMap::from([(goal, 0.0)]);
+    let mut open = BinaryHeap::from([State { f: heuristic(goal, start), point: goal }]);
+    let mut visited: HashSet<Point> = HashSet::new();
+    while let Some(State { point: node, .. }) = open.pop() {
+        if !visited.insert(node) {
+            continue;
+        }
+        for nbr in neighbors_fn(node) {
+            let cost = cell_cost(nbr);
+            let mut candidates = vec![g[&node] + cost];
+            for other in neighbors_fn(node) {
+                if other != nbr {
+                    if let Some(&g_other) = g.get(&other) {
+                        candidates.push(interpolated_cost(g[&node], g_other, cost, cell_cost(other)));
+                    }
+                }
+            }
+            // Pythonのminと同じく、NaNが混ざると先頭寄りの値が残る形に合わせる
+            let new_g = candidates[1..].iter().fold(candidates[0], |a, &b| if b < a { b } else { a });
+            if new_g < *g.get(&nbr).unwrap_or(&f64::INFINITY) {
+                g.insert(nbr, new_g);
+                open.push(State { f: new_g + heuristic(nbr, start), point: nbr });
+            }
+        }
+    }
+    g
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// 隣接する2セル(コストcost1, cost2)の間の辺を、g値gS1, gS2を持つ2頂点との
+// 組み合わせで通過するときの、単純化した補間コストを返す(Field D*のコア計算の簡略版)
+static double InterpolatedCost(double gS1, double gS2, double cost1, double cost2)
+{
+    if (Math.Min(cost1, cost2) == double.PositiveInfinity)
+        return Math.Min(gS1 + Math.Max(cost1, cost2), gS2 + Math.Max(cost1, cost2));
+    if (Math.Abs(gS1 - gS2) >= Math.Max(cost1, cost2))
+        return Math.Min(gS1, gS2) + Math.Min(cost1, cost2);
+    double f = gS1 - gS2;
+    double y = Math.Min(Math.Max(f / Math.Max(cost1, cost2), 0.0), 1.0);
+    return y * cost2 + (1 - y) * cost1 + Math.Sqrt(y * y + (1 - y) * (1 - y)) * Math.Min(cost1, cost2);
+}
+
+// ゴールから逆伝播させた g コストマップを返す(再計画は簡略化して省略)
+static Dictionary<(int, int), double> FieldDStar(
+    (int, int) start, (int, int) goal,
+    Func<(int, int), double> cellCost,
+    Func<(int, int), List<(int, int)>> neighborsFn,
+    Func<(int, int), (int, int), double> heuristic)
+{
+    var g = new Dictionary<(int, int), double> { [goal] = 0 };
+    var open = new PriorityQueue<(int, int), (double, (int, int))>();
+    open.Enqueue(goal, (heuristic(goal, start), goal));
+    var visited = new HashSet<(int, int)>();
+    while (open.Count > 0)
+    {
+        var node = open.Dequeue();
+        if (visited.Contains(node)) continue;
+        visited.Add(node);
+        foreach (var nbr in neighborsFn(node))
+        {
+            double cost = cellCost(nbr);
+            var candidates = new List<double> { g[node] + cost };
+            foreach (var other in neighborsFn(node))
+            {
+                if (other != nbr && g.TryGetValue(other, out var gOther))
+                    candidates.Add(InterpolatedCost(g[node], gOther, cost, cellCost(other)));
+            }
+            double newG = candidates[0];
+            foreach (double c in candidates) if (c < newG) newG = c;
+            if (!g.TryGetValue(nbr, out var cur) || newG < cur)
+            {
+                g[nbr] = newG;
+                open.Enqueue(nbr, (newG + heuristic(nbr, start), nbr));
+            }
+        }
+    }
+    return g;
+}
+```

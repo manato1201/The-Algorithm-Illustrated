@@ -186,3 +186,309 @@ planner.addMethod("CaptureBase", {
 console.log(planner.plan(["CaptureBase"], { ammo: 3 })); // ['Scout', 'Assault']
 console.log(planner.plan(["CaptureBase"], { ammo: 0 })); // ['Scout', 'Retreat']
 ```
+
+```cpp
+#include <functional>
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+
+// 状態は名前→整数で表す(真偽は1/0)
+using State = std::map<std::string, long long>;
+
+struct PrimitiveTask {
+    std::string name;
+    std::function<bool(const State&)> precondition;
+    std::function<State(const State&)> effect;
+};
+
+struct Method {
+    std::string name;
+    std::function<bool(const State&)> precondition;
+    std::vector<std::string> subtasks;  // 参照するタスク名の並び(複合/原始いずれも可)
+};
+
+class HTNPlanner {
+  public:
+    void addPrimitive(const PrimitiveTask& task) { primitives_[task.name] = task; }
+
+    void addMethod(const std::string& compoundName, const Method& method) {
+        methods_[compoundName].push_back(method);
+    }
+
+    // タスク列を先頭から分解し、実行可能な原始タスクの列に展開する。失敗時はnulloptを返す
+    std::optional<std::vector<std::string>> plan(const std::vector<std::string>& tasks,
+                                                 const State& state) const {
+        if (tasks.empty()) return std::vector<std::string>{};
+        std::vector<std::string> rest(tasks.begin() + 1, tasks.end());
+        const std::string& taskName = tasks[0];
+
+        auto prim = primitives_.find(taskName);
+        if (prim != primitives_.end()) {
+            if (!prim->second.precondition(state)) return std::nullopt;
+            State newState = prim->second.effect(state);
+            auto remaining = plan(rest, newState);
+            if (!remaining) return std::nullopt;
+            remaining->insert(remaining->begin(), taskName);
+            return remaining;
+        }
+
+        // 複合タスク: 適用可能なメソッドを順に試し、最初に成功した分解を採用する(バックトラック探索)
+        auto it = methods_.find(taskName);
+        if (it != methods_.end()) {
+            for (const Method& method : it->second) {
+                if (!method.precondition(state)) continue;
+                std::vector<std::string> expanded = method.subtasks;
+                expanded.insert(expanded.end(), rest.begin(), rest.end());
+                auto result = plan(expanded, state);
+                if (result) return result;
+            }
+        }
+        return std::nullopt;
+    }
+
+  private:
+    std::map<std::string, PrimitiveTask> primitives_;
+    std::map<std::string, std::vector<Method>> methods_;  // 複合タスク名 -> 候補メソッド群
+};
+
+// 使用例: 「拠点を制圧する」複合タスクを、弾薬の有無に応じて強襲/撤退のいずれかに分解する
+inline HTNPlanner makeCaptureBasePlanner() {
+    HTNPlanner planner;
+    planner.addPrimitive({"Scout", [](const State&) { return true; },
+                          [](State s) { s["scouted"] = 1; return s; }});
+    planner.addPrimitive({"Assault",
+                          [](const State& s) { return s.count("ammo") && s.at("ammo") > 0; },
+                          [](State s) { s["captured"] = 1; return s; }});
+    planner.addPrimitive({"Retreat", [](const State&) { return true; },
+                          [](State s) { s["retreated"] = 1; return s; }});
+    planner.addMethod("CaptureBase",
+                      {"assault_plan",
+                       [](const State& s) { return s.count("ammo") && s.at("ammo") > 0; },
+                       {"Scout", "Assault"}});
+    planner.addMethod("CaptureBase",
+                      {"retreat_plan",
+                       [](const State& s) { return !s.count("ammo") || s.at("ammo") == 0; },
+                       {"Scout", "Retreat"}});
+    return planner;
+}
+```
+
+```rust
+use std::collections::HashMap;
+use std::rc::Rc;
+
+// 状態は名前→整数で表す(真偽は1/0)
+type State = HashMap<String, i64>;
+
+struct PrimitiveTask {
+    name: String,
+    precondition: Rc<dyn Fn(&State) -> bool>,
+    effect: Rc<dyn Fn(&State) -> State>,
+}
+
+struct Method {
+    name: String,
+    precondition: Rc<dyn Fn(&State) -> bool>,
+    subtasks: Vec<String>, // 参照するタスク名の並び(複合/原始いずれも可)
+}
+
+#[derive(Default)]
+struct HtnPlanner {
+    primitives: HashMap<String, PrimitiveTask>,
+    methods: HashMap<String, Vec<Method>>, // 複合タスク名 -> 候補メソッド群
+}
+
+impl HtnPlanner {
+    fn add_primitive(&mut self, task: PrimitiveTask) {
+        self.primitives.insert(task.name.clone(), task);
+    }
+
+    fn add_method(&mut self, compound_name: &str, method: Method) {
+        self.methods
+            .entry(compound_name.to_string())
+            .or_default()
+            .push(method);
+    }
+
+    // タスク列を先頭から分解し、実行可能な原始タスクの列に展開する。失敗時はNoneを返す
+    fn plan(&self, tasks: &[String], state: &State) -> Option<Vec<String>> {
+        if tasks.is_empty() {
+            return Some(Vec::new());
+        }
+        let (task_name, rest) = (&tasks[0], &tasks[1..]);
+
+        if let Some(prim) = self.primitives.get(task_name) {
+            if !(prim.precondition)(state) {
+                return None;
+            }
+            let new_state = (prim.effect)(state);
+            let mut remaining = self.plan(rest, &new_state)?;
+            remaining.insert(0, task_name.clone());
+            return Some(remaining);
+        }
+
+        // 複合タスク: 適用可能なメソッドを順に試し、最初に成功した分解を採用する(バックトラック探索)
+        if let Some(methods) = self.methods.get(task_name) {
+            for method in methods {
+                if (method.precondition)(state) {
+                    let mut expanded = method.subtasks.clone();
+                    expanded.extend_from_slice(rest);
+                    if let Some(result) = self.plan(&expanded, state) {
+                        return Some(result);
+                    }
+                }
+            }
+        }
+        None
+    }
+}
+
+// 使用例: 「拠点を制圧する」複合タスクを、弾薬の有無に応じて強襲/撤退のいずれかに分解する
+fn make_capture_base_planner() -> HtnPlanner {
+    let mut planner = HtnPlanner::default();
+    planner.add_primitive(PrimitiveTask {
+        name: "Scout".to_string(),
+        precondition: Rc::new(|_| true),
+        effect: Rc::new(|s| {
+            let mut s = s.clone();
+            s.insert("scouted".to_string(), 1);
+            s
+        }),
+    });
+    planner.add_primitive(PrimitiveTask {
+        name: "Assault".to_string(),
+        precondition: Rc::new(|s| s.get("ammo").copied().unwrap_or(0) > 0),
+        effect: Rc::new(|s| {
+            let mut s = s.clone();
+            s.insert("captured".to_string(), 1);
+            s
+        }),
+    });
+    planner.add_primitive(PrimitiveTask {
+        name: "Retreat".to_string(),
+        precondition: Rc::new(|_| true),
+        effect: Rc::new(|s| {
+            let mut s = s.clone();
+            s.insert("retreated".to_string(), 1);
+            s
+        }),
+    });
+    planner.add_method(
+        "CaptureBase",
+        Method {
+            name: "assault_plan".to_string(),
+            precondition: Rc::new(|s| s.get("ammo").copied().unwrap_or(0) > 0),
+            subtasks: vec!["Scout".to_string(), "Assault".to_string()],
+        },
+    );
+    planner.add_method(
+        "CaptureBase",
+        Method {
+            name: "retreat_plan".to_string(),
+            precondition: Rc::new(|s| s.get("ammo").copied().unwrap_or(0) == 0),
+            subtasks: vec!["Scout".to_string(), "Retreat".to_string()],
+        },
+    );
+    planner
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+// 状態はDictionary<string, long>(名前→整数、真偽は1/0)で表す
+
+class PrimitiveTask
+{
+    public string Name { get; }
+    public Func<Dictionary<string, long>, bool> Precondition { get; }
+    public Func<Dictionary<string, long>, Dictionary<string, long>> Effect { get; }
+    public PrimitiveTask(string name, Func<Dictionary<string, long>, bool> precondition, Func<Dictionary<string, long>, Dictionary<string, long>> effect)
+    {
+        Name = name;
+        Precondition = precondition;
+        Effect = effect;
+    }
+}
+
+class Method
+{
+    public string Name { get; }
+    public Func<Dictionary<string, long>, bool> Precondition { get; }
+    public List<string> Subtasks { get; } // 参照するタスク名の並び(複合/原始いずれも可)
+    public Method(string name, Func<Dictionary<string, long>, bool> precondition, List<string> subtasks)
+    {
+        Name = name;
+        Precondition = precondition;
+        Subtasks = subtasks;
+    }
+}
+
+class HtnPlanner
+{
+    private readonly Dictionary<string, PrimitiveTask> primitives = new();
+    private readonly Dictionary<string, List<Method>> methods = new(); // 複合タスク名 -> 候補メソッド群
+
+    public void AddPrimitive(PrimitiveTask task) => primitives[task.Name] = task;
+
+    public void AddMethod(string compoundName, Method method)
+    {
+        if (!methods.TryGetValue(compoundName, out var list))
+            methods[compoundName] = list = new List<Method>();
+        list.Add(method);
+    }
+
+    // タスク列を先頭から分解し、実行可能な原始タスクの列に展開する。失敗時はnullを返す
+    public List<string>? Plan(List<string> tasks, Dictionary<string, long> state)
+    {
+        if (tasks.Count == 0) return new List<string>();
+        string taskName = tasks[0];
+        var rest = tasks.Skip(1).ToList();
+
+        if (primitives.TryGetValue(taskName, out var prim))
+        {
+            if (!prim.Precondition(state)) return null;
+            var newState = prim.Effect(state);
+            var remaining = Plan(rest, newState);
+            if (remaining == null) return null;
+            remaining.Insert(0, taskName);
+            return remaining;
+        }
+
+        // 複合タスク: 適用可能なメソッドを順に試し、最初に成功した分解を採用する(バックトラック探索)
+        if (methods.TryGetValue(taskName, out var candidates))
+        {
+            foreach (var method in candidates)
+            {
+                if (!method.Precondition(state)) continue;
+                var expanded = method.Subtasks.Concat(rest).ToList();
+                var result = Plan(expanded, state);
+                if (result != null) return result;
+            }
+        }
+        return null;
+    }
+
+    // 使用例: 「拠点を制圧する」複合タスクを、弾薬の有無に応じて強襲/撤退のいずれかに分解する
+    public static HtnPlanner MakeCaptureBasePlanner()
+    {
+        var planner = new HtnPlanner();
+        planner.AddPrimitive(new PrimitiveTask("Scout", _ => true,
+            s => new Dictionary<string, long>(s) { ["scouted"] = 1 }));
+        planner.AddPrimitive(new PrimitiveTask("Assault",
+            s => s.GetValueOrDefault("ammo") > 0,
+            s => new Dictionary<string, long>(s) { ["captured"] = 1 }));
+        planner.AddPrimitive(new PrimitiveTask("Retreat", _ => true,
+            s => new Dictionary<string, long>(s) { ["retreated"] = 1 }));
+        planner.AddMethod("CaptureBase", new Method("assault_plan",
+            s => s.GetValueOrDefault("ammo") > 0, new() { "Scout", "Assault" }));
+        planner.AddMethod("CaptureBase", new Method("retreat_plan",
+            s => s.GetValueOrDefault("ammo") == 0, new() { "Scout", "Retreat" }));
+        return planner;
+    }
+}
+```

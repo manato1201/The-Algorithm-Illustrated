@@ -90,3 +90,114 @@ function worleyF1(x: number, y: number, seed = 0): number {
   return minDist;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <utility>
+
+std::pair<double, double> hash_to_point(long long cell_x, long long cell_y, long long seed) {
+    // セル座標から決定論的にセル内の特徴点の相対位置(0〜1)を生成する
+    std::uint32_t h1 = static_cast<std::uint32_t>(
+        cell_x * 374761393LL + cell_y * 668265263LL + seed * 69069LL);
+    std::uint32_t h2 = (h1 ^ (h1 >> 13)) * 1274126177u;
+    double fx = (h1 & 0xFFFF) / 65535.0;
+    double fy = (h2 & 0xFFFF) / 65535.0;
+    return {fx, fy};
+}
+
+double worley_f1(double x, double y, long long seed = 0) {
+    // 点(x, y)から最も近い特徴点までの距離(F1)を返す
+    long long cell_x = static_cast<long long>(std::floor(x));
+    long long cell_y = static_cast<long long>(std::floor(y));
+    double min_dist = std::numeric_limits<double>::infinity();
+
+    for (long long dx : {-1LL, 0LL, 1LL}) {
+        for (long long dy : {-1LL, 0LL, 1LL}) {
+            long long neighbor_x = cell_x + dx;
+            long long neighbor_y = cell_y + dy;
+            auto [fx, fy] = hash_to_point(neighbor_x, neighbor_y, seed);
+            double point_x = neighbor_x + fx;
+            double point_y = neighbor_y + fy;
+            double dist = std::hypot(x - point_x, y - point_y);
+            min_dist = std::min(min_dist, dist);
+        }
+    }
+    return min_dist;
+}
+```
+
+```rust
+fn hash_to_point(cell_x: i64, cell_y: i64, seed: i64) -> (f64, f64) {
+    // セル座標から決定論的にセル内の特徴点の相対位置(0〜1)を生成する
+    let h1 = (cell_x.wrapping_mul(374_761_393)
+        .wrapping_add(cell_y.wrapping_mul(668_265_263))
+        .wrapping_add(seed.wrapping_mul(69_069))) as u32;
+    let h2 = (h1 ^ (h1 >> 13)).wrapping_mul(1_274_126_177);
+    let fx = (h1 & 0xFFFF) as f64 / 65535.0;
+    let fy = (h2 & 0xFFFF) as f64 / 65535.0;
+    (fx, fy)
+}
+
+fn worley_f1(x: f64, y: f64, seed: i64) -> f64 {
+    // 点(x, y)から最も近い特徴点までの距離(F1)を返す
+    let cell_x = x.floor() as i64;
+    let cell_y = y.floor() as i64;
+    let mut min_dist = f64::INFINITY;
+
+    for dx in -1..=1 {
+        for dy in -1..=1 {
+            let neighbor_x = cell_x + dx;
+            let neighbor_y = cell_y + dy;
+            let (fx, fy) = hash_to_point(neighbor_x, neighbor_y, seed);
+            let point_x = neighbor_x as f64 + fx;
+            let point_y = neighbor_y as f64 + fy;
+            let dist = (x - point_x).hypot(y - point_y);
+            min_dist = min_dist.min(dist);
+        }
+    }
+    min_dist
+}
+```
+
+```csharp
+using System;
+
+static class WorleyNoise
+{
+    private static (double, double) HashToPoint(long cellX, long cellY, long seed)
+    {
+        // セル座標から決定論的にセル内の特徴点の相対位置(0〜1)を生成する
+        uint h1 = unchecked((uint)(cellX * 374761393L + cellY * 668265263L + seed * 69069L));
+        uint h2 = unchecked((h1 ^ (h1 >> 13)) * 1274126177u);
+        double fx = (h1 & 0xFFFF) / 65535.0;
+        double fy = (h2 & 0xFFFF) / 65535.0;
+        return (fx, fy);
+    }
+
+    // 点(x, y)から最も近い特徴点までの距離(F1)を返す
+    public static double WorleyF1(double x, double y, long seed = 0)
+    {
+        long cellX = (long)Math.Floor(x);
+        long cellY = (long)Math.Floor(y);
+        double minDist = double.PositiveInfinity;
+
+        for (long dx = -1; dx <= 1; dx++)
+        {
+            for (long dy = -1; dy <= 1; dy++)
+            {
+                long neighborX = cellX + dx;
+                long neighborY = cellY + dy;
+                var (fx, fy) = HashToPoint(neighborX, neighborY, seed);
+                double pointX = neighborX + fx;
+                double pointY = neighborY + fy;
+                double dist = Math.Sqrt((x - pointX) * (x - pointX) + (y - pointY) * (y - pointY));
+                minDist = Math.Min(minDist, dist);
+            }
+        }
+        return minDist;
+    }
+}
+```

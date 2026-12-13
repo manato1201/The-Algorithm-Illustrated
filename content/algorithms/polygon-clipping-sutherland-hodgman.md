@@ -132,3 +132,157 @@ function sutherlandHodgman(subjectPolygon: Point[], clipPolygon: Point[]): Point
   return output;
 }
 ```
+
+```cpp
+#include <utility>
+#include <vector>
+
+using Point = std::pair<double, double>;
+
+// クリップ辺(edgeA, edgeB)の左側を「内側」とする
+bool isInside(const Point& p, const Point& edgeA, const Point& edgeB) {
+    return (edgeB.first - edgeA.first) * (p.second - edgeA.second) -
+               (edgeB.second - edgeA.second) * (p.first - edgeA.first) >= 0;
+}
+
+Point lineIntersection(const Point& p1, const Point& p2, const Point& edgeA, const Point& edgeB) {
+    double denom = (p1.first - p2.first) * (edgeA.second - edgeB.second) -
+                   (p1.second - p2.second) * (edgeA.first - edgeB.first);
+    double t = ((p1.first - edgeA.first) * (edgeA.second - edgeB.second) -
+                (p1.second - edgeA.second) * (edgeA.first - edgeB.first)) / denom;
+    return {p1.first + t * (p2.first - p1.first), p1.second + t * (p2.second - p1.second)};
+}
+
+// 多角形subjectを、クリップ辺(edgeA, edgeB)が定める半平面で切り詰める
+std::vector<Point> clipEdge(const std::vector<Point>& subject, const Point& edgeA, const Point& edgeB) {
+    if (subject.empty()) return {};
+    std::vector<Point> output;
+    int n = static_cast<int>(subject.size());
+    for (int i = 0; i < n; i++) {
+        Point current = subject[i], nxt = subject[(i + 1) % n];
+        bool curIn = isInside(current, edgeA, edgeB);
+        bool nxtIn = isInside(nxt, edgeA, edgeB);
+        if (curIn) {
+            output.push_back(current);
+            if (!nxtIn) output.push_back(lineIntersection(current, nxt, edgeA, edgeB));
+        } else if (nxtIn) {
+            output.push_back(lineIntersection(current, nxt, edgeA, edgeB));
+        }
+    }
+    return output;
+}
+
+// clipPolygon(凸多角形、反時計回り)でsubjectPolygonを切り詰める
+std::vector<Point> sutherlandHodgman(const std::vector<Point>& subjectPolygon,
+                                     const std::vector<Point>& clipPolygon) {
+    std::vector<Point> output = subjectPolygon;
+    int m = static_cast<int>(clipPolygon.size());
+    for (int i = 0; i < m && !output.empty(); i++)
+        output = clipEdge(output, clipPolygon[i], clipPolygon[(i + 1) % m]);
+    return output;
+}
+```
+
+```rust
+type Point = (f64, f64);
+
+// クリップ辺(edge_a, edge_b)の左側を「内側」とする
+fn is_inside(p: Point, edge_a: Point, edge_b: Point) -> bool {
+    (edge_b.0 - edge_a.0) * (p.1 - edge_a.1) - (edge_b.1 - edge_a.1) * (p.0 - edge_a.0) >= 0.0
+}
+
+fn line_intersection(p1: Point, p2: Point, edge_a: Point, edge_b: Point) -> Point {
+    let denom = (p1.0 - p2.0) * (edge_a.1 - edge_b.1) - (p1.1 - p2.1) * (edge_a.0 - edge_b.0);
+    let t = ((p1.0 - edge_a.0) * (edge_a.1 - edge_b.1)
+        - (p1.1 - edge_a.1) * (edge_a.0 - edge_b.0))
+        / denom;
+    (p1.0 + t * (p2.0 - p1.0), p1.1 + t * (p2.1 - p1.1))
+}
+
+// 多角形subjectを、クリップ辺(edge_a, edge_b)が定める半平面で切り詰める
+fn clip_edge(subject: &[Point], edge_a: Point, edge_b: Point) -> Vec<Point> {
+    if subject.is_empty() {
+        return Vec::new();
+    }
+    let mut output = Vec::new();
+    let n = subject.len();
+    for i in 0..n {
+        let current = subject[i];
+        let nxt = subject[(i + 1) % n];
+        let cur_in = is_inside(current, edge_a, edge_b);
+        let nxt_in = is_inside(nxt, edge_a, edge_b);
+        if cur_in {
+            output.push(current);
+            if !nxt_in {
+                output.push(line_intersection(current, nxt, edge_a, edge_b));
+            }
+        } else if nxt_in {
+            output.push(line_intersection(current, nxt, edge_a, edge_b));
+        }
+    }
+    output
+}
+
+// clip_polygon(凸多角形、反時計回り)でsubject_polygonを切り詰める
+fn sutherland_hodgman(subject_polygon: &[Point], clip_polygon: &[Point]) -> Vec<Point> {
+    let mut output = subject_polygon.to_vec();
+    let m = clip_polygon.len();
+    for i in 0..m {
+        if output.is_empty() {
+            break;
+        }
+        output = clip_edge(&output, clip_polygon[i], clip_polygon[(i + 1) % m]);
+    }
+    output
+}
+```
+
+```csharp
+using System.Collections.Generic;
+
+using Point = (double X, double Y);
+
+// クリップ辺(edgeA, edgeB)の左側を「内側」とする
+static bool IsInside(Point p, Point edgeA, Point edgeB) =>
+    (edgeB.X - edgeA.X) * (p.Y - edgeA.Y) - (edgeB.Y - edgeA.Y) * (p.X - edgeA.X) >= 0;
+
+static Point LineIntersection(Point p1, Point p2, Point edgeA, Point edgeB)
+{
+    double denom = (p1.X - p2.X) * (edgeA.Y - edgeB.Y) - (p1.Y - p2.Y) * (edgeA.X - edgeB.X);
+    double t = ((p1.X - edgeA.X) * (edgeA.Y - edgeB.Y) - (p1.Y - edgeA.Y) * (edgeA.X - edgeB.X)) / denom;
+    return (p1.X + t * (p2.X - p1.X), p1.Y + t * (p2.Y - p1.Y));
+}
+
+// 多角形subjectを、クリップ辺(edgeA, edgeB)が定める半平面で切り詰める
+static List<Point> ClipEdge(List<Point> subject, Point edgeA, Point edgeB)
+{
+    var output = new List<Point>();
+    int n = subject.Count;
+    for (int i = 0; i < n; i++)
+    {
+        Point current = subject[i], nxt = subject[(i + 1) % n];
+        bool curIn = IsInside(current, edgeA, edgeB);
+        bool nxtIn = IsInside(nxt, edgeA, edgeB);
+        if (curIn)
+        {
+            output.Add(current);
+            if (!nxtIn) output.Add(LineIntersection(current, nxt, edgeA, edgeB));
+        }
+        else if (nxtIn)
+        {
+            output.Add(LineIntersection(current, nxt, edgeA, edgeB));
+        }
+    }
+    return output;
+}
+
+// clipPolygon(凸多角形、反時計回り)でsubjectPolygonを切り詰める
+static List<Point> SutherlandHodgman(List<Point> subjectPolygon, List<Point> clipPolygon)
+{
+    var output = subjectPolygon;
+    int m = clipPolygon.Count;
+    for (int i = 0; i < m && output.Count > 0; i++)
+        output = ClipEdge(output, clipPolygon[i], clipPolygon[(i + 1) % m]);
+    return output;
+}
+```

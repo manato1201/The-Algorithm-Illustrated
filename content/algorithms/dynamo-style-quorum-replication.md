@@ -113,3 +113,172 @@ class QuorumReplicaSet {
   }
 }
 ```
+
+```cpp
+#include <optional>
+#include <set>
+#include <stdexcept>
+#include <vector>
+
+template <typename T>
+struct VersionedValue {
+    T value;
+    int version;
+};
+
+template <typename T>
+struct Node {
+    std::optional<VersionedValue<T>> stored;
+};
+
+template <typename T>
+class QuorumReplicaSet {
+public:
+    int n, w, r;
+    std::vector<Node<T>> nodes;
+
+    QuorumReplicaSet(int n_, int w_, int r_) : n(n_), w(w_), r(r_), nodes(n_) {
+        if (w + r <= n) {
+            throw std::invalid_argument(
+                "W + R > N を満たす必要があります(強い一貫性を保証できません)");
+        }
+    }
+
+    // reachable: 実際に書き込みが到達できたノードのインデックス集合
+    bool write(const T& value, int version, const std::set<int>& reachable) {
+        for (int i : reachable) {
+            nodes[i].stored = VersionedValue<T>{value, version};
+        }
+        return static_cast<int>(reachable.size()) >= w;
+    }
+
+    // queried: 読み込みが問い合わせるノードのインデックス集合
+    VersionedValue<T> read(const std::set<int>& queried) const {
+        std::vector<VersionedValue<T>> responses;
+        for (int i : queried) {
+            if (nodes[i].stored) responses.push_back(*nodes[i].stored);
+        }
+        if (static_cast<int>(responses.size()) < r) {
+            throw std::runtime_error("読み込みクォーラムを満たすレスポンスがありません");
+        }
+        // 複数バージョンが混在していれば、最も新しいバージョンを採用する
+        VersionedValue<T> best = responses[0];
+        for (const auto& v : responses) {
+            if (v.version > best.version) best = v;
+        }
+        return best;
+    }
+};
+```
+
+```rust
+use std::collections::HashSet;
+
+#[derive(Clone)]
+pub struct VersionedValue<T> {
+    pub value: T,
+    pub version: i64,
+}
+
+pub struct Node<T> {
+    pub stored: Option<VersionedValue<T>>,
+}
+
+pub struct QuorumReplicaSet<T> {
+    pub n: usize,
+    pub w: usize,
+    pub r: usize,
+    pub nodes: Vec<Node<T>>,
+}
+
+impl<T: Clone> QuorumReplicaSet<T> {
+    pub fn new(n: usize, w: usize, r: usize) -> Self {
+        assert!(
+            w + r > n,
+            "W + R > N を満たす必要があります(強い一貫性を保証できません)"
+        );
+        QuorumReplicaSet {
+            n,
+            w,
+            r,
+            nodes: (0..n).map(|_| Node { stored: None }).collect(),
+        }
+    }
+
+    /// reachable: 実際に書き込みが到達できたノードのインデックス集合
+    pub fn write(&mut self, value: T, version: i64, reachable: &HashSet<usize>) -> bool {
+        for &i in reachable {
+            self.nodes[i].stored = Some(VersionedValue { value: value.clone(), version });
+        }
+        reachable.len() >= self.w
+    }
+
+    /// queried: 読み込みが問い合わせるノードのインデックス集合
+    pub fn read(&self, queried: &HashSet<usize>) -> Result<VersionedValue<T>, String> {
+        let responses: Vec<_> = queried
+            .iter()
+            .filter_map(|&i| self.nodes[i].stored.clone())
+            .collect();
+        if responses.len() < self.r {
+            return Err("読み込みクォーラムを満たすレスポンスがありません".to_string());
+        }
+        // 複数バージョンが混在していれば、最も新しいバージョンを採用する
+        Ok(responses.into_iter().max_by_key(|v| v.version).unwrap())
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+class VersionedValue<T>
+{
+    public T Value { get; }
+    public int Version { get; }
+    public VersionedValue(T value, int version) { Value = value; Version = version; }
+}
+
+class Node<T>
+{
+    public VersionedValue<T>? Stored { get; set; }
+}
+
+class QuorumReplicaSet<T>
+{
+    public int N { get; }
+    public int W { get; }
+    public int R { get; }
+    public List<Node<T>> Nodes { get; }
+
+    public QuorumReplicaSet(int n, int w, int r)
+    {
+        if (w + r <= n)
+            throw new ArgumentException("W + R > N を満たす必要があります(強い一貫性を保証できません)");
+        N = n; W = w; R = r;
+        Nodes = Enumerable.Range(0, n).Select(_ => new Node<T>()).ToList();
+    }
+
+    // reachable: 実際に書き込みが到達できたノードのインデックス集合
+    public bool Write(T value, int version, HashSet<int> reachable)
+    {
+        foreach (int i in reachable) Nodes[i].Stored = new VersionedValue<T>(value, version);
+        return reachable.Count >= W;
+    }
+
+    // queried: 読み込みが問い合わせるノードのインデックス集合
+    public VersionedValue<T> Read(HashSet<int> queried)
+    {
+        var responses = queried
+            .Select(i => Nodes[i].Stored)
+            .Where(v => v is not null)
+            .Select(v => v!)
+            .ToList();
+        if (responses.Count < R)
+            throw new InvalidOperationException("読み込みクォーラムを満たすレスポンスがありません");
+        // 複数バージョンが混在していれば、最も新しいバージョンを採用する
+        return responses.MaxBy(v => v.Version)!;
+    }
+}
+```

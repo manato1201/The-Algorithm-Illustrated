@@ -86,3 +86,115 @@ async function scatterGatherWordCount(
   return total;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <future>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+using Counter = std::unordered_map<std::string, int>;
+
+// 各ワーカーは独立に、自分の断片だけを処理する
+Counter process_chunk(const std::vector<std::string>& chunk) {
+    Counter counts;
+    for (const auto& word : chunk) counts[word]++;
+    return counts;
+}
+
+Counter scatter_gather_word_count(const std::vector<std::string>& words,
+                                  int num_workers = 4) {
+    std::size_t chunk_size =
+        std::max<std::size_t>(1, words.size() / static_cast<std::size_t>(num_workers));
+
+    // スキャッター: 各断片を独立したワーカーに配布して処理させる
+    std::vector<std::future<Counter>> futures;
+    for (std::size_t i = 0; i < words.size(); i += chunk_size) {
+        std::size_t end = std::min(words.size(), i + chunk_size);
+        std::vector<std::string> chunk(words.begin() + i, words.begin() + end);
+        futures.push_back(std::async(std::launch::async, process_chunk, chunk));
+    }
+
+    // ギャザー: 全ワーカーの結果を1つに集約する
+    Counter total;
+    for (auto& f : futures)
+        for (const auto& [word, count] : f.get()) total[word] += count;
+    return total;
+}
+```
+
+```rust
+use std::collections::HashMap;
+
+// 各ワーカーは独立に、自分の断片だけを処理する
+fn process_chunk(chunk: &[String]) -> HashMap<String, usize> {
+    let mut counts = HashMap::new();
+    for word in chunk {
+        *counts.entry(word.clone()).or_insert(0) += 1;
+    }
+    counts
+}
+
+fn scatter_gather_word_count(words: &[String], num_workers: usize) -> HashMap<String, usize> {
+    let chunk_size = std::cmp::max(1, words.len() / num_workers);
+    let chunks: Vec<&[String]> = words.chunks(chunk_size).collect();
+
+    // スキャッター: 各断片を独立したワーカーに配布して処理させる
+    let partial_counts: Vec<HashMap<String, usize>> = std::thread::scope(|scope| {
+        let handles: Vec<_> = chunks
+            .iter()
+            .map(|chunk| scope.spawn(move || process_chunk(chunk)))
+            .collect();
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+
+    // ギャザー: 全ワーカーの結果を1つに集約する
+    let mut total = HashMap::new();
+    for partial in partial_counts {
+        for (word, count) in partial {
+            *total.entry(word).or_insert(0) += count;
+        }
+    }
+    total
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+
+// 各ワーカーは独立に、自分の断片だけを処理する
+static Dictionary<string, int> ProcessChunk(List<string> chunk)
+{
+    var counts = new Dictionary<string, int>();
+    foreach (string word in chunk)
+        counts[word] = counts.GetValueOrDefault(word) + 1;
+    return counts;
+}
+
+static Dictionary<string, int> ScatterGatherWordCount(List<string> words, int numWorkers = 4)
+{
+    int chunkSize = Math.Max(1, words.Count / numWorkers);
+    var chunks = new List<List<string>>();
+    for (int i = 0; i < words.Count; i += chunkSize)
+        chunks.Add(words.GetRange(i, Math.Min(chunkSize, words.Count - i)));
+
+    // スキャッター: 各断片を独立したワーカーに配布して処理させる
+    var tasks = new Task<Dictionary<string, int>>[chunks.Count];
+    for (int i = 0; i < chunks.Count; i++)
+    {
+        var chunk = chunks[i];
+        tasks[i] = Task.Run(() => ProcessChunk(chunk));
+    }
+    var partialCounts = Task.WhenAll(tasks).Result;
+
+    // ギャザー: 全ワーカーの結果を1つに集約する
+    var total = new Dictionary<string, int>();
+    foreach (var partial in partialCounts)
+        foreach (var (word, count) in partial)
+            total[word] = total.GetValueOrDefault(word) + count;
+    return total;
+}
+```

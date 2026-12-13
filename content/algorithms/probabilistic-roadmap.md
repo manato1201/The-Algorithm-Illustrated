@@ -232,3 +232,365 @@ class Roadmap {
   }
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <optional>
+#include <queue>
+#include <utility>
+#include <vector>
+
+using Point = std::pair<double, double>;
+using Obstacle = std::pair<Point, double>;  // (中心, 半径)
+
+// 固定シードで再現できる小さな自前の乱数(線形合同法)
+struct SimpleRng {
+    uint64_t state;
+    explicit SimpleRng(uint64_t seed = 42) : state(seed ? seed : 1) {}
+    double uniform(double lo, double hi) {
+        state = state * 6364136223846793005ULL + 1442695040888963407ULL;
+        return lo + (state >> 11) * (1.0 / 9007199254740992.0) * (hi - lo);
+    }
+};
+
+double dist(Point a, Point b) { return std::hypot(a.first - b.first, a.second - b.second); }
+
+bool segment_hits_circle(Point p1, Point p2, Point center, double radius) {
+    double dx = p2.first - p1.first, dy = p2.second - p1.second;
+    double length2 = dx * dx + dy * dy;
+    if (length2 == 0) return dist(p1, center) <= radius;
+    double t = std::max(0.0, std::min(1.0,
+        ((center.first - p1.first) * dx + (center.second - p1.second) * dy) / length2));
+    return dist({p1.first + t * dx, p1.second + t * dy}, center) <= radius;
+}
+
+bool collision_free(Point p1, Point p2, const std::vector<Obstacle>& obstacles) {
+    for (const auto& [c, r] : obstacles)
+        if (segment_hits_circle(p1, p2, c, r)) return false;
+    return true;
+}
+
+// 一度構築すれば、複数のスタート・ゴールのクエリに使い回せるロードマップ
+class Roadmap {
+public:
+    std::vector<Point> nodes;
+    std::vector<std::vector<int>> edges;
+
+    Roadmap(std::vector<Obstacle> obstacles, std::array<double, 4> bounds,
+            int n_samples = 300, int k_neighbors = 8, uint64_t seed = 42)
+        : obstacles_(std::move(obstacles)) {
+        SimpleRng rng(seed);
+        while ((int)nodes.size() < n_samples) {
+            Point p = {rng.uniform(bounds[0], bounds[2]), rng.uniform(bounds[1], bounds[3])};
+            bool outside = true;
+            for (const auto& [c, r] : obstacles_) if (dist(p, c) <= r) outside = false;
+            if (outside) { nodes.push_back(p); edges.emplace_back(); }  // 障害物内でない点だけ採用
+        }
+        for (int i = 0; i < (int)nodes.size(); i++)
+            for (int j : nearest(nodes[i], i, k_neighbors))
+                if (std::find(edges[i].begin(), edges[i].end(), j) == edges[i].end() &&
+                    collision_free(nodes[i], nodes[j], obstacles_)) {
+                    edges[i].push_back(j);
+                    edges[j].push_back(i);
+                }
+    }
+
+    // スタート・ゴールをロードマップに接続し、幅優先探索で経路を求める
+    std::optional<std::vector<Point>> query(Point start, Point goal) {
+        size_t saved_nodes = nodes.size();
+        auto saved_edges = edges;
+        int start_idx = connect_temp_node(start), goal_idx = connect_temp_node(goal);
+        std::vector<int> parent(nodes.size(), -2);
+        parent[start_idx] = -1;
+        std::queue<int> queue;
+        queue.push(start_idx);
+        bool found = false;
+        while (!queue.empty()) {
+            int cur = queue.front(); queue.pop();
+            if (cur == goal_idx) { found = true; break; }
+            for (int nxt : edges[cur])
+                if (parent[nxt] == -2) { parent[nxt] = cur; queue.push(nxt); }
+        }
+        std::optional<std::vector<Point>> path;
+        if (found) {
+            path = std::vector<Point>{};
+            for (int idx = goal_idx; idx != -1; idx = parent[idx]) path->push_back(nodes[idx]);
+            std::reverse(path->begin(), path->end());
+        }
+        // 一時的に追加したスタート・ゴールのノードをロードマップから取り除く(再利用のため)
+        nodes.resize(saved_nodes);
+        edges = saved_edges;
+        return path;
+    }
+
+private:
+    std::vector<Obstacle> obstacles_;
+
+    std::vector<int> nearest(Point point, int exclude, int k) const {
+        std::vector<int> idx;
+        for (int i = 0; i < (int)nodes.size(); i++) if (i != exclude) idx.push_back(i);
+        std::stable_sort(idx.begin(), idx.end(),
+                         [&](int a, int b) { return dist(point, nodes[a]) < dist(point, nodes[b]); });
+        if ((int)idx.size() > k) idx.resize(k);
+        return idx;
+    }
+
+    int connect_temp_node(Point point, int k = 5) {
+        int idx = (int)nodes.size();
+        auto neighbors = nearest(point, idx, k);
+        nodes.push_back(point);
+        edges.emplace_back();
+        for (int j : neighbors)
+            if (collision_free(point, nodes[j], obstacles_)) {
+                edges[idx].push_back(j);
+                edges[j].push_back(idx);
+            }
+        return idx;
+    }
+};
+```
+
+```rust
+use std::collections::VecDeque;
+
+type Point = (f64, f64);
+type Obstacle = (Point, f64); // (中心, 半径)
+
+// 固定シードで再現できる小さな自前の乱数(線形合同法)
+struct SimpleRng { state: u64 }
+
+impl SimpleRng {
+    fn new(seed: u64) -> Self { SimpleRng { state: if seed == 0 { 1 } else { seed } } }
+    fn uniform(&mut self, lo: f64, hi: f64) -> f64 {
+        self.state = self.state.wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        lo + (self.state >> 11) as f64 * (1.0 / 9007199254740992.0) * (hi - lo)
+    }
+}
+
+fn dist(a: Point, b: Point) -> f64 { (a.0 - b.0).hypot(a.1 - b.1) }
+
+fn segment_hits_circle(p1: Point, p2: Point, center: Point, radius: f64) -> bool {
+    let (dx, dy) = (p2.0 - p1.0, p2.1 - p1.1);
+    let length2 = dx * dx + dy * dy;
+    if length2 == 0.0 { return dist(p1, center) <= radius; }
+    let t = (((center.0 - p1.0) * dx + (center.1 - p1.1) * dy) / length2).clamp(0.0, 1.0);
+    dist((p1.0 + t * dx, p1.1 + t * dy), center) <= radius
+}
+
+fn collision_free(p1: Point, p2: Point, obstacles: &[Obstacle]) -> bool {
+    !obstacles.iter().any(|&(c, r)| segment_hits_circle(p1, p2, c, r))
+}
+
+// 一度構築すれば、複数のスタート・ゴールのクエリに使い回せるロードマップ
+struct Roadmap {
+    obstacles: Vec<Obstacle>,
+    nodes: Vec<Point>,
+    edges: Vec<Vec<usize>>,
+}
+
+impl Roadmap {
+    fn new(obstacles: Vec<Obstacle>, bounds: [f64; 4],
+           n_samples: usize, k_neighbors: usize, seed: u64) -> Self {
+        let mut rng = SimpleRng::new(seed);
+        let mut rm = Roadmap { obstacles, nodes: Vec::new(), edges: Vec::new() };
+        while rm.nodes.len() < n_samples {
+            let p = (rng.uniform(bounds[0], bounds[2]), rng.uniform(bounds[1], bounds[3]));
+            if rm.obstacles.iter().all(|&(c, r)| dist(p, c) > r) {  // 障害物内でない点だけ採用
+                rm.nodes.push(p);
+                rm.edges.push(Vec::new());
+            }
+        }
+        for i in 0..rm.nodes.len() {
+            for j in rm.nearest(rm.nodes[i], i, k_neighbors) {
+                if !rm.edges[i].contains(&j)
+                    && collision_free(rm.nodes[i], rm.nodes[j], &rm.obstacles) {
+                    rm.edges[i].push(j);
+                    rm.edges[j].push(i);
+                }
+            }
+        }
+        rm
+    }
+
+    fn nearest(&self, point: Point, exclude: usize, k: usize) -> Vec<usize> {
+        let mut idx: Vec<usize> = (0..self.nodes.len()).filter(|&i| i != exclude).collect();
+        idx.sort_by(|&a, &b| dist(point, self.nodes[a])
+            .partial_cmp(&dist(point, self.nodes[b])).unwrap());
+        idx.truncate(k);
+        idx
+    }
+
+    fn connect_temp_node(&mut self, point: Point, k: usize) -> usize {
+        let idx = self.nodes.len();
+        let neighbors = self.nearest(point, idx, k);
+        self.nodes.push(point);
+        self.edges.push(Vec::new());
+        for j in neighbors {
+            if collision_free(point, self.nodes[j], &self.obstacles) {
+                self.edges[idx].push(j);
+                self.edges[j].push(idx);
+            }
+        }
+        idx
+    }
+
+    // スタート・ゴールをロードマップに接続し、幅優先探索で経路を求める
+    fn query(&mut self, start: Point, goal: Point) -> Option<Vec<Point>> {
+        let saved_nodes = self.nodes.len();
+        let saved_edges = self.edges.clone();
+        let start_idx = self.connect_temp_node(start, 5);
+        let goal_idx = self.connect_temp_node(goal, 5);
+        let mut parent: Vec<Option<usize>> = vec![None; self.nodes.len()];
+        let mut visited = vec![false; self.nodes.len()];
+        visited[start_idx] = true;
+        let mut queue = VecDeque::from([start_idx]);
+        let mut found = false;
+        while let Some(cur) = queue.pop_front() {
+            if cur == goal_idx { found = true; break; }
+            for &nxt in &self.edges[cur] {
+                if !visited[nxt] {
+                    visited[nxt] = true;
+                    parent[nxt] = Some(cur);
+                    queue.push_back(nxt);
+                }
+            }
+        }
+        let path = if found {
+            let mut path = Vec::new();
+            let mut idx = Some(goal_idx);
+            while let Some(i) = idx { path.push(self.nodes[i]); idx = parent[i]; }
+            path.reverse();
+            Some(path)
+        } else { None };
+        // 一時的に追加したスタート・ゴールのノードをロードマップから取り除く(再利用のため)
+        self.nodes.truncate(saved_nodes);
+        self.edges = saved_edges;
+        path
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Point = (double X, double Y);
+using Obstacle = ((double X, double Y) Center, double Radius);
+
+// 固定シードで再現できる小さな自前の乱数(線形合同法)
+class SimpleRng
+{
+    private ulong _state;
+    public SimpleRng(ulong seed = 42) { _state = seed == 0 ? 1 : seed; }
+    public double Uniform(double lo, double hi)
+    {
+        _state = _state * 6364136223846793005UL + 1442695040888963407UL;
+        return lo + (_state >> 11) * (1.0 / 9007199254740992.0) * (hi - lo);
+    }
+}
+
+static class PrmGeometry
+{
+    public static double Dist(Point a, Point b) =>
+        Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
+
+    public static bool SegmentHitsCircle(Point p1, Point p2, Point center, double radius)
+    {
+        double dx = p2.X - p1.X, dy = p2.Y - p1.Y;
+        double length2 = dx * dx + dy * dy;
+        if (length2 == 0) return Dist(p1, center) <= radius;
+        double t = Math.Max(0, Math.Min(1,
+            ((center.X - p1.X) * dx + (center.Y - p1.Y) * dy) / length2));
+        return Dist((p1.X + t * dx, p1.Y + t * dy), center) <= radius;
+    }
+
+    public static bool CollisionFree(Point p1, Point p2, List<Obstacle> obstacles) =>
+        !obstacles.Any(o => SegmentHitsCircle(p1, p2, o.Center, o.Radius));
+}
+
+// 一度構築すれば、複数のスタート・ゴールのクエリに使い回せるロードマップ
+class Roadmap
+{
+    private readonly List<Obstacle> _obstacles;
+    public List<Point> Nodes { get; } = new();
+    public List<List<int>> Edges { get; private set; } = new();
+
+    public Roadmap(List<Obstacle> obstacles, double[] bounds,
+                   int nSamples = 300, int kNeighbors = 8, ulong seed = 42)
+    {
+        _obstacles = obstacles;
+        var rng = new SimpleRng(seed);
+        while (Nodes.Count < nSamples)
+        {
+            Point p = (rng.Uniform(bounds[0], bounds[2]), rng.Uniform(bounds[1], bounds[3]));
+            if (obstacles.All(o => PrmGeometry.Dist(p, o.Center) > o.Radius))
+            {   // 障害物内でない点だけ採用
+                Nodes.Add(p);
+                Edges.Add(new List<int>());
+            }
+        }
+        for (int i = 0; i < Nodes.Count; i++)
+            foreach (int j in Nearest(Nodes[i], i, kNeighbors))
+                if (!Edges[i].Contains(j) &&
+                    PrmGeometry.CollisionFree(Nodes[i], Nodes[j], obstacles))
+                {
+                    Edges[i].Add(j);
+                    Edges[j].Add(i);
+                }
+    }
+
+    private List<int> Nearest(Point point, int exclude, int k) =>
+        Enumerable.Range(0, Nodes.Count).Where(i => i != exclude)
+            .OrderBy(i => PrmGeometry.Dist(point, Nodes[i])).Take(k).ToList();
+
+    private int ConnectTempNode(Point point, int k = 5)
+    {
+        int idx = Nodes.Count;
+        var neighbors = Nearest(point, idx, k);
+        Nodes.Add(point);
+        Edges.Add(new List<int>());
+        foreach (int j in neighbors)
+            if (PrmGeometry.CollisionFree(point, Nodes[j], _obstacles))
+            {
+                Edges[idx].Add(j);
+                Edges[j].Add(idx);
+            }
+        return idx;
+    }
+
+    // スタート・ゴールをロードマップに接続し、幅優先探索で経路を求める
+    public List<Point>? Query(Point start, Point goal)
+    {
+        int savedNodes = Nodes.Count;
+        var savedEdges = Edges.Select(e => new List<int>(e)).ToList();
+        int startIdx = ConnectTempNode(start), goalIdx = ConnectTempNode(goal);
+        var parent = new Dictionary<int, int?> { [startIdx] = null };
+        var queue = new Queue<int>();
+        queue.Enqueue(startIdx);
+        bool found = false;
+        while (queue.Count > 0)
+        {
+            int cur = queue.Dequeue();
+            if (cur == goalIdx) { found = true; break; }
+            foreach (int nxt in Edges[cur])
+                if (!parent.ContainsKey(nxt)) { parent[nxt] = cur; queue.Enqueue(nxt); }
+        }
+        List<Point>? path = null;
+        if (found)
+        {
+            path = new List<Point>();
+            int? idx = goalIdx;
+            while (idx is not null) { path.Add(Nodes[idx.Value]); idx = parent[idx.Value]; }
+            path.Reverse();
+        }
+        // 一時的に追加したスタート・ゴールのノードをロードマップから取り除く(再利用のため)
+        Nodes.RemoveRange(savedNodes, Nodes.Count - savedNodes);
+        Edges = savedEdges;
+        return path;
+    }
+}
+```

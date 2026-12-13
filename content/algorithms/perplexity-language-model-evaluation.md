@@ -132,3 +132,226 @@ function evaluatePerplexity(model: BigramLanguageModel, testCorpus: string[][]):
   return perplexity(allLogProbs);
 }
 ```
+
+```cpp
+#include <cmath>
+#include <map>
+#include <stdexcept>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+double cross_entropy(const std::vector<double>& log_probs) {
+    // log_probsは各単語の自然対数の条件付き確率 ln P(wi | w1..wi-1) のリスト
+    if (log_probs.empty()) throw std::invalid_argument("log_probs must be non-empty");
+    double sum = 0.0;
+    for (double x : log_probs) sum += x;
+    return -sum / static_cast<double>(log_probs.size());
+}
+
+double perplexity(const std::vector<double>& log_probs) {
+    return std::exp(cross_entropy(log_probs));
+}
+
+// スムージングなしの素朴なバイグラムモデル(検証用の最小実装)
+class BigramLanguageModel {
+public:
+    explicit BigramLanguageModel(const std::vector<std::vector<std::string>>& corpus) {
+        for (const auto& sent : corpus) {
+            std::vector<std::string> tokens = {"<s>"};
+            tokens.insert(tokens.end(), sent.begin(), sent.end());
+            tokens.push_back("</s>");
+            for (const auto& w : tokens) vocab.insert(w);
+            for (std::size_t i = 0; i + 1 < tokens.size(); ++i) {
+                ++unigram_counts[tokens[i]];
+                ++bigram_counts[{tokens[i], tokens[i + 1]}];
+            }
+        }
+        vocab_size = static_cast<int>(vocab.size());
+    }
+
+    double prob(const std::string& w1, const std::string& w2, double alpha = 1.0) const {
+        // ラプラス(加算)スムージングにより未知のバイグラムにも0でない確率を与える
+        auto bi = bigram_counts.find({w1, w2});
+        auto uni = unigram_counts.find(w1);
+        int count_bigram = bi == bigram_counts.end() ? 0 : bi->second;
+        int count_unigram = uni == unigram_counts.end() ? 0 : uni->second;
+        return (count_bigram + alpha) / (count_unigram + alpha * vocab_size);
+    }
+
+    std::vector<double> sentence_log_probs(const std::vector<std::string>& sent) const {
+        std::vector<std::string> tokens = {"<s>"};
+        tokens.insert(tokens.end(), sent.begin(), sent.end());
+        tokens.push_back("</s>");
+        std::vector<double> result;
+        for (std::size_t i = 0; i + 1 < tokens.size(); ++i)
+            result.push_back(std::log(prob(tokens[i], tokens[i + 1])));
+        return result;
+    }
+
+    std::unordered_map<std::string, int> unigram_counts;
+    std::map<std::pair<std::string, std::string>, int> bigram_counts;
+    std::unordered_set<std::string> vocab;
+    int vocab_size = 0;
+};
+
+double evaluate_perplexity(const BigramLanguageModel& model,
+                           const std::vector<std::vector<std::string>>& test_corpus) {
+    std::vector<double> all_log_probs;
+    for (const auto& sent : test_corpus) {
+        auto lp = model.sentence_log_probs(sent);
+        all_log_probs.insert(all_log_probs.end(), lp.begin(), lp.end());
+    }
+    return perplexity(all_log_probs);
+}
+```
+
+```rust
+use std::collections::{HashMap, HashSet};
+
+fn cross_entropy(log_probs: &[f64]) -> f64 {
+    // log_probsは各単語の自然対数の条件付き確率 ln P(wi | w1..wi-1) のリスト
+    assert!(!log_probs.is_empty(), "log_probs must be non-empty");
+    -log_probs.iter().sum::<f64>() / log_probs.len() as f64
+}
+
+fn perplexity(log_probs: &[f64]) -> f64 {
+    cross_entropy(log_probs).exp()
+}
+
+// スムージングなしの素朴なバイグラムモデル(検証用の最小実装)
+struct BigramLanguageModel {
+    unigram_counts: HashMap<String, usize>,
+    bigram_counts: HashMap<(String, String), usize>,
+    vocab: HashSet<String>,
+    vocab_size: usize,
+}
+
+impl BigramLanguageModel {
+    fn new(corpus: &[Vec<String>]) -> Self {
+        let mut model = BigramLanguageModel {
+            unigram_counts: HashMap::new(),
+            bigram_counts: HashMap::new(),
+            vocab: HashSet::new(),
+            vocab_size: 0,
+        };
+        for sent in corpus {
+            let mut tokens = vec!["<s>".to_string()];
+            tokens.extend(sent.iter().cloned());
+            tokens.push("</s>".to_string());
+            for w in &tokens {
+                model.vocab.insert(w.clone());
+            }
+            for pair in tokens.windows(2) {
+                *model.unigram_counts.entry(pair[0].clone()).or_insert(0) += 1;
+                *model
+                    .bigram_counts
+                    .entry((pair[0].clone(), pair[1].clone()))
+                    .or_insert(0) += 1;
+            }
+        }
+        model.vocab_size = model.vocab.len();
+        model
+    }
+
+    fn prob(&self, w1: &str, w2: &str, alpha: f64) -> f64 {
+        // ラプラス(加算)スムージングにより未知のバイグラムにも0でない確率を与える
+        let count_bigram = self
+            .bigram_counts
+            .get(&(w1.to_string(), w2.to_string()))
+            .copied()
+            .unwrap_or(0) as f64;
+        let count_unigram = self.unigram_counts.get(w1).copied().unwrap_or(0) as f64;
+        (count_bigram + alpha) / (count_unigram + alpha * self.vocab_size as f64)
+    }
+
+    fn sentence_log_probs(&self, sent: &[String]) -> Vec<f64> {
+        let mut tokens = vec!["<s>".to_string()];
+        tokens.extend(sent.iter().cloned());
+        tokens.push("</s>".to_string());
+        tokens
+            .windows(2)
+            .map(|pair| self.prob(&pair[0], &pair[1], 1.0).ln())
+            .collect()
+    }
+}
+
+fn evaluate_perplexity(model: &BigramLanguageModel, test_corpus: &[Vec<String>]) -> f64 {
+    let mut all_log_probs = Vec::new();
+    for sent in test_corpus {
+        all_log_probs.extend(model.sentence_log_probs(sent));
+    }
+    perplexity(&all_log_probs)
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+static double CrossEntropy(List<double> logProbs)
+{
+    // logProbsは各単語の自然対数の条件付き確率 ln P(wi | w1..wi-1) のリスト
+    if (logProbs.Count == 0) throw new ArgumentException("log_probs must be non-empty");
+    double sum = 0;
+    foreach (double x in logProbs) sum += x;
+    return -sum / logProbs.Count;
+}
+
+static double Perplexity(List<double> logProbs) => Math.Exp(CrossEntropy(logProbs));
+
+// スムージングなしの素朴なバイグラムモデル(検証用の最小実装)
+class BigramLanguageModel
+{
+    public Dictionary<string, int> UnigramCounts = new();
+    public Dictionary<(string, string), int> BigramCounts = new();
+    public HashSet<string> Vocab = new();
+    public int VocabSize;
+
+    public BigramLanguageModel(List<List<string>> corpus)
+    {
+        foreach (var sent in corpus)
+        {
+            var tokens = new List<string> { "<s>" };
+            tokens.AddRange(sent);
+            tokens.Add("</s>");
+            foreach (string w in tokens) Vocab.Add(w);
+            for (int i = 0; i + 1 < tokens.Count; i++)
+            {
+                UnigramCounts[tokens[i]] = UnigramCounts.GetValueOrDefault(tokens[i]) + 1;
+                var key = (tokens[i], tokens[i + 1]);
+                BigramCounts[key] = BigramCounts.GetValueOrDefault(key) + 1;
+            }
+        }
+        VocabSize = Vocab.Count;
+    }
+
+    public double Prob(string w1, string w2, double alpha = 1.0)
+    {
+        // ラプラス(加算)スムージングにより未知のバイグラムにも0でない確率を与える
+        int countBigram = BigramCounts.GetValueOrDefault((w1, w2));
+        int countUnigram = UnigramCounts.GetValueOrDefault(w1);
+        return (countBigram + alpha) / (countUnigram + alpha * VocabSize);
+    }
+
+    public List<double> SentenceLogProbs(List<string> sent)
+    {
+        var tokens = new List<string> { "<s>" };
+        tokens.AddRange(sent);
+        tokens.Add("</s>");
+        var result = new List<double>();
+        for (int i = 0; i + 1 < tokens.Count; i++)
+            result.Add(Math.Log(Prob(tokens[i], tokens[i + 1])));
+        return result;
+    }
+}
+
+static double EvaluatePerplexity(BigramLanguageModel model, List<List<string>> testCorpus)
+{
+    var allLogProbs = new List<double>();
+    foreach (var sent in testCorpus) allLogProbs.AddRange(model.SentenceLogProbs(sent));
+    return Perplexity(allLogProbs);
+}
+```

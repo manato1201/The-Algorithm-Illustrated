@@ -84,3 +84,132 @@ class ReentrantLock {
   }
 }
 ```
+
+```cpp
+#include <condition_variable>
+#include <mutex>
+#include <stdexcept>
+#include <thread>
+
+// 所有者スレッドと保持回数を記録し、同一スレッドの重ね取得を許すロック
+class ReentrantLock {
+public:
+    void acquire() {
+        std::thread::id me = std::this_thread::get_id();
+        std::unique_lock<std::mutex> lock(mutex_);
+        // 他スレッドが保持している間だけ待つ(自分が所有者なら素通り)
+        cv_.wait(lock, [this, me] { return hold_count_ == 0 || owner_ == me; });
+        owner_ = me;
+        ++hold_count_;
+    }
+
+    void release() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (hold_count_ == 0 || owner_ != std::this_thread::get_id())
+            throw std::runtime_error("解放できるのは所有スレッドのみ");
+        if (--hold_count_ == 0) {
+            owner_ = std::thread::id();
+            cv_.notify_all();  // 保持回数が0になって初めて他スレッドを起こす
+        }
+    }
+
+private:
+    std::mutex mutex_;
+    std::condition_variable cv_;
+    std::thread::id owner_;
+    int hold_count_ = 0;
+};
+```
+
+```rust
+use std::sync::{Condvar, Mutex};
+use std::thread::{self, ThreadId};
+
+struct State {
+    owner: Option<ThreadId>,
+    hold_count: usize,
+}
+
+// 所有者スレッドと保持回数を記録し、同一スレッドの重ね取得を許すロック
+struct ReentrantLock {
+    state: Mutex<State>,
+    cond: Condvar,
+}
+
+impl ReentrantLock {
+    fn new() -> Self {
+        ReentrantLock {
+            state: Mutex::new(State { owner: None, hold_count: 0 }),
+            cond: Condvar::new(),
+        }
+    }
+
+    fn acquire(&self) {
+        let me = thread::current().id();
+        let mut state = self.state.lock().unwrap();
+        // 他スレッドが保持している間だけ待つ(自分が所有者なら素通り)
+        while state.owner.is_some() && state.owner != Some(me) {
+            state = self.cond.wait(state).unwrap();
+        }
+        state.owner = Some(me);
+        state.hold_count += 1;
+    }
+
+    fn release(&self) {
+        let me = thread::current().id();
+        let mut state = self.state.lock().unwrap();
+        if state.owner != Some(me) {
+            drop(state); // panicでMutexを毒状態にしないよう先に手放す
+            panic!("解放できるのは所有スレッドのみ");
+        }
+        state.hold_count -= 1;
+        if state.hold_count == 0 {
+            state.owner = None;
+            // 保持回数が0になって初めて他スレッドを起こす
+            self.cond.notify_all();
+        }
+    }
+}
+```
+
+```csharp
+using System;
+using System.Threading;
+
+// 所有者スレッドと保持回数を記録し、同一スレッドの重ね取得を許すロック
+class ReentrantLock
+{
+    private readonly object _gate = new();
+    private int? _owner;
+    private int _holdCount;
+
+    public void Acquire()
+    {
+        int me = Thread.CurrentThread.ManagedThreadId;
+        lock (_gate)
+        {
+            // 他スレッドが保持している間だけ待つ(自分が所有者なら素通り)
+            while (_owner is not null && _owner != me)
+                Monitor.Wait(_gate);
+            _owner = me;
+            _holdCount++;
+        }
+    }
+
+    public void Release()
+    {
+        int me = Thread.CurrentThread.ManagedThreadId;
+        lock (_gate)
+        {
+            if (_owner != me)
+                throw new InvalidOperationException("解放できるのは所有スレッドのみ");
+            _holdCount--;
+            if (_holdCount == 0)
+            {
+                _owner = null;
+                Monitor.PulseAll(_gate); // 保持回数が0になって初めて他スレッドを起こす
+            }
+        }
+    }
+}
+```

@@ -73,3 +73,85 @@ function monoSumCheck(left: Float64Array, right: Float64Array): Float64Array {
   return out;
 }
 ```
+
+```cpp
+#include <utility>
+#include <vector>
+
+std::pair<std::vector<double>, std::vector<double>> haasWiden(
+    const std::vector<double>& mono, int sampleRate, double delayMs = 15.0,
+    double wetGain = 1.0) {
+    int delaySamples = (int)(sampleRate * delayMs / 1000);
+    int n = (int)mono.size();
+    std::vector<double> left = mono;
+    std::vector<double> right(n, 0.0);
+    for (int i = 0; i < n; i++) {
+        int srcIdx = i - delaySamples;
+        right[i] = srcIdx >= 0 ? wetGain * mono[srcIdx] : 0.0;
+    }
+    return {left, right};
+}
+
+// モノラルサミング後の信号を確認するためのユーティリティ(コムフィルタ効果の検証用)
+std::vector<double> monoSumCheck(const std::vector<double>& left,
+                                 const std::vector<double>& right) {
+    std::vector<double> out;
+    for (size_t i = 0; i < left.size() && i < right.size(); i++)
+        out.push_back((left[i] + right[i]) / 2);
+    return out;
+}
+```
+
+```rust
+fn haas_widen(
+    mono: &[f64],
+    sample_rate: i64,
+    delay_ms: f64,
+    wet_gain: f64,
+) -> (Vec<f64>, Vec<f64>) {
+    let delay_samples = (sample_rate as f64 * delay_ms / 1000.0) as i64;
+    let n = mono.len();
+    let left = mono.to_vec();
+    let mut right = vec![0.0; n];
+    for i in 0..n {
+        let src_idx = i as i64 - delay_samples;
+        right[i] = if src_idx >= 0 {
+            wet_gain * mono[src_idx as usize]
+        } else {
+            0.0
+        };
+    }
+    (left, right)
+}
+
+// モノラルサミング後の信号を確認するためのユーティリティ(コムフィルタ効果の検証用)
+fn mono_sum_check(left: &[f64], right: &[f64]) -> Vec<f64> {
+    left.iter().zip(right).map(|(l, r)| (l + r) / 2.0).collect()
+}
+```
+
+```csharp
+using System;
+static (double[] Left, double[] Right) HaasWiden(
+    double[] mono, int sampleRate, double delayMs = 15.0, double wetGain = 1.0)
+{
+    int delaySamples = (int)(sampleRate * delayMs / 1000);
+    int n = mono.Length;
+    var left = (double[])mono.Clone();
+    var right = new double[n];
+    for (int i = 0; i < n; i++)
+    {
+        int srcIdx = i - delaySamples;
+        right[i] = srcIdx >= 0 ? wetGain * mono[srcIdx] : 0.0;
+    }
+    return (left, right);
+}
+
+// モノラルサミング後の信号を確認するためのユーティリティ(コムフィルタ効果の検証用)
+static double[] MonoSumCheck(double[] left, double[] right)
+{
+    var outArr = new double[Math.Min(left.Length, right.Length)];
+    for (int i = 0; i < outArr.Length; i++) outArr[i] = (left[i] + right[i]) / 2;
+    return outArr;
+}
+```

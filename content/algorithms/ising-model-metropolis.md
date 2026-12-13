@@ -98,3 +98,144 @@ function simulate(L: number, T: number, sweeps: number, seed = 0): number {
 for (const T of [1.5, 2.269, 4.0])
   console.log(`T=${T}: |M| = ${simulate(16, T, 400).toFixed(2)}`);
 ```
+
+```cpp
+#include <cmath>
+#include <cstdint>
+#include <vector>
+
+// 固定シードで再現できる小さな線形合同法の乱数
+struct SimpleRng {
+    uint32_t state;
+    explicit SimpleRng(uint32_t seed = 0) : state(seed) {}
+    double next_double() {
+        state = 1664525u * state + 1013904223u;
+        return state / 4294967296.0;
+    }
+    int next_int(int n) { return static_cast<int>(next_double() * n); }
+};
+
+double simulate(int L, double T, int sweeps, uint32_t seed = 0) {
+    SimpleRng rng(seed);
+    std::vector<std::vector<int>> spin(L, std::vector<int>(L, 1));  // 全部上向きから始める
+    double total = 0.0;
+    int count = 0;
+    for (int sweep = 0; sweep < sweeps; sweep++) {
+        for (int k = 0; k < L * L; k++) {
+            int i = rng.next_int(L);
+            int j = rng.next_int(L);
+            int neighbors = spin[(i + 1) % L][j] + spin[(i - 1 + L) % L][j] +
+                            spin[i][(j + 1) % L] + spin[i][(j - 1 + L) % L];
+            int delta = 2 * spin[i][j] * neighbors;  // 反転したときのエネルギー変化(J=1)
+            if (delta <= 0 || rng.next_double() < std::exp(-delta / T)) {
+                spin[i][j] *= -1;
+            }
+        }
+        if (sweep >= sweeps / 2) {  // 前半は熱化として捨てる
+            int sum = 0;
+            for (const auto& row : spin)
+                for (int s : row) sum += s;
+            total += std::abs(sum) / static_cast<double>(L * L);
+            count++;
+        }
+    }
+    return total / count;
+}
+```
+
+```rust
+// 固定シードで再現できる小さな線形合同法の乱数
+struct SimpleRng {
+    state: u32,
+}
+
+impl SimpleRng {
+    fn new(seed: u32) -> Self {
+        SimpleRng { state: seed }
+    }
+    fn next_double(&mut self) -> f64 {
+        self.state = self.state.wrapping_mul(1664525).wrapping_add(1013904223);
+        self.state as f64 / 4294967296.0
+    }
+    fn next_int(&mut self, n: usize) -> usize {
+        (self.next_double() * n as f64) as usize
+    }
+}
+
+fn simulate(l: usize, t: f64, sweeps: usize, seed: u32) -> f64 {
+    let mut rng = SimpleRng::new(seed);
+    let mut spin = vec![vec![1i32; l]; l]; // 全部上向きから始める
+    let mut total = 0.0;
+    let mut count = 0;
+    for sweep in 0..sweeps {
+        for _ in 0..l * l {
+            let i = rng.next_int(l);
+            let j = rng.next_int(l);
+            let neighbors = spin[(i + 1) % l][j] + spin[(i + l - 1) % l][j]
+                + spin[i][(j + 1) % l] + spin[i][(j + l - 1) % l];
+            let delta = 2 * spin[i][j] * neighbors; // 反転したときのエネルギー変化(J=1)
+            if delta <= 0 || rng.next_double() < (-(delta as f64) / t).exp() {
+                spin[i][j] *= -1;
+            }
+        }
+        if sweep >= sweeps / 2 {
+            // 前半は熱化として捨てる
+            let sum: i32 = spin.iter().flat_map(|row| row.iter()).sum();
+            total += sum.abs() as f64 / (l * l) as f64;
+            count += 1;
+        }
+    }
+    total / count as f64
+}
+```
+
+```csharp
+using System;
+
+static class IsingModelMetropolis
+{
+    // 固定シードで再現できる小さな線形合同法の乱数
+    public class SimpleRng
+    {
+        private uint _state;
+        public SimpleRng(uint seed = 0) { _state = seed; }
+        public double NextDouble()
+        {
+            _state = 1664525u * _state + 1013904223u;
+            return _state / 4294967296.0;
+        }
+        public int NextInt(int n) => (int)(NextDouble() * n);
+    }
+
+    public static double Simulate(int L, double T, int sweeps, uint seed = 0)
+    {
+        var rng = new SimpleRng(seed);
+        var spin = new int[L, L];
+        for (int i = 0; i < L; i++)
+            for (int j = 0; j < L; j++) spin[i, j] = 1;  // 全部上向きから始める
+        double total = 0;
+        int count = 0;
+        for (int sweep = 0; sweep < sweeps; sweep++)
+        {
+            for (int k = 0; k < L * L; k++)
+            {
+                int i = rng.NextInt(L);
+                int j = rng.NextInt(L);
+                int neighbors = spin[(i + 1) % L, j] + spin[(i - 1 + L) % L, j]
+                              + spin[i, (j + 1) % L] + spin[i, (j - 1 + L) % L];
+                int delta = 2 * spin[i, j] * neighbors;  // 反転したときのエネルギー変化(J=1)
+                if (delta <= 0 || rng.NextDouble() < Math.Exp(-delta / T))
+                    spin[i, j] *= -1;
+            }
+            if (sweep >= sweeps / 2)  // 前半は熱化として捨てる
+            {
+                int sum = 0;
+                foreach (int s in spin) sum += s;
+                total += Math.Abs(sum) / (double)(L * L);
+                count++;
+            }
+        }
+        return total / count;
+    }
+}
+```

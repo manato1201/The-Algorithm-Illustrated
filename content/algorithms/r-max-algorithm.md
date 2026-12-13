@@ -189,3 +189,251 @@ class RMaxAgent {
   }
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <unordered_map>
+#include <vector>
+
+class RMaxAgent {
+public:
+    std::vector<std::vector<int>> visit_count;
+    std::vector<std::vector<double>> reward_sum;
+    // transition_count[s][a][s'] = 遷移回数
+    std::vector<std::vector<std::unordered_map<int, int>>> transition_count;
+    std::vector<double> v;
+    std::vector<int> policy;
+    RMaxAgent(int n_states, int n_actions, double r_max,
+              int m = 5, double gamma = 0.95, double theta = 1e-3)
+        : visit_count(n_states, std::vector<int>(n_actions, 0)),
+          reward_sum(n_states, std::vector<double>(n_actions, 0.0)),
+          transition_count(n_states, std::vector<std::unordered_map<int, int>>(n_actions)),
+          v(n_states, 0.0), policy(n_states, 0),
+          n_states_(n_states), n_actions_(n_actions), r_max_(r_max),
+          m_(m), gamma_(gamma), theta_(theta) {
+        plan();
+    }
+    bool is_known(int s, int a) const { return visit_count[s][a] >= m_; }
+    int choose_action(int s) const { return policy[s]; }
+    void observe(int s, int a, double r, int s_next) {
+        if (is_known(s, a)) return;  // 既知の状態行動対はもうモデルを更新しない
+        visit_count[s][a]++;
+        reward_sum[s][a] += r;
+        transition_count[s][a][s_next]++;
+        if (is_known(s, a)) plan();  // 未知→既知に切り替わった瞬間だけ計画を立て直す
+    }
+private:
+    // 楽観的モデルのもとで価値反復を実行する
+    void plan(int max_iters = 1000) {
+        for (int iter = 0; iter < max_iters; iter++) {
+            double delta = 0.0;
+            for (int s = 0; s < n_states_; s++) {
+                double best_q = -std::numeric_limits<double>::infinity();
+                for (int a = 0; a < n_actions_; a++)
+                    best_q = std::max(best_q, q_value(s, a));
+                delta = std::max(delta, std::abs(best_q - v[s]));
+                v[s] = best_q;
+            }
+            if (delta < theta_) break;
+        }
+        for (int s = 0; s < n_states_; s++) {
+            int best = 0;
+            for (int a = 1; a < n_actions_; a++)
+                if (q_value(s, a) > q_value(s, best)) best = a;
+            policy[s] = best;
+        }
+    }
+    double q_value(int s, int a) const {
+        if (!is_known(s, a)) {
+            // 未知: 楽観的仮想状態s_maxを仮定。R_maxが毎ステップ得られ続けるとみなす
+            return gamma_ < 1 ? r_max_ + gamma_ * r_max_ / (1 - gamma_) : r_max_;
+        }
+        int n = visit_count[s][a];
+        double avg_reward = reward_sum[s][a] / n;
+        double expected_next_v = 0.0;
+        for (const auto& [s_next, count] : transition_count[s][a])
+            expected_next_v += (static_cast<double>(count) / n) * v[s_next];
+        return avg_reward + gamma_ * expected_next_v;
+    }
+    int n_states_, n_actions_;
+    double r_max_;
+    int m_;
+    double gamma_;
+    double theta_;
+};
+```
+
+```rust
+use std::collections::HashMap;
+
+struct RMaxAgent {
+    visit_count: Vec<Vec<i32>>,
+    reward_sum: Vec<Vec<f64>>,
+    // transition_count[s][a][s'] = 遷移回数
+    transition_count: Vec<Vec<HashMap<usize, i32>>>,
+    v: Vec<f64>,
+    policy: Vec<usize>,
+    n_states: usize,
+    n_actions: usize,
+    r_max: f64,
+    m: i32,
+    gamma: f64,
+    theta: f64,
+}
+impl RMaxAgent {
+    fn new(n_states: usize, n_actions: usize, r_max: f64, m: i32, gamma: f64, theta: f64) -> Self {
+        let mut agent = RMaxAgent {
+            visit_count: vec![vec![0; n_actions]; n_states],
+            reward_sum: vec![vec![0.0; n_actions]; n_states],
+            transition_count: (0..n_states)
+                .map(|_| (0..n_actions).map(|_| HashMap::new()).collect())
+                .collect(),
+            v: vec![0.0; n_states],
+            policy: vec![0; n_states],
+            n_states, n_actions, r_max, m, gamma, theta,
+        };
+        agent.plan(1000);
+        agent
+    }
+    fn is_known(&self, s: usize, a: usize) -> bool {
+        self.visit_count[s][a] >= self.m
+    }
+    fn choose_action(&self, s: usize) -> usize {
+        self.policy[s]
+    }
+    fn observe(&mut self, s: usize, a: usize, r: f64, s_next: usize) {
+        if self.is_known(s, a) {
+            return; // 既知の状態行動対はもうモデルを更新しない
+        }
+        self.visit_count[s][a] += 1;
+        self.reward_sum[s][a] += r;
+        *self.transition_count[s][a].entry(s_next).or_insert(0) += 1;
+        if self.is_known(s, a) {
+            self.plan(1000); // 未知→既知に切り替わった瞬間だけ計画を立て直す
+        }
+    }
+    // 楽観的モデルのもとで価値反復を実行する
+    fn plan(&mut self, max_iters: usize) {
+        for _ in 0..max_iters {
+            let mut delta = 0.0f64;
+            for s in 0..self.n_states {
+                let mut best_q = f64::NEG_INFINITY;
+                for a in 0..self.n_actions {
+                    best_q = best_q.max(self.q_value(s, a));
+                }
+                delta = delta.max((best_q - self.v[s]).abs());
+                self.v[s] = best_q;
+            }
+            if delta < self.theta {
+                break;
+            }
+        }
+        for s in 0..self.n_states {
+            let mut best = 0;
+            for a in 1..self.n_actions {
+                if self.q_value(s, a) > self.q_value(s, best) { best = a; }
+            }
+            self.policy[s] = best;
+        }
+    }
+    fn q_value(&self, s: usize, a: usize) -> f64 {
+        if !self.is_known(s, a) {
+            // 未知: 楽観的仮想状態s_maxを仮定。R_maxが毎ステップ得られ続けるとみなす
+            return if self.gamma < 1.0 {
+                self.r_max + self.gamma * self.r_max / (1.0 - self.gamma)
+            } else {
+                self.r_max
+            };
+        }
+        let n = self.visit_count[s][a] as f64;
+        let avg_reward = self.reward_sum[s][a] / n;
+        let mut expected_next_v = 0.0;
+        for (s_next, count) in &self.transition_count[s][a] {
+            expected_next_v += (*count as f64 / n) * self.v[*s_next];
+        }
+        avg_reward + self.gamma * expected_next_v
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+class RMaxAgent
+{
+    public int[][] VisitCount;
+    public double[][] RewardSum;
+    // TransitionCount[s][a][s'] = 遷移回数
+    public Dictionary<int, int>[][] TransitionCount;
+    public double[] V;
+    public int[] Policy;
+    private readonly int _nStates, _nActions, _m;
+    private readonly double _rMax, _gamma, _theta;
+    public RMaxAgent(int nStates, int nActions, double rMax,
+        int m = 5, double gamma = 0.95, double theta = 1e-3)
+    {
+        _nStates = nStates; _nActions = nActions; _rMax = rMax;
+        _m = m; _gamma = gamma; _theta = theta;
+        VisitCount = Enumerable.Range(0, nStates).Select(_ => new int[nActions]).ToArray();
+        RewardSum = Enumerable.Range(0, nStates).Select(_ => new double[nActions]).ToArray();
+        TransitionCount = Enumerable.Range(0, nStates)
+            .Select(_ => Enumerable.Range(0, nActions)
+                .Select(_ => new Dictionary<int, int>()).ToArray()).ToArray();
+        V = new double[nStates];
+        Policy = new int[nStates];
+        Plan();
+    }
+    public bool IsKnown(int s, int a) => VisitCount[s][a] >= _m;
+    public int ChooseAction(int s) => Policy[s];
+    public void Observe(int s, int a, double r, int sNext)
+    {
+        if (IsKnown(s, a)) return; // 既知の状態行動対はもうモデルを更新しない
+        VisitCount[s][a]++;
+        RewardSum[s][a] += r;
+        TransitionCount[s][a][sNext] = TransitionCount[s][a].GetValueOrDefault(sNext) + 1;
+        if (IsKnown(s, a)) Plan(); // 未知→既知に切り替わった瞬間だけ計画を立て直す
+    }
+    // 楽観的モデルのもとで価値反復を実行する
+    private void Plan(int maxIters = 1000)
+    {
+        for (int iter = 0; iter < maxIters; iter++)
+        {
+            double delta = 0.0;
+            for (int s = 0; s < _nStates; s++)
+            {
+                double bestQ = double.NegativeInfinity;
+                for (int a = 0; a < _nActions; a++)
+                    bestQ = Math.Max(bestQ, QValue(s, a));
+                delta = Math.Max(delta, Math.Abs(bestQ - V[s]));
+                V[s] = bestQ;
+            }
+            if (delta < _theta) break;
+        }
+        for (int s = 0; s < _nStates; s++)
+        {
+            int best = 0;
+            for (int a = 1; a < _nActions; a++)
+                if (QValue(s, a) > QValue(s, best)) best = a;
+            Policy[s] = best;
+        }
+    }
+    private double QValue(int s, int a)
+    {
+        if (!IsKnown(s, a))
+        {
+            // 未知: 楽観的仮想状態s_maxを仮定。R_maxが毎ステップ得られ続けるとみなす
+            return _gamma < 1 ? _rMax + _gamma * _rMax / (1 - _gamma) : _rMax;
+        }
+        int n = VisitCount[s][a];
+        double avgReward = RewardSum[s][a] / n;
+        double expectedNextV = 0.0;
+        foreach (var (sNext, count) in TransitionCount[s][a])
+            expectedNextV += (double)count / n * V[sNext];
+        return avgReward + _gamma * expectedNextV;
+    }
+}
+```

@@ -100,3 +100,153 @@ function importanceSamplingTailProbability(
   return totalWeight / nSamples;
 }
 ```
+
+```cpp
+#include <cmath>
+#include <cstdint>
+
+// 固定シードの小さな乱数(線形合同法)
+struct Rng {
+    uint32_t state;
+    explicit Rng(uint32_t seed) : state(seed) {}
+    double next() {
+        state = state * 1664525u + 1013904223u;
+        return state / 4294967296.0;
+    }
+};
+
+double normal_pdf(double x, double mean = 0.0, double std = 1.0) {
+    double d = x - mean;
+    return std::exp(-(d * d) / (2.0 * std * std)) /
+           (std * std::sqrt(2.0 * M_PI));
+}
+
+double sample_normal(double mean, double std, Rng& rng) {
+    double u1 = 1.0 - rng.next();  // 0を避ける
+    double u2 = rng.next();
+    double z = std::sqrt(-2.0 * std::log(u1)) * std::cos(2.0 * M_PI * u2);
+    return mean + std * z;
+}
+
+// 標準正規分布のもとで x > threshold となる確率を重点サンプリングで推定する
+double importance_sampling_tail_probability(
+    double threshold = 4.0, double proposal_mean = 4.0,
+    double proposal_std = 1.0, int n_samples = 10000, uint32_t seed = 1) {
+    Rng rng(seed);
+    double total_weight = 0.0;
+    for (int i = 0; i < n_samples; i++) {
+        // 目的分布pではなく提案分布qからサンプリング
+        double x = sample_normal(proposal_mean, proposal_std, rng);
+        if (x <= threshold) continue;
+        double weight = normal_pdf(x, 0.0, 1.0) /
+                        normal_pdf(x, proposal_mean, proposal_std);  // p(x)/q(x)
+        total_weight += weight;
+    }
+    return total_weight / n_samples;
+}
+```
+
+```rust
+// 固定シードの小さな乱数(線形合同法)
+struct Rng {
+    state: u32,
+}
+
+impl Rng {
+    fn new(seed: u32) -> Self {
+        Rng { state: seed }
+    }
+    fn next(&mut self) -> f64 {
+        self.state = self.state.wrapping_mul(1664525).wrapping_add(1013904223);
+        self.state as f64 / 4294967296.0
+    }
+}
+
+fn normal_pdf(x: f64, mean: f64, std: f64) -> f64 {
+    let d = x - mean;
+    (-(d * d) / (2.0 * std * std)).exp()
+        / (std * (2.0 * std::f64::consts::PI).sqrt())
+}
+
+fn sample_normal(mean: f64, std: f64, rng: &mut Rng) -> f64 {
+    let u1 = 1.0 - rng.next(); // 0を避ける
+    let u2 = rng.next();
+    let z = (-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos();
+    mean + std * z
+}
+
+// 標準正規分布のもとで x > threshold となる確率を重点サンプリングで推定する
+fn importance_sampling_tail_probability(
+    threshold: f64,
+    proposal_mean: f64,
+    proposal_std: f64,
+    n_samples: usize,
+    seed: u32,
+) -> f64 {
+    let mut rng = Rng::new(seed);
+    let mut total_weight = 0.0;
+    for _ in 0..n_samples {
+        // 目的分布pではなく提案分布qからサンプリング
+        let x = sample_normal(proposal_mean, proposal_std, &mut rng);
+        if x <= threshold {
+            continue;
+        }
+        let weight = normal_pdf(x, 0.0, 1.0) / normal_pdf(x, proposal_mean, proposal_std); // p(x)/q(x)
+        total_weight += weight;
+    }
+    total_weight / n_samples as f64
+}
+```
+
+```csharp
+using System;
+
+// 固定シードの小さな乱数(線形合同法)
+class Rng
+{
+    private uint _state;
+    public Rng(uint seed) { _state = seed; }
+    public double Next()
+    {
+        _state = _state * 1664525u + 1013904223u;
+        return _state / 4294967296.0;
+    }
+}
+
+static class ImportanceSamplingExample
+{
+    public static double NormalPdf(double x, double mean = 0.0, double std = 1.0)
+    {
+        double d = x - mean;
+        return Math.Exp(-(d * d) / (2.0 * std * std)) /
+               (std * Math.Sqrt(2.0 * Math.PI));
+    }
+
+    public static double SampleNormal(double mean, double std, Rng rng)
+    {
+        double u1 = 1.0 - rng.Next();  // 0を避ける
+        double u2 = rng.Next();
+        double z = Math.Sqrt(-2.0 * Math.Log(u1)) * Math.Cos(2.0 * Math.PI * u2);
+        return mean + std * z;
+    }
+
+    // 標準正規分布のもとで x > threshold となる確率を重点サンプリングで推定する
+    public static double ImportanceSamplingTailProbability(
+        double threshold = 4.0, double proposalMean = 4.0,
+        double proposalStd = 1.0, int nSamples = 10000, uint seed = 1)
+    {
+        var rng = new Rng(seed);
+        double totalWeight = 0.0;
+        for (int i = 0; i < nSamples; i++)
+        {
+            // 目的分布pではなく提案分布qからサンプリング
+            double x = SampleNormal(proposalMean, proposalStd, rng);
+            if (x <= threshold) continue;
+            double weight = NormalPdf(x, 0.0, 1.0) /
+                            NormalPdf(x, proposalMean, proposalStd);  // p(x)/q(x)
+            totalWeight += weight;
+        }
+        return totalWeight / nSamples;
+    }
+}
+```

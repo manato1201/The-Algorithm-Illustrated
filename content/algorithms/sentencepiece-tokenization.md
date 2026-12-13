@@ -189,3 +189,363 @@ function trainUnigramLm(corpus: string[], targetVocabSize = 30, iterations = 5):
   return vocab;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+// 語彙は挿入順を保つペアの列で表す(同点・同確率の並びをPython版に合わせるため)
+using Vocab = std::vector<std::pair<std::string, double>>;
+// UTF-8を1文字(コードポイント)ごとの文字列に分ける
+std::vector<std::string> utf8_chars(const std::string& s) {
+    std::vector<std::string> chars;
+    for (std::size_t i = 0; i < s.size();) {
+        unsigned char c = static_cast<unsigned char>(s[i]);
+        std::size_t len = c >= 0xF0 ? 4 : c >= 0xE0 ? 3 : c >= 0xC0 ? 2 : 1;
+        chars.push_back(s.substr(i, len));
+        i += len;
+    }
+    return chars;
+}
+
+std::vector<std::string> get_substrings(const std::string& word, int max_len) {
+    auto chars = utf8_chars(word);
+    std::vector<std::string> subs;
+    for (std::size_t i = 0; i < chars.size(); ++i) {
+        std::string sub;
+        for (std::size_t j = i; j < chars.size() && j < i + static_cast<std::size_t>(max_len); ++j)
+            subs.push_back(sub += chars[j]);
+    }
+    return subs;
+}
+
+// 出現順を保って数える(Counterの挿入順に合わせる)
+std::vector<std::pair<std::string, int>> count_in_order(const std::vector<std::string>& items) {
+    std::vector<std::pair<std::string, int>> counts;
+    std::unordered_map<std::string, std::size_t> index;
+    for (const auto& s : items) {
+        auto it = index.find(s);
+        if (it == index.end()) { index[s] = counts.size(); counts.push_back({s, 1}); }
+        else ++counts[it->second].second;
+    }
+    return counts;
+}
+
+Vocab init_seed_vocab(const std::vector<std::string>& corpus, int max_len = 6, int top_k = 60) {
+    std::vector<std::string> all;
+    for (const auto& word : corpus) {
+        auto subs = get_substrings(word, max_len);
+        all.insert(all.end(), subs.begin(), subs.end());
+    }
+    auto counts = count_in_order(all);
+    // Counter.most_commonと同じく、同数は出現順に並べる
+    std::stable_sort(counts.begin(), counts.end(),
+                     [](const auto& a, const auto& b) { return a.second > b.second; });
+    if (static_cast<int>(counts.size()) > top_k) counts.resize(top_k);
+    int total = 0;
+    for (const auto& kv : counts) total += kv.second;
+    Vocab vocab;
+    for (const auto& kv : counts) vocab.push_back({kv.first, kv.second / double(total)});
+    return vocab;
+}
+
+std::pair<std::vector<std::string>, double> viterbi_segment(
+    const std::string& word, const Vocab& vocab) {
+    // ユニグラム言語モデルのもとで対数確率が最大になる分割をDPで求める
+    std::unordered_map<std::string, double> prob(vocab.begin(), vocab.end());
+    auto chars = utf8_chars(word);
+    int n = static_cast<int>(chars.size());
+    const double neg_inf = -std::numeric_limits<double>::infinity();
+    std::vector<double> best_score(n + 1, neg_inf);
+    best_score[0] = 0.0;
+    std::vector<int> back(n + 1, -1);
+    auto piece = [&chars](int j, int i) {
+        std::string p;
+        for (int k = j; k < i; ++k) p += chars[k];
+        return p;
+    };
+    for (int i = 1; i <= n; ++i)
+        for (int j = std::max(0, i - 8); j < i; ++j) {  // 部分文字列の最大長を8に制限
+            auto it = prob.find(piece(j, i));
+            if (it != prob.end() && best_score[j] > neg_inf) {
+                double score = best_score[j] + std::log(it->second);
+                if (score > best_score[i]) { best_score[i] = score; back[i] = j; }
+            }
+        }
+    if (best_score[n] == neg_inf) return {chars, neg_inf};  // フォールバック: 1文字ずつ
+    std::vector<std::string> pieces;
+    for (int i = n; i > 0;) { int j = back[i]; pieces.push_back(piece(j, i)); i = j; }
+    std::reverse(pieces.begin(), pieces.end());
+    return {pieces, best_score[n]};
+}
+
+Vocab em_reestimate(const std::vector<std::string>& corpus, const Vocab& vocab) {
+    // 各単語の最尤分割で頻度を数え直し、確率を再推定する(簡略化したEM)
+    std::vector<std::string> all;
+    for (const auto& word : corpus) {
+        auto pieces = viterbi_segment(word, vocab).first;
+        all.insert(all.end(), pieces.begin(), pieces.end());
+    }
+    auto counts = count_in_order(all);
+    int total = 0;
+    for (const auto& kv : counts) total += kv.second;
+    std::unordered_map<std::string, double> prob(vocab.begin(), vocab.end());
+    Vocab result;
+    for (const auto& kv : counts)
+        if (prob.count(kv.first)) result.push_back({kv.first, kv.second / double(total)});
+    return result;
+}
+
+Vocab prune_vocab(const Vocab& vocab, int target_size) {
+    // 出現確率が低いサブワードから間引く
+    if (static_cast<int>(vocab.size()) <= target_size) return vocab;
+    Vocab sorted = vocab;
+    std::stable_sort(sorted.begin(), sorted.end(),
+                     [](const auto& a, const auto& b) { return a.second > b.second; });
+    sorted.resize(target_size);
+    double total = 0.0;
+    for (const auto& kv : sorted) total += kv.second;
+    for (auto& kv : sorted) kv.second /= total;
+    return sorted;
+}
+
+Vocab train_unigram_lm(const std::vector<std::string>& corpus, int target_vocab_size = 30,
+                       int iterations = 5) {
+    Vocab vocab = init_seed_vocab(corpus);
+    for (int i = 0; i < iterations; ++i) {
+        vocab = em_reestimate(corpus, vocab);
+        vocab = prune_vocab(vocab, target_vocab_size);
+    }
+    return vocab;
+}
+```
+
+```rust
+use std::collections::HashMap;
+
+// 語彙は挿入順を保つペアの列で表す(同点・同確率の並びをPython版に合わせるため)
+type Vocab = Vec<(String, f64)>;
+
+fn get_substrings(word: &str, max_len: usize) -> Vec<String> {
+    let chars: Vec<char> = word.chars().collect();
+    let mut subs = Vec::new();
+    for i in 0..chars.len() {
+        let mut sub = String::new();
+        for j in i..usize::min(chars.len(), i + max_len) {
+            sub.push(chars[j]);
+            subs.push(sub.clone());
+        }
+    }
+    subs
+}
+
+fn count_in_order(items: impl Iterator<Item = String>) -> Vec<(String, usize)> {
+    let mut counts: Vec<(String, usize)> = Vec::new();
+    let mut index: HashMap<String, usize> = HashMap::new();
+    for s in items {
+        match index.get(&s) {
+            Some(&i) => counts[i].1 += 1,
+            None => {
+                index.insert(s.clone(), counts.len());
+                counts.push((s, 1));
+            }
+        }
+    }
+    counts
+}
+
+fn init_seed_vocab(corpus: &[String], max_len: usize, top_k: usize) -> Vocab {
+    let mut counts = count_in_order(
+        corpus.iter().flat_map(|w| get_substrings(w, max_len)),
+    );
+    // Counter.most_commonと同じく、同数は出現順に並べる(sort_byは安定ソート)
+    counts.sort_by(|a, b| b.1.cmp(&a.1));
+    counts.truncate(top_k);
+    let total: usize = counts.iter().map(|kv| kv.1).sum();
+    counts
+        .into_iter()
+        .map(|(s, c)| (s, c as f64 / total as f64))
+        .collect()
+}
+
+fn viterbi_segment(word: &str, vocab: &Vocab) -> (Vec<String>, f64) {
+    // ユニグラム言語モデルのもとで対数確率が最大になる分割をDPで求める
+    let prob: HashMap<&str, f64> = vocab.iter().map(|(s, p)| (s.as_str(), *p)).collect();
+    let chars: Vec<char> = word.chars().collect();
+    let n = chars.len();
+    let neg_inf = f64::NEG_INFINITY;
+    let mut best_score = vec![neg_inf; n + 1];
+    best_score[0] = 0.0;
+    let mut back = vec![usize::MAX; n + 1];
+    for i in 1..=n {
+        for j in i.saturating_sub(8)..i {
+            let piece: String = chars[j..i].iter().collect();
+            if let Some(p) = prob.get(piece.as_str()) {
+                if best_score[j] > neg_inf {
+                    let score = best_score[j] + p.ln();
+                    if score > best_score[i] {
+                        best_score[i] = score;
+                        back[i] = j;
+                    }
+                }
+            }
+        }
+    }
+    if best_score[n] == neg_inf {
+        // フォールバック: 語彙にない場合は1文字ずつ
+        return (chars.iter().map(|c| c.to_string()).collect(), neg_inf);
+    }
+    let mut pieces = Vec::new();
+    let mut i = n;
+    while i > 0 {
+        let j = back[i];
+        pieces.push(chars[j..i].iter().collect());
+        i = j;
+    }
+    pieces.reverse();
+    (pieces, best_score[n])
+}
+
+fn em_reestimate(corpus: &[String], vocab: &Vocab) -> Vocab {
+    // 各単語の最尤分割で頻度を数え直し、確率を再推定する(簡略化したEM)
+    let counts = count_in_order(
+        corpus
+            .iter()
+            .flat_map(|w| viterbi_segment(w, vocab).0.into_iter()),
+    );
+    let total: usize = counts.iter().map(|kv| kv.1).sum();
+    counts
+        .into_iter()
+        .filter(|(s, _)| vocab.iter().any(|(v, _)| v == s))
+        .map(|(s, c)| (s, c as f64 / total as f64))
+        .collect()
+}
+
+fn prune_vocab(vocab: &Vocab, target_size: usize) -> Vocab {
+    // 出現確率が低いサブワードから間引く
+    if vocab.len() <= target_size {
+        return vocab.clone();
+    }
+    let mut sorted = vocab.clone();
+    sorted.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap());
+    sorted.truncate(target_size);
+    let total: f64 = sorted.iter().map(|kv| kv.1).sum();
+    sorted.into_iter().map(|(s, p)| (s, p / total)).collect()
+}
+
+fn train_unigram_lm(corpus: &[String], target_vocab_size: usize, iterations: usize) -> Vocab {
+    let mut vocab = init_seed_vocab(corpus, 6, 60);
+    for _ in 0..iterations {
+        vocab = em_reestimate(corpus, &vocab);
+        vocab = prune_vocab(&vocab, target_vocab_size);
+    }
+    vocab
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+// 語彙は挿入順を保つペアの列で表す(同点・同確率の並びをPython版に合わせるため)
+using Vocab = System.Collections.Generic.List<(string Piece, double Prob)>;
+
+static List<string> GetSubstrings(string word, int maxLen)
+{
+    var subs = new List<string>();
+    for (int i = 0; i < word.Length; i++)
+        for (int j = i + 1; j <= Math.Min(word.Length, i + maxLen); j++)
+            subs.Add(word.Substring(i, j - i));
+    return subs;
+}
+
+static Vocab InitSeedVocab(List<string> corpus, int maxLen = 6, int topK = 60)
+{
+    var counts = new List<(string, int)>();
+    var index = new Dictionary<string, int>();
+    foreach (string word in corpus)
+        foreach (string s in GetSubstrings(word, maxLen))
+        {
+            if (index.TryGetValue(s, out int i)) counts[i] = (s, counts[i].Item2 + 1);
+            else { index[s] = counts.Count; counts.Add((s, 1)); }
+        }
+    // Counter.most_commonと同じく、同数は出現順に並べる(OrderByDescendingは安定ソート)
+    var mostCommon = counts.OrderByDescending(kv => kv.Item2).Take(topK).ToList();
+    int total = mostCommon.Sum(kv => kv.Item2);
+    return mostCommon.Select(kv => (kv.Item1, kv.Item2 / (double)total)).ToList();
+}
+
+static (List<string>, double) ViterbiSegment(string word, Vocab vocab)
+{
+    // ユニグラム言語モデルのもとで対数確率が最大になる分割をDPで求める
+    var prob = vocab.ToDictionary(kv => kv.Piece, kv => kv.Prob);
+    int n = word.Length;
+    double negInf = double.NegativeInfinity;
+    var bestScore = Enumerable.Repeat(negInf, n + 1).ToArray();
+    bestScore[0] = 0.0;
+    var back = Enumerable.Repeat(-1, n + 1).ToArray();
+    for (int i = 1; i <= n; i++)
+        for (int j = Math.Max(0, i - 8); j < i; j++)
+        {
+            string piece = word.Substring(j, i - j);
+            if (prob.TryGetValue(piece, out double p) && bestScore[j] > negInf)
+            {
+                double score = bestScore[j] + Math.Log(p);
+                if (score > bestScore[i]) { bestScore[i] = score; back[i] = j; }
+            }
+        }
+    if (bestScore[n] == negInf)
+        return (word.Select(c => c.ToString()).ToList(), negInf); // フォールバック: 1文字ずつ
+    var pieces = new List<string>();
+    for (int i = n; i > 0;)
+    {
+        int j = back[i];
+        pieces.Add(word.Substring(j, i - j));
+        i = j;
+    }
+    pieces.Reverse();
+    return (pieces, bestScore[n]);
+}
+
+static Vocab EmReestimate(List<string> corpus, Vocab vocab)
+{
+    // 各単語の最尤分割で頻度を数え直し、確率を再推定する(簡略化したEM)
+    var counts = new List<(string, int)>();
+    var index = new Dictionary<string, int>();
+    foreach (string word in corpus)
+        foreach (string piece in ViterbiSegment(word, vocab).Item1)
+        {
+            if (index.TryGetValue(piece, out int i)) counts[i] = (piece, counts[i].Item2 + 1);
+            else { index[piece] = counts.Count; counts.Add((piece, 1)); }
+        }
+    int total = counts.Sum(kv => kv.Item2);
+    var known = new HashSet<string>(vocab.Select(kv => kv.Piece));
+    return counts.Where(kv => known.Contains(kv.Item1))
+                 .Select(kv => (kv.Item1, kv.Item2 / (double)total)).ToList();
+}
+
+static Vocab PruneVocab(Vocab vocab, int targetSize)
+{
+    // 出現確率が低いサブワードから間引く
+    if (vocab.Count <= targetSize) return vocab;
+    var kept = vocab.OrderByDescending(kv => kv.Prob).Take(targetSize).ToList();
+    double total = kept.Sum(kv => kv.Prob);
+    return kept.Select(kv => (kv.Piece, kv.Prob / total)).ToList();
+}
+
+static Vocab TrainUnigramLm(List<string> corpus, int targetVocabSize = 30, int iterations = 5)
+{
+    var vocab = InitSeedVocab(corpus);
+    for (int i = 0; i < iterations; i++)
+    {
+        vocab = EmReestimate(corpus, vocab);
+        vocab = PruneVocab(vocab, targetVocabSize);
+    }
+    return vocab;
+}
+```

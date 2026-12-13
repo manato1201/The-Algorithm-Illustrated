@@ -138,3 +138,170 @@ console.log(
   [...lm.vocab].reduce((s, w) => s + lm.prob("read", w), 0).toFixed(6),
 ); // 1.000000
 ```
+
+```cpp
+#include <algorithm>
+#include <map>
+#include <set>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+class KneserNeyBigram {
+public:
+    std::set<std::string> vocab;
+
+    explicit KneserNeyBigram(const std::vector<std::vector<std::string>>& sentences,
+                             double d = 0.75)
+        : d_(d) {
+        for (const auto& words : sentences) {
+            std::vector<std::string> tokens{"<s>"};
+            tokens.insert(tokens.end(), words.begin(), words.end());
+            for (size_t i = 0; i + 1 < tokens.size(); i++)
+                bigrams_[{tokens[i], tokens[i + 1]}]++;
+        }
+        for (const auto& [pair, c] : bigrams_) {
+            const auto& [v, w] = pair;
+            context_count_[v] += c;
+            followers_[v].insert(w);      // v の後ろに現れた異なる語
+            predecessors_[w].insert(v);   // w の前に現れた異なる語
+            vocab.insert(w);
+        }
+        total_types_ = static_cast<int>(bigrams_.size());  // 異なる2-gramの数
+    }
+
+    double prob(const std::string& v, const std::string& w) const {
+        // 継続確率: w が何種類の語の後ろに現れたかで決まる
+        auto pred = predecessors_.find(w);
+        double p_cont = (pred == predecessors_.end() ? 0 : static_cast<double>(pred->second.size()))
+                        / total_types_;
+        auto ctx = context_count_.find(v);
+        int c_v = ctx == context_count_.end() ? 0 : ctx->second;
+        if (c_v == 0) return p_cont;
+        auto big = bigrams_.find({v, w});
+        int count = big == bigrams_.end() ? 0 : big->second;
+        double discounted = std::max(count - d_, 0.0) / c_v;
+        double lam = d_ * static_cast<double>(followers_.at(v).size()) / c_v;
+        return discounted + lam * p_cont;
+    }
+
+private:
+    double d_;
+    std::map<std::pair<std::string, std::string>, int> bigrams_;
+    std::unordered_map<std::string, int> context_count_;
+    std::unordered_map<std::string, std::set<std::string>> followers_, predecessors_;
+    int total_types_ = 0;
+};
+```
+
+```rust
+use std::collections::{BTreeSet, HashMap, HashSet};
+
+struct KneserNeyBigram {
+    d: f64,
+    bigrams: HashMap<(String, String), i64>,
+    context_count: HashMap<String, i64>,
+    followers: HashMap<String, HashSet<String>>,    // v の後ろに現れた異なる語
+    predecessors: HashMap<String, HashSet<String>>, // w の前に現れた異なる語
+    total_types: usize,                             // 異なる2-gramの数
+    vocab: BTreeSet<String>,
+}
+
+impl KneserNeyBigram {
+    fn new(sentences: &[Vec<String>], d: f64) -> Self {
+        let mut bigrams: HashMap<(String, String), i64> = HashMap::new();
+        for words in sentences {
+            let mut tokens = vec!["<s>".to_string()];
+            tokens.extend(words.iter().cloned());
+            for pair in tokens.windows(2) {
+                *bigrams.entry((pair[0].clone(), pair[1].clone())).or_insert(0) += 1;
+            }
+        }
+        let mut context_count = HashMap::new();
+        let mut followers: HashMap<String, HashSet<String>> = HashMap::new();
+        let mut predecessors: HashMap<String, HashSet<String>> = HashMap::new();
+        let mut vocab = BTreeSet::new();
+        for ((v, w), c) in &bigrams {
+            *context_count.entry(v.clone()).or_insert(0) += c;
+            followers.entry(v.clone()).or_default().insert(w.clone());
+            predecessors.entry(w.clone()).or_default().insert(v.clone());
+            vocab.insert(w.clone());
+        }
+        let total_types = bigrams.len();
+        KneserNeyBigram { d, bigrams, context_count, followers, predecessors, total_types, vocab }
+    }
+
+    fn prob(&self, v: &str, w: &str) -> f64 {
+        // 継続確率: w が何種類の語の後ろに現れたかで決まる
+        let p_cont = self.predecessors.get(w).map_or(0, |s| s.len()) as f64
+            / self.total_types as f64;
+        let c_v = self.context_count.get(v).copied().unwrap_or(0);
+        if c_v == 0 {
+            return p_cont;
+        }
+        let count = self
+            .bigrams
+            .get(&(v.to_string(), w.to_string()))
+            .copied()
+            .unwrap_or(0) as f64;
+        let discounted = (count - self.d).max(0.0) / c_v as f64;
+        let lam = self.d * self.followers[v].len() as f64 / c_v as f64;
+        discounted + lam * p_cont
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+class KneserNeyBigram
+{
+    private readonly double _d;
+    private readonly Dictionary<(string, string), int> _bigrams = new();
+    private readonly Dictionary<string, int> _contextCount = new();
+    private readonly Dictionary<string, HashSet<string>> _followers = new();    // v の後ろに現れた異なる語
+    private readonly Dictionary<string, HashSet<string>> _predecessors = new(); // w の前に現れた異なる語
+    private readonly int _totalTypes; // 異なる2-gramの数
+    public HashSet<string> Vocab { get; } = new();
+
+    public KneserNeyBigram(List<List<string>> sentences, double d = 0.75)
+    {
+        _d = d;
+        foreach (var words in sentences)
+        {
+            var tokens = new List<string> { "<s>" };
+            tokens.AddRange(words);
+            for (int i = 0; i + 1 < tokens.Count; i++)
+            {
+                var key = (tokens[i], tokens[i + 1]);
+                _bigrams[key] = _bigrams.GetValueOrDefault(key) + 1;
+            }
+        }
+        foreach (var (pair, c) in _bigrams)
+        {
+            var (v, w) = pair;
+            _contextCount[v] = _contextCount.GetValueOrDefault(v) + c;
+            if (!_followers.TryGetValue(v, out var f)) _followers[v] = f = new HashSet<string>();
+            f.Add(w);
+            if (!_predecessors.TryGetValue(w, out var p)) _predecessors[w] = p = new HashSet<string>();
+            p.Add(v);
+            Vocab.Add(w);
+        }
+        _totalTypes = _bigrams.Count;
+    }
+
+    public double Prob(string v, string w)
+    {
+        // 継続確率: w が何種類の語の後ろに現れたかで決まる
+        double pCont = (_predecessors.TryGetValue(w, out var pred) ? pred.Count : 0)
+            / (double)_totalTypes;
+        int cV = _contextCount.GetValueOrDefault(v);
+        if (cV == 0) return pCont;
+        double discounted = Math.Max(_bigrams.GetValueOrDefault((v, w)) - _d, 0) / cV;
+        double lambda = _d * _followers[v].Count / cV;
+        return discounted + lambda * pCont;
+    }
+}
+```

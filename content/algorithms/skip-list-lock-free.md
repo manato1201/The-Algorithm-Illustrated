@@ -252,3 +252,371 @@ class LockFreeSkipList {
   }
 }
 ```
+
+```cpp
+#include <atomic>
+#include <cstdint>
+#include <limits>
+#include <utility>
+#include <vector>
+constexpr int MAX_LEVEL = 16;
+// 各層の next は「ポインタ + 最下位ビットの削除マーク」を1語に詰めてCASする
+struct SLNode {
+    int key;
+    int level;
+    std::vector<std::atomic<std::uintptr_t>> next;
+    SLNode(int k, int lv) : key(k), level(lv), next(lv + 1) {
+        for (auto& n : next) n.store(0);
+    }  // ノードは回収しない(安全な回収にはハザードポインタ等が別途必要)
+};
+class LockFreeSkipList {
+public:
+    LockFreeSkipList() : rngState_(12345) {
+        auto* tail = new SLNode(std::numeric_limits<int>::max(), MAX_LEVEL - 1);
+        head_ = new SLNode(std::numeric_limits<int>::min(), MAX_LEVEL - 1);
+        for (int i = 0; i < MAX_LEVEL; i++) head_->next[i].store(pack(tail, false));
+    }
+    bool insert(int key) {
+        int topLevel = randomLevel();
+        while (true) {
+            auto [preds, succs] = find(key);
+            if (succs[0]->key == key) return false;  // 既に存在する
+            auto* newNode = new SLNode(key, topLevel);
+            for (int i = 0; i <= topLevel; i++) newNode->next[i].store(pack(succs[i], false));
+            // 最下層への挿入が成功した時点で、論理的にリストへ追加されたとみなせる
+            if (!cas(preds[0], 0, succs[0], false, newNode, false)) continue;
+            for (int level = 1; level <= topLevel; level++) {
+                while (!cas(preds[level], level, succs[level], false, newNode, false)) {
+                    auto found = find(key);  // 競合したら位置を取り直して再試行
+                    preds = found.first; succs = found.second;
+                    newNode->next[level].store(pack(succs[level], false));
+                }
+            }
+            return true;
+        }
+    }
+    bool erase(int key) {  // Python版の delete
+        auto succs = find(key).second;
+        if (succs[0]->key != key) return false;
+        SLNode* target = succs[0];
+        // 上位層から順にマークを立てる(最下層のマークが「論理削除の確定」)
+        for (int level = target->level; level >= 1; level--) {
+            auto [nxt, marked] = unpack(target->next[level].load());
+            while (!marked) {
+                cas(target, level, nxt, false, nxt, true);
+                std::tie(nxt, marked) = unpack(target->next[level].load());
+            }
+        }
+        while (true) {
+            auto [nxt, marked] = unpack(target->next[0].load());
+            if (marked) return false;
+            if (cas(target, 0, nxt, false, nxt, true)) {
+                find(key);  // 物理削除を促す(副作用での後片付け)
+                return true;
+            }
+        }
+    }
+    bool contains(int key) { return find(key).second[0]->key == key; }
+private:
+    SLNode* head_;
+    std::atomic<std::uint32_t> rngState_;
+    static std::uintptr_t pack(SLNode* node, bool marked) {
+        return reinterpret_cast<std::uintptr_t>(node) | (marked ? 1u : 0u);
+    }
+    static std::pair<SLNode*, bool> unpack(std::uintptr_t v) {
+        return {reinterpret_cast<SLNode*>(v & ~std::uintptr_t(1)), (v & 1u) != 0};
+    }
+    bool cas(SLNode* node, int level, SLNode* expected, bool expectedMarked,
+             SLNode* next, bool nextMarked) {
+        std::uintptr_t exp = pack(expected, expectedMarked);
+        return node->next[level].compare_exchange_strong(exp, pack(next, nextMarked));
+    }
+    int randomLevel() {  // 固定シードの xorshift で再現可能にする
+        std::uint32_t x = rngState_.load();
+        int level = 0;
+        while (level < MAX_LEVEL - 1) {
+            x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+            if ((x & 1u) == 0) break;
+            level++;
+        }
+        rngState_.store(x);
+        return level;
+    }
+    // 各層の(pred, curr)を求めつつ、削除マーク済みノードを物理的に取り除く
+    std::pair<std::vector<SLNode*>, std::vector<SLNode*>> find(int key) {
+    restart: std::vector<SLNode*> preds(MAX_LEVEL), succs(MAX_LEVEL);
+        SLNode* pred = head_;
+        for (int level = MAX_LEVEL - 1; level >= 0; level--) {
+            SLNode* curr = unpack(pred->next[level].load()).first;
+            while (true) {
+                auto [nxt, marked] = unpack(curr->next[level].load());
+                while (marked) {
+                    // 物理削除(この層だけ): predのnextをcurrを飛ばしてnxtへ張り替える
+                    if (cas(pred, level, curr, false, nxt, false)) {
+                        curr = nxt;
+                    } else {
+                        auto predLink = unpack(pred->next[level].load());
+                        if (predLink.second) goto restart;  // pred自体が削除中なら最初から
+                        curr = predLink.first;
+                    }
+                    std::tie(nxt, marked) = unpack(curr->next[level].load());
+                }
+                if (curr->key < key) {
+                    pred = curr;
+                    curr = nxt;
+                } else {
+                    break;
+                }
+            }
+            preds[level] = pred;
+            succs[level] = curr;
+        }
+        return {preds, succs};
+    }
+};
+```
+
+```rust
+use std::sync::atomic::{AtomicU32, AtomicUsize, Ordering};
+pub const MAX_LEVEL: usize = 16;
+// 各層の next は「ポインタ + 最下位ビットの削除マーク」を1語に詰めてCASする。
+// ノードは回収しない(安全な回収にはハザードポインタ等が別途必要)
+struct SLNode { key: i32, level: usize, next: Vec<AtomicUsize> }
+impl SLNode {
+    fn new(key: i32, level: usize) -> *mut SLNode {
+        let next = (0..=level).map(|_| AtomicUsize::new(0)).collect();
+        Box::into_raw(Box::new(SLNode { key, level, next })) }
+}
+pub struct LockFreeSkipList { head: *mut SLNode, rng_state: AtomicU32 }
+// 内部のポインタはアトミック操作でのみ共有する
+unsafe impl Send for LockFreeSkipList {}
+unsafe impl Sync for LockFreeSkipList {} // アトミック操作でのみ共有
+fn pack(node: *mut SLNode, marked: bool) -> usize { node as usize | marked as usize }
+fn unpack(v: usize) -> (*mut SLNode, bool) { ((v & !1) as *mut SLNode, v & 1 != 0) }
+fn next_at<'a>(node: *mut SLNode, level: usize) -> &'a AtomicUsize {
+    unsafe { &(&(*node).next)[level] } // ノードは回収しないので参照は有効
+}
+fn load(node: *mut SLNode, level: usize) -> (*mut SLNode, bool) {
+    unpack(next_at(node, level).load(Ordering::SeqCst))
+} // (next, marked) を読む
+fn key_of(node: *mut SLNode) -> i32 { unsafe { (*node).key } }
+impl LockFreeSkipList {
+    pub fn new() -> Self {
+        let (tail, head) = (SLNode::new(i32::MAX, MAX_LEVEL - 1),
+                            SLNode::new(i32::MIN, MAX_LEVEL - 1));
+        for i in 0..MAX_LEVEL {
+            next_at(head, i).store(pack(tail, false), Ordering::SeqCst); }
+        LockFreeSkipList { head, rng_state: AtomicU32::new(12345) }
+    }
+    fn cas(&self, node: *mut SLNode, level: usize, expected: (*mut SLNode, bool),
+           next: (*mut SLNode, bool)) -> bool {
+        next_at(node, level).compare_exchange(
+            pack(expected.0, expected.1), pack(next.0, next.1),
+            Ordering::SeqCst, Ordering::SeqCst).is_ok()
+    }
+    fn random_level(&self) -> usize { // 固定シードの xorshift で再現可能にする
+        let mut x = self.rng_state.load(Ordering::Relaxed);
+        let mut level = 0;
+        while level < MAX_LEVEL - 1 {
+            x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+            if x & 1 == 0 { break; }
+            level += 1;
+        }
+        self.rng_state.store(x, Ordering::Relaxed);
+        level
+    }
+    // 各層の(pred, curr)を求めつつ、削除マーク済みノードを物理的に取り除く
+    fn find(&self, key: i32) -> (Vec<*mut SLNode>, Vec<*mut SLNode>) {
+        'restart: loop { // predが削除中だったらここへ戻る
+            let mut preds = vec![std::ptr::null_mut(); MAX_LEVEL];
+            let mut succs = preds.clone();
+            let mut pred = self.head;
+            for level in (0..MAX_LEVEL).rev() {
+                let mut curr = load(pred, level).0;
+                loop {
+                    let (mut nxt, mut marked) = load(curr, level);
+                    while marked {
+                        // 物理削除(この層だけ): predのnextをcurrを飛ばしてnxtへ張り替える
+                        if self.cas(pred, level, (curr, false), (nxt, false)) {
+                            curr = nxt;
+                        } else {
+                            let pred_link = load(pred, level);
+                            // pred自体が削除中なら最初からやり直す
+                            if pred_link.1 { continue 'restart; }
+                            curr = pred_link.0;
+                        }
+                        (nxt, marked) = load(curr, level);
+                    }
+                    if key_of(curr) < key { pred = curr; curr = nxt; } else { break; }
+                }
+                preds[level] = pred; succs[level] = curr;
+            }
+            break (preds, succs);
+        } }
+    pub fn insert(&self, key: i32) -> bool {
+        let top_level = self.random_level();
+        loop {
+            let (mut preds, mut succs) = self.find(key);
+            if key_of(succs[0]) == key { return false; } // 既に存在する
+            let new_node = SLNode::new(key, top_level); // 挿入候補
+            for i in 0..=top_level {
+                next_at(new_node, i).store(pack(succs[i], false), Ordering::SeqCst); }
+            // 最下層への挿入が成功した時点で、論理的にリストへ追加されたとみなせる
+            if !self.cas(preds[0], 0, (succs[0], false), (new_node, false)) { continue; }
+            for level in 1..=top_level {
+                while !self.cas(preds[level], level, (succs[level], false), (new_node, false)) {
+                    let found = self.find(key); // 競合したら位置を取り直して再試行
+                    preds = found.0; succs = found.1;
+                    next_at(new_node, level)
+                        .store(pack(succs[level], false), Ordering::SeqCst);
+                }
+            }
+            return true;
+        }
+    }
+    pub fn remove(&self, key: i32) -> bool { // Python版の delete
+        let succs = self.find(key).1;
+        if key_of(succs[0]) != key { return false; }
+        let target = succs[0]; // 削除対象
+        // 上位層から順にマークを立てる(最下層のマークが「論理削除の確定」)
+        for level in (1..=unsafe { (*target).level }).rev() {
+            let (mut nxt, mut marked) = load(target, level);
+            while !marked {
+                self.cas(target, level, (nxt, false), (nxt, true));
+                (nxt, marked) = load(target, level);
+            }
+        }
+        loop {
+            let (nxt, marked) = load(target, 0);
+            if marked { return false; }
+            if self.cas(target, 0, (nxt, false), (nxt, true)) {
+                self.find(key); // 物理削除を促す(副作用での後片付け)
+                return true;
+            }
+        }
+    }
+    pub fn contains(&self, key: i32) -> bool { key_of(self.find(key).1[0]) == key }
+}
+```
+
+```csharp
+using System.Threading;
+class SLNode {
+    public int Key, Level;
+    // 各層ごとに (next, marked) の組を不変オブジェクトとして持ち、参照ごとCASする
+    public Link[] Next;
+    public SLNode(int key, int level) {
+        Key = key; Level = level; Next = new Link[level + 1];
+        for (int i = 0; i <= level; i++) Next[i] = new Link(null, false);
+    }
+}
+class Link {
+    public SLNode? Next; public bool Marked;
+    public Link(SLNode? next, bool marked) { Next = next; Marked = marked; }
+}
+class LockFreeSkipList {
+    public const int MaxLevel = 16;
+    private readonly SLNode _head;
+    private uint _rngState = 12345; // 固定シード
+    public LockFreeSkipList() {
+        var tail = new SLNode(int.MaxValue, MaxLevel - 1);
+        _head = new SLNode(int.MinValue, MaxLevel - 1);
+        for (int i = 0; i < MaxLevel; i++) _head.Next[i] = new Link(tail, false);
+    }
+    private bool Cas(SLNode node, int level, SLNode? expectedNext, bool expectedMarked,
+                     SLNode? newNext, bool newMarked) {
+        Link cur = Volatile.Read(ref node.Next[level]);
+        if (cur.Next != expectedNext || cur.Marked != expectedMarked) return false;
+        return Interlocked.CompareExchange(
+            ref node.Next[level], new Link(newNext, newMarked), cur) == cur;
+    }
+    private int RandomLevel() { // xorshift で再現可能にする
+        uint x = _rngState; int level = 0;
+        while (level < MaxLevel - 1)
+        {
+            x ^= x << 13; x ^= x >> 17; x ^= x << 5;
+            if ((x & 1) == 0) break;
+            level++;
+        } // P=0.5 で1層上がる
+        _rngState = x; return level;
+    }
+    // 各層の(pred, curr)を求めつつ、削除マーク済みノードを物理的に取り除く
+    private (SLNode[] preds, SLNode[] succs) Find(int key) {
+    Restart: var preds = new SLNode[MaxLevel]; var succs = new SLNode[MaxLevel];
+        SLNode pred = _head;
+        for (int level = MaxLevel - 1; level >= 0; level--)
+        {
+            SLNode curr = Volatile.Read(ref pred.Next[level]).Next!;
+            while (true)
+            {
+                Link link = Volatile.Read(ref curr.Next[level]);
+                SLNode? nxt = link.Next; bool marked = link.Marked;
+                while (marked)
+                {
+                    // 物理削除(この層だけ): predのnextをcurrを飛ばしてnxtへ張り替える
+                    if (Cas(pred, level, curr, false, nxt, false)) curr = nxt!;
+                    else
+                    {
+                        Link predLink = Volatile.Read(ref pred.Next[level]);
+                        if (predLink.Marked) goto Restart; // pred自体が削除中なら最初から
+                        curr = predLink.Next!;
+                    }
+                    link = Volatile.Read(ref curr.Next[level]);
+                    nxt = link.Next; marked = link.Marked;
+                }
+                if (curr.Key < key) { pred = curr; curr = nxt!; }
+                else break;
+            }
+            preds[level] = pred; succs[level] = curr;
+        }
+        return (preds, succs);
+    }
+    public bool Insert(int key) {
+        int topLevel = RandomLevel();
+        while (true)
+        {
+            var (preds, succs) = Find(key);
+            if (succs[0].Key == key) return false; // 既に存在する
+            var newNode = new SLNode(key, topLevel);
+            for (int i = 0; i <= topLevel; i++) newNode.Next[i] = new Link(succs[i], false);
+            // 最下層への挿入が成功した時点で、論理的にリストへ追加されたとみなせる
+            if (!Cas(preds[0], 0, succs[0], false, newNode, false)) continue;
+            for (int level = 1; level <= topLevel; level++)
+            {
+                while (!Cas(preds[level], level, succs[level], false, newNode, false))
+                {
+                    (preds, succs) = Find(key); // 競合したら位置を取り直して再試行
+                    newNode.Next[level] = new Link(succs[level], false);
+                }
+            }
+            return true;
+        }
+    }
+    public bool Delete(int key) {
+        var (_, succs) = Find(key);
+        if (succs[0].Key != key) return false;
+        SLNode target = succs[0]; // 削除対象
+        // 上位層から順にマークを立てる(最下層のマークが「論理削除の確定」)
+        for (int level = target.Level; level >= 1; level--)
+        {
+            Link link = Volatile.Read(ref target.Next[level]);
+            while (!link.Marked)
+            {
+                Cas(target, level, link.Next, false, link.Next, true);
+                link = Volatile.Read(ref target.Next[level]);
+            }
+        }
+        while (true)
+        {
+            Link link = Volatile.Read(ref target.Next[0]);
+            if (link.Marked) return false;
+            if (Cas(target, 0, link.Next, false, link.Next, true))
+            {
+                Find(key); // 物理削除を促す(副作用での後片付け)
+                return true;
+            }
+        }
+    }
+    public bool Contains(int key) => Find(key).succs[0].Key == key;
+}
+```

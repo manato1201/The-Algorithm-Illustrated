@@ -123,3 +123,219 @@ class CrossEncoderScorer {
   }
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <string>
+#include <tuple>
+#include <vector>
+
+std::vector<double> build_vector(const std::vector<std::string>& tokens,
+                                 const std::vector<std::string>& vocab) {
+    std::vector<double> result;
+    for (const auto& term : vocab) {
+        result.push_back(static_cast<double>(
+            std::count(tokens.begin(), tokens.end(), term)));
+    }
+    return result;
+}
+
+// クエリ・文書ベクトルの要素積(相互作用特徴)を使う簡易クロスエンコーダ
+class CrossEncoderScorer {
+public:
+    explicit CrossEncoderScorer(std::vector<std::string> vocab)
+        : vocab_(std::move(vocab)), weights_(vocab_.size() * 3, 0.0) {}
+
+    double score(const std::vector<std::string>& query,
+                 const std::vector<std::string>& doc) const {
+        auto feats = features(build_vector(query, vocab_),
+                              build_vector(doc, vocab_));
+        double total = 0.0;
+        for (size_t i = 0; i < weights_.size(); ++i) total += weights_[i] * feats[i];
+        return total;
+    }
+
+    // pairs: (query, relevant_doc, irrelevant_doc)のペアワイズ学習データ
+    void train(const std::vector<std::tuple<std::vector<std::string>,
+                                            std::vector<std::string>,
+                                            std::vector<std::string>>>& pairs,
+               double lr = 0.01, int epochs = 200) {
+        for (int epoch = 0; epoch < epochs; ++epoch) {
+            for (const auto& [query, pos_doc, neg_doc] : pairs) {
+                auto q_vec = build_vector(query, vocab_);
+                auto pos_feats = features(q_vec, build_vector(pos_doc, vocab_));
+                auto neg_feats = features(q_vec, build_vector(neg_doc, vocab_));
+
+                double pos_score = dot(pos_feats);
+                double neg_score = dot(neg_feats);
+                double p = 1.0 / (1.0 + std::exp(-(pos_score - neg_score)));
+                double grad_coeff = (p - 1.0) * lr;
+
+                for (size_t i = 0; i < weights_.size(); ++i) {
+                    weights_[i] -= grad_coeff * (pos_feats[i] - neg_feats[i]);
+                }
+            }
+        }
+    }
+
+private:
+    std::vector<double> features(const std::vector<double>& q_vec,
+                                 const std::vector<double>& d_vec) const {
+        std::vector<double> result = q_vec;
+        result.insert(result.end(), d_vec.begin(), d_vec.end());
+        // 相互作用: 独立に処理しない核心部分
+        for (size_t i = 0; i < q_vec.size(); ++i) result.push_back(q_vec[i] * d_vec[i]);
+        return result;
+    }
+
+    double dot(const std::vector<double>& feats) const {
+        double total = 0.0;
+        for (size_t i = 0; i < weights_.size(); ++i) total += weights_[i] * feats[i];
+        return total;
+    }
+
+    std::vector<std::string> vocab_;
+    // [クエリ特徴, 文書特徴, 相互作用特徴]の3ブロック分の重み
+    std::vector<double> weights_;
+};
+```
+
+```rust
+fn build_vector(tokens: &[String], vocab: &[String]) -> Vec<f64> {
+    vocab
+        .iter()
+        .map(|term| tokens.iter().filter(|t| *t == term).count() as f64)
+        .collect()
+}
+
+// クエリ・文書ベクトルの要素積(相互作用特徴)を使う簡易クロスエンコーダ
+struct CrossEncoderScorer {
+    vocab: Vec<String>,
+    // [クエリ特徴, 文書特徴, 相互作用特徴]の3ブロック分の重み
+    weights: Vec<f64>,
+}
+
+impl CrossEncoderScorer {
+    fn new(vocab: Vec<String>) -> Self {
+        let weights = vec![0.0; vocab.len() * 3];
+        CrossEncoderScorer { vocab, weights }
+    }
+
+    fn features(&self, q_vec: &[f64], d_vec: &[f64]) -> Vec<f64> {
+        let mut result: Vec<f64> = q_vec.to_vec();
+        result.extend_from_slice(d_vec);
+        // 相互作用: 独立に処理しない核心部分
+        result.extend(q_vec.iter().zip(d_vec).map(|(qi, di)| qi * di));
+        result
+    }
+
+    fn dot(&self, feats: &[f64]) -> f64 {
+        self.weights.iter().zip(feats).map(|(w, f)| w * f).sum()
+    }
+
+    fn score(&self, query: &[String], doc: &[String]) -> f64 {
+        let feats = self.features(
+            &build_vector(query, &self.vocab),
+            &build_vector(doc, &self.vocab),
+        );
+        self.dot(&feats)
+    }
+
+    // pairs: (query, relevant_doc, irrelevant_doc)のペアワイズ学習データ
+    fn train(
+        &mut self,
+        pairs: &[(Vec<String>, Vec<String>, Vec<String>)],
+        lr: f64,
+        epochs: usize,
+    ) {
+        for _ in 0..epochs {
+            for (query, pos_doc, neg_doc) in pairs {
+                let q_vec = build_vector(query, &self.vocab);
+                let pos_feats = self.features(&q_vec, &build_vector(pos_doc, &self.vocab));
+                let neg_feats = self.features(&q_vec, &build_vector(neg_doc, &self.vocab));
+
+                let pos_score = self.dot(&pos_feats);
+                let neg_score = self.dot(&neg_feats);
+                let p = 1.0 / (1.0 + (-(pos_score - neg_score)).exp());
+                let grad_coeff = (p - 1.0) * lr;
+
+                for i in 0..self.weights.len() {
+                    self.weights[i] -= grad_coeff * (pos_feats[i] - neg_feats[i]);
+                }
+            }
+        }
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+static List<double> BuildVector(List<string> tokens, List<string> vocab)
+{
+    return vocab.Select(term => (double)tokens.Count(t => t == term)).ToList();
+}
+
+// クエリ・文書ベクトルの要素積(相互作用特徴)を使う簡易クロスエンコーダ
+class CrossEncoderScorer
+{
+    private readonly List<string> _vocab;
+    // [クエリ特徴, 文書特徴, 相互作用特徴]の3ブロック分の重み
+    private readonly List<double> _weights;
+
+    public CrossEncoderScorer(List<string> vocab)
+    {
+        _vocab = vocab;
+        _weights = Enumerable.Repeat(0.0, vocab.Count * 3).ToList();
+    }
+
+    private List<double> Features(List<double> qVec, List<double> dVec)
+    {
+        var result = new List<double>();
+        result.AddRange(qVec);
+        result.AddRange(dVec);
+        // 相互作用: 独立に処理しない核心部分
+        result.AddRange(qVec.Select((qi, i) => qi * dVec[i]));
+        return result;
+    }
+
+    private double Dot(List<double> feats)
+    {
+        return _weights.Select((w, i) => w * feats[i]).Sum();
+    }
+
+    public double Score(List<string> query, List<string> doc)
+    {
+        var feats = Features(BuildVector(query, _vocab), BuildVector(doc, _vocab));
+        return Dot(feats);
+    }
+
+    // pairs: (query, relevantDoc, irrelevantDoc)のペアワイズ学習データ
+    public void Train(
+        List<(List<string> Query, List<string> PosDoc, List<string> NegDoc)> pairs,
+        double lr = 0.01,
+        int epochs = 200)
+    {
+        for (int epoch = 0; epoch < epochs; epoch++)
+        {
+            foreach (var (query, posDoc, negDoc) in pairs)
+            {
+                var qVec = BuildVector(query, _vocab);
+                var posFeats = Features(qVec, BuildVector(posDoc, _vocab));
+                var negFeats = Features(qVec, BuildVector(negDoc, _vocab));
+
+                double posScore = Dot(posFeats);
+                double negScore = Dot(negFeats);
+                double p = 1.0 / (1.0 + Math.Exp(-(posScore - negScore)));
+                double gradCoeff = (p - 1.0) * lr;
+
+                for (int i = 0; i < _weights.Count; i++)
+                    _weights[i] -= gradCoeff * (posFeats[i] - negFeats[i]);
+            }
+        }
+    }
+}
+```

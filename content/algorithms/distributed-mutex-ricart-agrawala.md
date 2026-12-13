@@ -163,3 +163,206 @@ class RAProcess {
   }
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <optional>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+struct Request {
+    int timestamp;
+    int process_id;
+};
+
+class RAProcess {
+public:
+    RAProcess(int process_id, int num_processes)
+        : process_id_(process_id), num_processes_(num_processes) {}
+
+    // CSを要求し、送信すべき(宛先, リクエスト)の一覧を返す
+    std::vector<std::pair<int, Request>> request_cs() {
+        my_request_ = Request{++clock_, process_id_};
+        requesting_ = true;
+        replies_received_.clear();
+        std::vector<std::pair<int, Request>> out;
+        for (int p = 0; p < num_processes_; ++p)
+            if (p != process_id_) out.push_back({p, *my_request_});
+        return out;
+    }
+
+    // 要求を受けた側の判定: 即座に返信すべきか保留すべきか
+    std::string on_receive_request(int sender, const Request& req) {
+        clock_ = std::max(clock_, req.timestamp) + 1;
+        bool mine_first = requesting_ && my_request_ &&
+            std::pair(my_request_->timestamp, my_request_->process_id) <
+                std::pair(req.timestamp, req.process_id);
+        if (mine_first) {
+            deferred_.push_back(sender);
+            return "DEFER";
+        }
+        return "REPLY";
+    }
+
+    // 返信を受け取り、全員から揃ったらtrue(CSに入ってよい)
+    bool on_receive_reply(int sender) {
+        replies_received_.insert(sender);
+        return static_cast<int>(replies_received_.size()) == num_processes_ - 1;
+    }
+
+    // CSを抜け、保留していた宛先一覧を返す
+    std::vector<int> release_cs() {
+        requesting_ = false;
+        my_request_.reset();
+        std::vector<int> out;
+        out.swap(deferred_);
+        return out;
+    }
+
+private:
+    int process_id_, num_processes_, clock_ = 0;
+    bool requesting_ = false;
+    std::optional<Request> my_request_;
+    std::vector<int> deferred_;
+    std::set<int> replies_received_;
+};
+```
+
+```rust
+use std::collections::HashSet;
+
+#[derive(Clone, Copy)]
+struct Request {
+    timestamp: i32,
+    process_id: i32,
+}
+
+struct RaProcess {
+    process_id: i32,
+    num_processes: i32,
+    clock: i32,
+    requesting: bool,
+    my_request: Option<Request>,
+    deferred: Vec<i32>,
+    replies_received: HashSet<i32>,
+}
+
+impl RaProcess {
+    fn new(process_id: i32, num_processes: i32) -> Self {
+        RaProcess {
+            process_id, num_processes, clock: 0, requesting: false,
+            my_request: None, deferred: Vec::new(), replies_received: HashSet::new(),
+        }
+    }
+
+    // CSを要求し、送信すべき(宛先, リクエスト)の一覧を返す
+    fn request_cs(&mut self) -> Vec<(i32, Request)> {
+        self.clock += 1;
+        let req = Request { timestamp: self.clock, process_id: self.process_id };
+        self.my_request = Some(req);
+        self.requesting = true;
+        self.replies_received.clear();
+        (0..self.num_processes)
+            .filter(|&p| p != self.process_id)
+            .map(|p| (p, req))
+            .collect()
+    }
+
+    // 要求を受けた側の判定: 即座に返信すべきか保留すべきか
+    fn on_receive_request(&mut self, sender: i32, req: Request) -> &'static str {
+        self.clock = self.clock.max(req.timestamp) + 1;
+        let mine_first = self.requesting
+            && self.my_request.map_or(false, |m| {
+                (m.timestamp, m.process_id) < (req.timestamp, req.process_id)
+            });
+        if mine_first {
+            self.deferred.push(sender);
+            "DEFER"
+        } else {
+            "REPLY"
+        }
+    }
+
+    // 返信を受け取り、全員から揃ったらtrue(CSに入ってよい)
+    fn on_receive_reply(&mut self, sender: i32) -> bool {
+        self.replies_received.insert(sender);
+        self.replies_received.len() as i32 == self.num_processes - 1
+    }
+
+    // CSを抜け、保留していた宛先一覧を返す
+    fn release_cs(&mut self) -> Vec<i32> {
+        self.requesting = false;
+        self.my_request = None;
+        std::mem::take(&mut self.deferred)
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+record struct Request(int Timestamp, int ProcessId);
+
+class RAProcess
+{
+    private readonly int _processId;
+    private readonly int _numProcesses;
+    private int _clock;
+    private bool _requesting;
+    private Request? _myRequest;
+    private List<int> _deferred = new();
+    private HashSet<int> _repliesReceived = new();
+
+    public RAProcess(int processId, int numProcesses)
+    {
+        _processId = processId;
+        _numProcesses = numProcesses;
+    }
+
+    // CSを要求し、送信すべき(宛先, リクエスト)の一覧を返す
+    public List<(int To, Request Request)> RequestCs()
+    {
+        _myRequest = new Request(++_clock, _processId);
+        _requesting = true;
+        _repliesReceived = new HashSet<int>();
+        var messages = new List<(int, Request)>();
+        for (int p = 0; p < _numProcesses; p++)
+            if (p != _processId) messages.Add((p, _myRequest.Value));
+        return messages;
+    }
+
+    // 要求を受けた側の判定: 即座に返信すべきか保留すべきか
+    public string OnReceiveRequest(int sender, Request req)
+    {
+        _clock = Math.Max(_clock, req.Timestamp) + 1;
+        bool mineFirst = _requesting && _myRequest is { } mine &&
+            (mine.Timestamp, mine.ProcessId).CompareTo((req.Timestamp, req.ProcessId)) < 0;
+        if (mineFirst)
+        {
+            _deferred.Add(sender);
+            return "DEFER";
+        }
+        return "REPLY";
+    }
+
+    // 返信を受け取り、全員から揃ったらtrue(CSに入ってよい)
+    public bool OnReceiveReply(int sender)
+    {
+        _repliesReceived.Add(sender);
+        return _repliesReceived.Count == _numProcesses - 1;
+    }
+
+    // CSを抜け、保留していた宛先一覧を返す
+    public List<int> ReleaseCs()
+    {
+        _requesting = false;
+        _myRequest = null;
+        var deferred = _deferred;
+        _deferred = new List<int>();
+        return deferred;
+    }
+}
+```

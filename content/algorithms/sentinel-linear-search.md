@@ -74,3 +74,72 @@ function sentinelLinearSearch(arr: number[], target: number): number {
   return -1; // 番兵の位置で止まり、かつ末尾要素も一致しなかった=見つからない
 }
 ```
+
+```cpp
+#include <vector>
+
+int sentinel_linear_search(std::vector<int>& arr, int target) {
+    int n = static_cast<int>(arr.size());
+    if (n == 0) return -1;
+
+    int last = arr[n - 1];  // 末尾要素を退避しておく
+    arr[n - 1] = target;    // 番兵として書き込む
+
+    int i = 0;
+    while (arr[i] != target) {
+        i++;  // 境界チェックが不要。番兵のおかげで必ずどこかで止まる
+    }
+
+    arr[n - 1] = last;  // 配列を元の状態に復元する
+
+    if (i < n - 1 || last == target) return i;
+    return -1;  // 番兵の位置で止まり、かつ末尾要素も一致しなかった=見つからない
+}
+```
+
+```rust
+fn sentinel_linear_search(arr: &mut [i32], target: i32) -> i32 {
+    let n = arr.len();
+    if n == 0 {
+        return -1;
+    }
+
+    let last = arr[n - 1]; // 末尾要素を退避しておく
+    arr[n - 1] = target; // 番兵として書き込む
+
+    let mut i = 0;
+    while arr[i] != target {
+        i += 1; // 境界チェックが不要。番兵のおかげで必ずどこかで止まる
+    }
+
+    arr[n - 1] = last; // 配列を元の状態に復元する
+
+    if i < n - 1 || last == target {
+        i as i32
+    } else {
+        -1 // 番兵の位置で止まり、かつ末尾要素も一致しなかった=見つからない
+    }
+}
+```
+
+```csharp
+static int SentinelLinearSearch(int[] arr, int target)
+{
+    int n = arr.Length;
+    if (n == 0) return -1;
+
+    int last = arr[n - 1]; // 末尾要素を退避しておく
+    arr[n - 1] = target; // 番兵として書き込む
+
+    int i = 0;
+    while (arr[i] != target)
+    {
+        i++; // 境界チェックが不要。番兵のおかげで必ずどこかで止まる
+    }
+
+    arr[n - 1] = last; // 配列を元の状態に復元する
+
+    if (i < n - 1 || last == target) return i;
+    return -1; // 番兵の位置で止まり、かつ末尾要素も一致しなかった=見つからない
+}
+```

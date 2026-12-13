@@ -81,3 +81,132 @@ async function parallelReduce<T>(data: T[], op: BinaryOp<T>, numWorkers = 4): Pr
   return partials[0];
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <future>
+#include <stdexcept>
+#include <vector>
+
+// 結合律を満たす二項演算 op で data を並列に畳み込む
+template <typename T, typename Op>
+T parallel_reduce(const std::vector<T>& data, Op op, int num_workers = 4) {
+    if (data.empty()) throw std::invalid_argument("空のリストはリデュースできない");
+    std::size_t chunk_size =
+        std::max<std::size_t>(1, data.size() / static_cast<std::size_t>(num_workers));
+
+    // 1段階目: 各プロセッサがローカルにチャンクを逐次リデュース
+    std::vector<std::future<T>> futures;
+    for (std::size_t i = 0; i < data.size(); i += chunk_size) {
+        std::size_t end = std::min(data.size(), i + chunk_size);
+        futures.push_back(std::async(std::launch::async, [&data, &op, i, end] {
+            T acc = data[i];
+            for (std::size_t j = i + 1; j < end; ++j) acc = op(acc, data[j]);
+            return acc;
+        }));
+    }
+    std::vector<T> partials;
+    for (auto& f : futures) partials.push_back(f.get());  // チャンクの順序を保つ
+
+    // 2段階目: 部分結果を木構造(トーナメント)で段階的に統合
+    while (partials.size() > 1) {
+        std::vector<T> next_level;
+        for (std::size_t i = 0; i < partials.size(); i += 2) {
+            if (i + 1 < partials.size())
+                next_level.push_back(op(partials[i], partials[i + 1]));
+            else
+                next_level.push_back(partials[i]);
+        }
+        partials = next_level;
+    }
+    return partials[0];
+}
+```
+
+```rust
+// 結合律を満たす二項演算 op で data を並列に畳み込む
+fn parallel_reduce<T, F>(data: &[T], op: F, num_workers: usize) -> T
+where
+    T: Clone + Send + Sync,
+    F: Fn(T, T) -> T + Sync,
+{
+    assert!(!data.is_empty(), "空のリストはリデュースできない");
+    let chunk_size = std::cmp::max(1, data.len() / num_workers);
+    let chunks: Vec<&[T]> = data.chunks(chunk_size).collect();
+
+    // 1段階目: 各プロセッサがローカルにチャンクを逐次リデュース
+    let mut partials: Vec<T> = std::thread::scope(|scope| {
+        let handles: Vec<_> = chunks
+            .iter()
+            .map(|chunk| {
+                let op = &op;
+                scope.spawn(move || {
+                    let mut acc = chunk[0].clone();
+                    for item in &chunk[1..] {
+                        acc = op(acc, item.clone());
+                    }
+                    acc
+                })
+            })
+            .collect();
+        // チャンクの順序を保って集める
+        handles.into_iter().map(|h| h.join().unwrap()).collect()
+    });
+
+    // 2段階目: 部分結果を木構造(トーナメント)で段階的に統合
+    while partials.len() > 1 {
+        let mut next_level = Vec::new();
+        let mut i = 0;
+        while i < partials.len() {
+            if i + 1 < partials.len() {
+                next_level.push(op(partials[i].clone(), partials[i + 1].clone()));
+            } else {
+                next_level.push(partials[i].clone());
+            }
+            i += 2;
+        }
+        partials = next_level;
+    }
+    partials.into_iter().next().unwrap()
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+
+// 結合律を満たす二項演算 op で data を並列に畳み込む
+static T ParallelReduce<T>(IList<T> data, Func<T, T, T> op, int numWorkers = 4)
+{
+    if (data.Count == 0) throw new ArgumentException("空のリストはリデュースできない");
+    int chunkSize = Math.Max(1, data.Count / numWorkers);
+    var chunks = new List<(int start, int end)>();
+    for (int i = 0; i < data.Count; i += chunkSize)
+        chunks.Add((i, Math.Min(data.Count, i + chunkSize)));
+
+    // 1段階目: 各プロセッサがローカルにチャンクを逐次リデュース
+    var tasks = new Task<T>[chunks.Count];
+    for (int c = 0; c < chunks.Count; c++)
+    {
+        var (start, end) = chunks[c];
+        tasks[c] = Task.Run(() =>
+        {
+            T acc = data[start];
+            for (int j = start + 1; j < end; j++) acc = op(acc, data[j]);
+            return acc;
+        });
+    }
+    var partials = new List<T>(Task.WhenAll(tasks).Result); // チャンクの順序を保つ
+
+    // 2段階目: 部分結果を木構造(トーナメント)で段階的に統合
+    while (partials.Count > 1)
+    {
+        var nextLevel = new List<T>();
+        for (int i = 0; i < partials.Count; i += 2)
+            nextLevel.Add(i + 1 < partials.Count ? op(partials[i], partials[i + 1]) : partials[i]);
+        partials = nextLevel;
+    }
+    return partials[0];
+}
+```

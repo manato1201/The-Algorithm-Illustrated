@@ -99,3 +99,139 @@ class SagaOrchestrator {
   }
 }
 ```
+
+```cpp
+#include <cstddef>
+#include <functional>
+#include <string>
+#include <utility>
+#include <vector>
+
+struct SagaStep {
+    std::string name;
+    std::function<bool()> action;       // 成功すれば true を返すローカルトランザクション
+    std::function<void()> compensate;   // 打ち消すための補償トランザクション
+};
+
+class SagaOrchestrator {
+public:
+    explicit SagaOrchestrator(std::vector<SagaStep> steps)
+        : steps_(std::move(steps)) {}
+
+    std::pair<bool, std::vector<std::string>> run() {
+        std::vector<std::size_t> completed;
+        std::vector<std::string> log;
+        for (std::size_t i = 0; i < steps_.size(); ++i) {
+            SagaStep& step = steps_[i];
+            if (step.action()) {
+                log.push_back("COMMIT " + step.name);
+                completed.push_back(i);
+            } else {
+                log.push_back("FAILED " + step.name);
+                // 既に成功したステップを逆順に補償する
+                for (auto it = completed.rbegin(); it != completed.rend(); ++it) {
+                    steps_[*it].compensate();
+                    log.push_back("COMPENSATE " + steps_[*it].name);
+                }
+                return {false, log};
+            }
+        }
+        return {true, log};
+    }
+
+private:
+    std::vector<SagaStep> steps_;
+};
+```
+
+```rust
+struct SagaStep {
+    name: String,
+    // 成功すれば true を返すローカルトランザクション
+    action: Box<dyn FnMut() -> bool>,
+    // 打ち消すための補償トランザクション
+    compensate: Box<dyn FnMut()>,
+}
+
+struct SagaOrchestrator {
+    steps: Vec<SagaStep>,
+}
+
+impl SagaOrchestrator {
+    fn new(steps: Vec<SagaStep>) -> Self {
+        SagaOrchestrator { steps }
+    }
+
+    fn run(&mut self) -> (bool, Vec<String>) {
+        let mut completed: Vec<usize> = Vec::new();
+        let mut log: Vec<String> = Vec::new();
+        for i in 0..self.steps.len() {
+            if (self.steps[i].action)() {
+                log.push(format!("COMMIT {}", self.steps[i].name));
+                completed.push(i);
+            } else {
+                log.push(format!("FAILED {}", self.steps[i].name));
+                // 既に成功したステップを逆順に補償する
+                for &done in completed.iter().rev() {
+                    (self.steps[done].compensate)();
+                    log.push(format!("COMPENSATE {}", self.steps[done].name));
+                }
+                return (false, log);
+            }
+        }
+        (true, log)
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+class SagaStep
+{
+    public string Name { get; }
+    public Func<bool> Action { get; }   // 成功すれば true を返すローカルトランザクション
+    public Action Compensate { get; }   // 打ち消すための補償トランザクション
+
+    public SagaStep(string name, Func<bool> action, Action compensate)
+    {
+        Name = name;
+        Action = action;
+        Compensate = compensate;
+    }
+}
+
+class SagaOrchestrator
+{
+    private readonly List<SagaStep> _steps;
+
+    public SagaOrchestrator(List<SagaStep> steps) => _steps = steps;
+
+    public (bool Success, List<string> Log) Run()
+    {
+        var completed = new List<SagaStep>();
+        var log = new List<string>();
+        foreach (var step in _steps)
+        {
+            if (step.Action())
+            {
+                log.Add($"COMMIT {step.Name}");
+                completed.Add(step);
+            }
+            else
+            {
+                log.Add($"FAILED {step.Name}");
+                // 既に成功したステップを逆順に補償する
+                for (int i = completed.Count - 1; i >= 0; i--)
+                {
+                    completed[i].Compensate();
+                    log.Add($"COMPENSATE {completed[i].Name}");
+                }
+                return (false, log);
+            }
+        }
+        return (true, log);
+    }
+}
+```

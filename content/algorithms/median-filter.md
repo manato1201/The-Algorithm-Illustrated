@@ -87,3 +87,101 @@ const noisy = [1, 1, 1, 9, 1, 1, 1, 5, 5, 5, 0, 5, 5, 5];
 console.log(medianFilter(noisy)); // 外れ値は消え、階段は鋭いまま
 console.log(movingAverage(noisy).map((v) => Number(v.toFixed(1)))); // 外れ値が広がり、階段もなまる
 ```
+
+```cpp
+#include <algorithm>
+#include <vector>
+
+std::vector<double> medianFilter(const std::vector<double>& signal, int window = 5) {
+    int k = window / 2;
+    int n = signal.size();
+    std::vector<double> out;
+    for (int i = 0; i < n; ++i) {
+        // 端は端の値を繰り返して窓を埋める
+        std::vector<double> chunk;
+        for (int j = i - k; j <= i + k; ++j)
+            chunk.push_back(signal[std::clamp(j, 0, n - 1)]);
+        std::sort(chunk.begin(), chunk.end());
+        out.push_back(chunk[k]);
+    }
+    return out;
+}
+
+std::vector<double> movingAverage(const std::vector<double>& signal, int window = 5) {
+    int k = window / 2;
+    int n = signal.size();
+    std::vector<double> out;
+    for (int i = 0; i < n; ++i) {
+        double sum = 0;
+        for (int j = i - k; j <= i + k; ++j)
+            sum += signal[std::clamp(j, 0, n - 1)];
+        out.push_back(sum / window);
+    }
+    return out;
+}
+```
+
+```rust
+fn clamp_index(j: i32, n: usize) -> usize {
+    j.clamp(0, n as i32 - 1) as usize
+}
+
+fn median_filter(signal: &[f64], window: usize) -> Vec<f64> {
+    let k = (window / 2) as i32;
+    (0..signal.len())
+        .map(|i| {
+            // 端は端の値を繰り返して窓を埋める
+            let mut chunk: Vec<f64> = (i as i32 - k..=i as i32 + k)
+                .map(|j| signal[clamp_index(j, signal.len())])
+                .collect();
+            chunk.sort_by(|a, b| a.partial_cmp(b).unwrap());
+            chunk[k as usize]
+        })
+        .collect()
+}
+
+fn moving_average(signal: &[f64], window: usize) -> Vec<f64> {
+    let k = (window / 2) as i32;
+    (0..signal.len())
+        .map(|i| {
+            let sum: f64 = (i as i32 - k..=i as i32 + k)
+                .map(|j| signal[clamp_index(j, signal.len())])
+                .sum();
+            sum / window as f64
+        })
+        .collect()
+}
+```
+
+```csharp
+using System;
+using System.Linq;
+
+static class MedianFilterExample
+{
+    private static int ClampIndex(int j, int n) => Math.Clamp(j, 0, n - 1);
+
+    public static double[] MedianFilter(double[] signal, int window = 5)
+    {
+        int k = window / 2;
+        return signal.Select((_, i) =>
+        {
+            // 端は端の値を繰り返して窓を埋める
+            var chunk = Enumerable.Range(i - k, 2 * k + 1)
+                .Select(j => signal[ClampIndex(j, signal.Length)])
+                .OrderBy(v => v)
+                .ToArray();
+            return chunk[k];
+        }).ToArray();
+    }
+
+    public static double[] MovingAverage(double[] signal, int window = 5)
+    {
+        int k = window / 2;
+        return signal.Select((_, i) =>
+            Enumerable.Range(i - k, 2 * k + 1)
+                .Sum(j => signal[ClampIndex(j, signal.Length)]) / window
+        ).ToArray();
+    }
+}
+```

@@ -134,3 +134,170 @@ function cascadingSearch(
   return result;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <utility>
+#include <vector>
+
+using Cascaded = std::vector<std::vector<std::pair<int, int>>>;
+
+Cascaded build_cascaded(const std::vector<std::vector<int>>& lists) {
+    int d = (int)lists.size();
+    if (d == 0) return {};
+    Cascaded augmented(d);
+    // 末尾のリストはそのまま(次のリストが無いので対応インデックスは -1)
+    for (int v : lists[d - 1]) augmented[d - 1].push_back({v, -1});
+    for (int i = d - 2; i >= 0; i--) {
+        std::vector<std::pair<int, int>> merged;
+        for (int v : lists[i]) merged.push_back({v, -1});
+        // 1つ飛ばしで次のリストの要素を間引いて混入する
+        for (int idx = 0; idx < (int)augmented[i + 1].size(); idx++)
+            if (idx % 2 == 0) merged.push_back({augmented[i + 1][idx].first, idx});
+        std::stable_sort(merged.begin(), merged.end(),
+                         [](const auto& a, const auto& b) { return a.first < b.first; });
+        augmented[i] = merged;
+    }
+    return augmented;
+}
+
+std::vector<int> cascading_search(const Cascaded& augmented, int target) {
+    // 各リストにおける target 以上で最小の値のインデックスを返す
+    std::vector<int> result;
+    if (augmented.empty()) return result;
+    auto lower = [&](int level, int from) {
+        const auto& a = augmented[level];
+        auto it = std::lower_bound(a.begin() + from, a.end(), target,
+                                   [](const std::pair<int, int>& e, int t) { return e.first < t; });
+        return (int)(it - a.begin());
+    };
+    int cur = lower(0, 0);
+    result.push_back(cur < (int)augmented[0].size() ? cur : -1);
+    for (int level = 0; level + 1 < (int)augmented.size(); level++) {
+        if (cur >= (int)augmented[level].size()) {
+            result.push_back(-1);
+            cur = (int)augmented[level + 1].size();
+            continue;
+        }
+        int bridge = augmented[level][cur].second;
+        // ブリッジ位置から局所的に前後を探索(O(1)に近い定数回の比較)
+        int start = std::max(0, bridge >= 0 ? bridge : (int)augmented[level + 1].size());
+        int j = lower(level + 1, std::max(0, start - 2));
+        result.push_back(j < (int)augmented[level + 1].size() ? j : -1);
+        cur = j;
+    }
+    return result;
+}
+```
+
+```rust
+fn build_cascaded(lists: &[Vec<i32>]) -> Vec<Vec<(i32, i32)>> {
+    // 各リストを (値, 次リストでの対応インデックス) のペア列に拡張する
+    let d = lists.len();
+    if d == 0 { return Vec::new(); }
+    let mut augmented: Vec<Vec<(i32, i32)>> = vec![Vec::new(); d];
+    // 末尾のリストはそのまま(次のリストが無いので対応インデックスは -1)
+    augmented[d - 1] = lists[d - 1].iter().map(|&v| (v, -1)).collect();
+    for i in (0..d - 1).rev() {
+        let mut merged: Vec<(i32, i32)> = lists[i].iter().map(|&v| (v, -1)).collect();
+        // 1つ飛ばしで次のリストの要素を間引いて混入する
+        for (idx, &(v, _)) in augmented[i + 1].iter().enumerate() {
+            if idx % 2 == 0 { merged.push((v, idx as i32)); }
+        }
+        merged.sort_by_key(|e| e.0); // 安定ソート(Python版と同じ順序)
+        augmented[i] = merged;
+    }
+    augmented
+}
+
+fn cascading_search(augmented: &[Vec<(i32, i32)>], target: i32) -> Vec<i32> {
+    // 各リストにおける target 以上で最小の値のインデックスを返す
+    let mut result = Vec::new();
+    if augmented.is_empty() { return result; }
+    let lower = |level: usize, from: usize| {
+        from + augmented[level][from..].partition_point(|e| e.0 < target)
+    };
+    let mut cur = lower(0, 0);
+    result.push(if cur < augmented[0].len() { cur as i32 } else { -1 });
+    for level in 0..augmented.len() - 1 {
+        if cur >= augmented[level].len() {
+            result.push(-1);
+            cur = augmented[level + 1].len();
+            continue;
+        }
+        let bridge = augmented[level][cur].1;
+        // ブリッジ位置から局所的に前後を探索(O(1)に近い定数回の比較)
+        let start = if bridge >= 0 { bridge as usize } else { augmented[level + 1].len() };
+        let j = lower(level + 1, start.saturating_sub(2));
+        result.push(if j < augmented[level + 1].len() { j as i32 } else { -1 });
+        cur = j;
+    }
+    result
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+static List<List<(int, int)>> BuildCascaded(List<List<int>> lists)
+{
+    // 各リストを (値, 次リストでの対応インデックス) のペア列に拡張する
+    int d = lists.Count;
+    var augmented = new List<List<(int, int)>>();
+    if (d == 0) return augmented;
+    for (int i = 0; i < d; i++) augmented.Add(new List<(int, int)>());
+    // 末尾のリストはそのまま(次のリストが無いので対応インデックスは -1)
+    foreach (int v in lists[d - 1]) augmented[d - 1].Add((v, -1));
+    for (int i = d - 2; i >= 0; i--)
+    {
+        var merged = new List<(int, int)>();
+        foreach (int v in lists[i]) merged.Add((v, -1));
+        // 1つ飛ばしで次のリストの要素を間引いて混入する
+        for (int idx = 0; idx < augmented[i + 1].Count; idx++)
+            if (idx % 2 == 0) merged.Add((augmented[i + 1][idx].Item1, idx));
+        // 安定ソートにするため元の順序を第2キーにする(Python版と同じ順序)
+        var order = new List<int>();
+        for (int k = 0; k < merged.Count; k++) order.Add(k);
+        order.Sort((x, y) => merged[x].Item1 != merged[y].Item1
+            ? merged[x].Item1.CompareTo(merged[y].Item1) : x.CompareTo(y));
+        foreach (int k in order) augmented[i].Add(merged[k]);
+    }
+    return augmented;
+}
+
+static List<int> CascadingSearch(List<List<(int, int)>> augmented, int target)
+{
+    // 各リストにおける target 以上で最小の値のインデックスを返す
+    var result = new List<int>();
+    if (augmented.Count == 0) return result;
+    int Lower(int level, int from)
+    {
+        int lo = from, hi = augmented[level].Count;
+        while (lo < hi)
+        {
+            int mid = (lo + hi) / 2;
+            if (augmented[level][mid].Item1 < target) lo = mid + 1; else hi = mid;
+        }
+        return lo;
+    }
+    int cur = Lower(0, 0);
+    result.Add(cur < augmented[0].Count ? cur : -1);
+    for (int level = 0; level + 1 < augmented.Count; level++)
+    {
+        if (cur >= augmented[level].Count)
+        {
+            result.Add(-1);
+            cur = augmented[level + 1].Count;
+            continue;
+        }
+        int bridge = augmented[level][cur].Item2;
+        // ブリッジ位置から局所的に前後を探索(O(1)に近い定数回の比較)
+        int start = Math.Max(0, bridge >= 0 ? bridge : augmented[level + 1].Count);
+        int j = Lower(level + 1, Math.Max(0, start - 2));
+        result.Add(j < augmented[level + 1].Count ? j : -1);
+        cur = j;
+    }
+    return result;
+}
+```

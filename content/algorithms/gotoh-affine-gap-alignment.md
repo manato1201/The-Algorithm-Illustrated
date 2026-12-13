@@ -170,3 +170,248 @@ function gotoh(
 
 console.log(gotoh("GATTACA", "GACA"));
 ```
+
+```cpp
+#include <algorithm>
+#include <limits>
+#include <string>
+#include <tuple>
+#include <vector>
+
+// アフィンギャップ(開始の罰則+延長の罰則×長さ)の大域アラインメント
+// M: 対角、X: a[i]がギャップに対応、Y: b[j]がギャップに対応、の3表を使う
+std::tuple<double, std::string, std::string> gotoh(
+    const std::string& a, const std::string& b,
+    double match = 2, double mismatch = -1,
+    double gap_open = -3, double gap_extend = -1) {
+    const double NEG = -std::numeric_limits<double>::infinity();
+    int n = static_cast<int>(a.size()), m = static_cast<int>(b.size());
+    using Table = std::vector<std::vector<double>>;
+    Table tables[3] = {Table(n + 1, std::vector<double>(m + 1, NEG)),
+                       Table(n + 1, std::vector<double>(m + 1, NEG)),
+                       Table(n + 1, std::vector<double>(m + 1, NEG))};
+    tables[0][0][0] = 0;
+    for (int i = 0; i <= n; i++) {
+        for (int j = 0; j <= m; j++) {
+            if (i > 0 && j > 0) {
+                double s = a[i - 1] == b[j - 1] ? match : mismatch;
+                tables[0][i][j] = std::max({tables[0][i - 1][j - 1],
+                                            tables[1][i - 1][j - 1],
+                                            tables[2][i - 1][j - 1]}) + s;
+            }
+            if (i > 0)
+                tables[1][i][j] = std::max({tables[0][i - 1][j] + gap_open,
+                                            tables[1][i - 1][j] + gap_extend,
+                                            tables[2][i - 1][j] + gap_open});
+            if (j > 0)
+                tables[2][i][j] = std::max({tables[0][i][j - 1] + gap_open,
+                                            tables[2][i][j - 1] + gap_extend,
+                                            tables[1][i][j - 1] + gap_open});
+        }
+    }
+    int state = 0;  // 同点では M、X、Y の順に優先する
+    for (int t = 1; t < 3; t++)
+        if (tables[t][n][m] > tables[state][n][m]) state = t;
+    double score = tables[state][n][m];
+    // トレースバック
+    int i = n, j = m;
+    std::string ra, rb;
+    while (i > 0 || j > 0) {
+        double cur = tables[state][i][j];
+        int prev = 0;
+        if (state == 0) {
+            double s = a[i - 1] == b[j - 1] ? match : mismatch;
+            while (tables[prev][i - 1][j - 1] + s != cur) prev++;
+            ra += a[i - 1];
+            rb += b[j - 1];
+            i--; j--;
+        } else if (state == 1) {
+            const int order[3] = {0, 1, 2};
+            const double pen[3] = {gap_open, gap_extend, gap_open};
+            int k = 0;
+            while (tables[order[k]][i - 1][j] + pen[k] != cur) k++;
+            prev = order[k];
+            ra += a[i - 1];
+            rb += '-';
+            i--;
+        } else {
+            const int order[3] = {0, 2, 1};
+            const double pen[3] = {gap_open, gap_extend, gap_open};
+            int k = 0;
+            while (tables[order[k]][i][j - 1] + pen[k] != cur) k++;
+            prev = order[k];
+            ra += '-';
+            rb += b[j - 1];
+            j--;
+        }
+        state = prev;
+    }
+    std::reverse(ra.begin(), ra.end());
+    std::reverse(rb.begin(), rb.end());
+    return {score, ra, rb};
+}
+```
+
+```rust
+// アフィンギャップ(開始の罰則+延長の罰則×長さ)の大域アラインメント
+// M: 対角、X: a[i]がギャップに対応、Y: b[j]がギャップに対応、の3表を使う
+fn gotoh(
+    a: &str,
+    b: &str,
+    match_score: f64,
+    mismatch: f64,
+    gap_open: f64,
+    gap_extend: f64,
+) -> (f64, String, String) {
+    let a: Vec<char> = a.chars().collect();
+    let b: Vec<char> = b.chars().collect();
+    let (n, m) = (a.len(), b.len());
+    let mut tables = vec![vec![vec![f64::NEG_INFINITY; m + 1]; n + 1]; 3];
+    tables[0][0][0] = 0.0;
+    for i in 0..=n {
+        for j in 0..=m {
+            if i > 0 && j > 0 {
+                let s = if a[i - 1] == b[j - 1] { match_score } else { mismatch };
+                tables[0][i][j] = tables[0][i - 1][j - 1]
+                    .max(tables[1][i - 1][j - 1])
+                    .max(tables[2][i - 1][j - 1])
+                    + s;
+            }
+            if i > 0 {
+                tables[1][i][j] = (tables[0][i - 1][j] + gap_open)
+                    .max(tables[1][i - 1][j] + gap_extend)
+                    .max(tables[2][i - 1][j] + gap_open);
+            }
+            if j > 0 {
+                tables[2][i][j] = (tables[0][i][j - 1] + gap_open)
+                    .max(tables[2][i][j - 1] + gap_extend)
+                    .max(tables[1][i][j - 1] + gap_open);
+            }
+        }
+    }
+    // 同点では M、X、Y の順に優先する
+    let mut state = 0;
+    for t in 1..3 {
+        if tables[t][n][m] > tables[state][n][m] {
+            state = t;
+        }
+    }
+    let score = tables[state][n][m];
+    // トレースバック
+    let (mut i, mut j) = (n, m);
+    let (mut ra, mut rb) = (Vec::new(), Vec::new());
+    while i > 0 || j > 0 {
+        let cur = tables[state][i][j];
+        let prev;
+        if state == 0 {
+            let s = if a[i - 1] == b[j - 1] { match_score } else { mismatch };
+            prev = (0..3).find(|&t| tables[t][i - 1][j - 1] + s == cur).unwrap();
+            ra.push(a[i - 1]);
+            rb.push(b[j - 1]);
+            i -= 1;
+            j -= 1;
+        } else if state == 1 {
+            let cand = [(0, gap_open), (1, gap_extend), (2, gap_open)];
+            prev = cand.iter().find(|&&(t, p)| tables[t][i - 1][j] + p == cur).unwrap().0;
+            ra.push(a[i - 1]);
+            rb.push('-');
+            i -= 1;
+        } else {
+            let cand = [(0, gap_open), (2, gap_extend), (1, gap_open)];
+            prev = cand.iter().find(|&&(t, p)| tables[t][i][j - 1] + p == cur).unwrap().0;
+            ra.push('-');
+            rb.push(b[j - 1]);
+            j -= 1;
+        }
+        state = prev;
+    }
+    ra.reverse();
+    rb.reverse();
+    (score, ra.into_iter().collect(), rb.into_iter().collect())
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+// アフィンギャップ(開始の罰則+延長の罰則×長さ)の大域アラインメント
+// M: 対角、X: a[i]がギャップに対応、Y: b[j]がギャップに対応、の3表を使う
+static (double, string, string) Gotoh(
+    string a, string b, double match = 2, double mismatch = -1,
+    double gapOpen = -3, double gapExtend = -1)
+{
+    int n = a.Length, m = b.Length;
+    double[,] Make()
+    {
+        var t = new double[n + 1, m + 1];
+        for (int i = 0; i <= n; i++)
+            for (int j = 0; j <= m; j++)
+                t[i, j] = double.NegativeInfinity;
+        return t;
+    }
+    var tables = new[] { Make(), Make(), Make() };  // M, X, Y
+    tables[0][0, 0] = 0;
+    for (int i = 0; i <= n; i++)
+    {
+        for (int j = 0; j <= m; j++)
+        {
+            if (i > 0 && j > 0)
+            {
+                double s = a[i - 1] == b[j - 1] ? match : mismatch;
+                tables[0][i, j] = Math.Max(tables[0][i - 1, j - 1],
+                    Math.Max(tables[1][i - 1, j - 1], tables[2][i - 1, j - 1])) + s;
+            }
+            if (i > 0)
+                tables[1][i, j] = Math.Max(tables[0][i - 1, j] + gapOpen,
+                    Math.Max(tables[1][i - 1, j] + gapExtend, tables[2][i - 1, j] + gapOpen));
+            if (j > 0)
+                tables[2][i, j] = Math.Max(tables[0][i, j - 1] + gapOpen,
+                    Math.Max(tables[2][i, j - 1] + gapExtend, tables[1][i, j - 1] + gapOpen));
+        }
+    }
+    int state = 0;  // 同点では M、X、Y の順に優先する
+    for (int t = 1; t < 3; t++)
+        if (tables[t][n, m] > tables[state][n, m]) state = t;
+    double score = tables[state][n, m];
+    // トレースバック
+    int ci = n, cj = m;
+    var ra = new List<char>();
+    var rb = new List<char>();
+    while (ci > 0 || cj > 0)
+    {
+        double cur = tables[state][ci, cj];
+        int prev;
+        if (state == 0)
+        {
+            double s = a[ci - 1] == b[cj - 1] ? match : mismatch;
+            prev = Enumerable.Range(0, 3)
+                .First(t => tables[t][ci - 1, cj - 1] + s == cur);
+            ra.Add(a[ci - 1]);
+            rb.Add(b[cj - 1]);
+            ci--; cj--;
+        }
+        else if (state == 1)
+        {
+            var cand = new[] { (0, gapOpen), (1, gapExtend), (2, gapOpen) };
+            prev = cand.First(c => tables[c.Item1][ci - 1, cj] + c.Item2 == cur).Item1;
+            ra.Add(a[ci - 1]);
+            rb.Add('-');
+            ci--;
+        }
+        else
+        {
+            var cand = new[] { (0, gapOpen), (2, gapExtend), (1, gapOpen) };
+            prev = cand.First(c => tables[c.Item1][ci, cj - 1] + c.Item2 == cur).Item1;
+            ra.Add('-');
+            rb.Add(b[cj - 1]);
+            cj--;
+        }
+        state = prev;
+    }
+    ra.Reverse();
+    rb.Reverse();
+    return (score, new string(ra.ToArray()), new string(rb.ToArray()));
+}
+```

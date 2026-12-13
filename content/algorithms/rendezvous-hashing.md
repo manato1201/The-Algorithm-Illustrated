@@ -127,3 +127,215 @@ class RendezvousHash {
   }
 }
 ```
+
+```cpp
+#include <cmath>
+#include <cstdint>
+#include <map>
+#include <set>
+#include <stdexcept>
+#include <string>
+
+// FNV-1a(32bit)。文字列はUTF-8バイト列として処理する
+std::uint32_t fnv1a(const std::string& s) {
+    std::uint32_t h = 2166136261u;
+    for (unsigned char byte : s) {
+        h ^= byte;
+        h *= 16777619u;  // 32bitへの切り捨てで剰余を取る
+    }
+    return h;
+}
+
+class RendezvousHash {
+public:
+    void add_node(const std::string& node) { nodes_.insert(node); }
+
+    void remove_node(const std::string& node) { nodes_.erase(node); }
+
+    // キーとノードの組み合わせごとに重みを計算し、最大値を得たノードを返す
+    std::string get_node(const std::string& key) const {
+        if (nodes_.empty()) throw std::runtime_error("no nodes registered");
+        std::string best;
+        std::uint32_t best_weight = 0;
+        bool first = true;
+        for (const auto& node : nodes_) {  // 辞書順に走査し、同点は先勝ちで決定的にする
+            std::uint32_t w = fnv1a(key + ":" + node);
+            if (first || w > best_weight) {
+                first = false;
+                best_weight = w;
+                best = node;
+            }
+        }
+        return best;
+    }
+
+    // ノードごとの容量比(weights)を反映した重み付き版。
+    // 重みが大きいノードほど多くのキーを引き受けやすくなる
+    std::string get_node_weighted(const std::string& key,
+                                  const std::map<std::string, double>& weights) const {
+        if (nodes_.empty()) throw std::runtime_error("no nodes registered");
+        std::string best;
+        double best_score = 0.0;
+        bool first = true;
+        for (const auto& node : nodes_) {
+            // ハッシュ値を[0, 1)の一様乱数とみなし、-ln(x)/weight を最小化するノードを選ぶ
+            // (Weighted Rendezvous Hashingの標準的な定式化)
+            double x = (static_cast<double>(fnv1a(key + ":" + node)) + 1.0) /
+                       (4294967295.0 + 2.0);  // (0, 1)に収める
+            auto it = weights.find(node);
+            double weight = it == weights.end() ? 1.0 : it->second;
+            double score = -std::log(x) / weight;
+            if (first || score < best_score) {
+                first = false;
+                best_score = score;
+                best = node;
+            }
+        }
+        return best;
+    }
+
+private:
+    std::set<std::string> nodes_;
+};
+```
+
+```rust
+use std::collections::{BTreeSet, HashMap};
+
+/// FNV-1a(32bit)。文字列はUTF-8バイト列として処理する。
+pub fn fnv1a(s: &str) -> u32 {
+    let mut h: u32 = 2166136261;
+    for byte in s.bytes() {
+        h ^= byte as u32;
+        h = h.wrapping_mul(16777619); // 32bitへの切り捨てで剰余を取る
+    }
+    h
+}
+
+pub struct RendezvousHash {
+    nodes: BTreeSet<String>,
+}
+
+impl RendezvousHash {
+    pub fn new() -> Self {
+        RendezvousHash { nodes: BTreeSet::new() }
+    }
+
+    pub fn add_node(&mut self, node: &str) {
+        self.nodes.insert(node.to_string());
+    }
+
+    pub fn remove_node(&mut self, node: &str) {
+        self.nodes.remove(node);
+    }
+
+    /// キーとノードの組み合わせごとに重みを計算し、最大値を得たノードを返す。
+    pub fn get_node(&self, key: &str) -> String {
+        if self.nodes.is_empty() {
+            panic!("no nodes registered");
+        }
+        let mut best: Option<&String> = None;
+        let mut best_weight: u32 = 0;
+        // 辞書順に走査し、同点は先勝ちで決定的にする
+        for node in &self.nodes {
+            let w = fnv1a(&format!("{}:{}", key, node));
+            if best.is_none() || w > best_weight {
+                best_weight = w;
+                best = Some(node);
+            }
+        }
+        best.unwrap().clone()
+    }
+
+    /// ノードごとの容量比(weights)を反映した重み付き版。
+    /// 重みが大きいノードほど多くのキーを引き受けやすくなる。
+    pub fn get_node_weighted(&self, key: &str, weights: &HashMap<String, f64>) -> String {
+        if self.nodes.is_empty() {
+            panic!("no nodes registered");
+        }
+        let mut best: Option<&String> = None;
+        let mut best_score = f64::INFINITY;
+        for node in &self.nodes {
+            // ハッシュ値を[0, 1)の一様乱数とみなし、-ln(x)/weight を最小化するノードを選ぶ
+            // (Weighted Rendezvous Hashingの標準的な定式化)
+            let x = (fnv1a(&format!("{}:{}", key, node)) as f64 + 1.0)
+                / (u32::MAX as f64 + 2.0); // (0, 1)に収める
+            let weight = weights.get(node).copied().unwrap_or(1.0);
+            let score = -x.ln() / weight;
+            if score < best_score {
+                best_score = score;
+                best = Some(node);
+            }
+        }
+        best.unwrap().clone()
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Text;
+
+class RendezvousHash
+{
+    private readonly SortedSet<string> _nodes = new();
+
+    /// FNV-1a(32bit)。文字列はUTF-8バイト列として処理する。
+    public static uint Fnv1a(string s)
+    {
+        uint h = 2166136261u;
+        foreach (byte b in Encoding.UTF8.GetBytes(s))
+        {
+            h ^= b;
+            h *= 16777619u; // 32bitへの切り捨てで剰余を取る
+        }
+        return h;
+    }
+
+    public void AddNode(string node) { _nodes.Add(node); }
+
+    public void RemoveNode(string node) { _nodes.Remove(node); }
+
+    /// キーとノードの組み合わせごとに重みを計算し、最大値を得たノードを返す。
+    public string GetNode(string key)
+    {
+        if (_nodes.Count == 0) throw new InvalidOperationException("no nodes registered");
+        string? best = null;
+        uint bestWeight = 0;
+        foreach (string node in _nodes) // 辞書順に走査し、同点は先勝ちで決定的にする
+        {
+            uint w = Fnv1a($"{key}:{node}");
+            if (best is null || w > bestWeight)
+            {
+                bestWeight = w;
+                best = node;
+            }
+        }
+        return best!;
+    }
+
+    /// ノードごとの容量比(weights)を反映した重み付き版。
+    /// 重みが大きいノードほど多くのキーを引き受けやすくなる。
+    public string GetNodeWeighted(string key, Dictionary<string, double> weights)
+    {
+        if (_nodes.Count == 0) throw new InvalidOperationException("no nodes registered");
+        string? best = null;
+        double bestScore = double.PositiveInfinity;
+        foreach (string node in _nodes)
+        {
+            // ハッシュ値を[0, 1)の一様乱数とみなし、-ln(x)/weight を最小化するノードを選ぶ
+            // (Weighted Rendezvous Hashingの標準的な定式化)
+            double x = (Fnv1a($"{key}:{node}") + 1.0) / (4294967295.0 + 2.0); // (0, 1)に収める
+            double weight = weights.TryGetValue(node, out var w) ? w : 1.0;
+            double score = -Math.Log(x) / weight;
+            if (score < bestScore)
+            {
+                bestScore = score;
+                best = node;
+            }
+        }
+        return best!;
+    }
+}
+```

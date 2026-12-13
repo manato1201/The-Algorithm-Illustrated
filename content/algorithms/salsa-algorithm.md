@@ -80,3 +80,115 @@ function salsa(
   return { hub, authority };
 }
 ```
+
+```cpp
+#include <map>
+#include <utility>
+#include <vector>
+
+// 二部グラフ上のランダムウォークの定常分布を直接計算する簡易版SALSA。
+// (hubスコア, authorityスコア)の組を返す
+std::pair<std::map<int, double>, std::map<int, double>> salsa(
+    const std::map<int, std::vector<int>>& adj, int n) {
+    // authority側の入次数(そのノードを指すリンクの数)
+    std::map<int, int> in_degree, out_degree;
+    for (int v = 0; v < n; ++v) {
+        in_degree[v] = 0;
+        auto it = adj.find(v);
+        out_degree[v] = it == adj.end() ? 0 : static_cast<int>(it->second.size());
+    }
+    for (int u = 0; u < n; ++u) {
+        auto it = adj.find(u);
+        if (it == adj.end()) continue;
+        for (int v : it->second) in_degree.at(v) += 1;
+    }
+
+    int total_edges = 0;
+    for (const auto& [v, d] : out_degree) total_edges += d;
+    if (total_edges == 0) total_edges = 1;
+
+    std::map<int, double> hub, authority;
+    for (int v = 0; v < n; ++v) {
+        // authorityスコア: そのノードへの入次数に比例(高次数のauthorityほど高スコア)
+        authority[v] = static_cast<double>(in_degree[v]) / total_edges;
+        // hubスコア: そのノードの出次数に比例(多くリンクしているhubほど高スコア)
+        hub[v] = static_cast<double>(out_degree[v]) / total_edges;
+    }
+    return {hub, authority};
+}
+```
+
+```rust
+use std::collections::BTreeMap;
+
+// 二部グラフ上のランダムウォークの定常分布を直接計算する簡易版SALSA。
+// (hubスコア, authorityスコア)の組を返す
+fn salsa(
+    adj: &BTreeMap<i32, Vec<i32>>,
+    n: i32,
+) -> (BTreeMap<i32, f64>, BTreeMap<i32, f64>) {
+    // authority側の入次数(そのノードを指すリンクの数)
+    let mut in_degree: BTreeMap<i32, i32> = (0..n).map(|v| (v, 0)).collect();
+    let out_degree: BTreeMap<i32, i32> = (0..n)
+        .map(|v| (v, adj.get(&v).map_or(0, |edges| edges.len() as i32)))
+        .collect();
+    for u in 0..n {
+        if let Some(edges) = adj.get(&u) {
+            for v in edges {
+                *in_degree.get_mut(v).unwrap() += 1;
+            }
+        }
+    }
+
+    let total_edges: i32 = out_degree.values().sum();
+    let total_edges = if total_edges == 0 { 1 } else { total_edges };
+
+    let mut hub = BTreeMap::new();
+    let mut authority = BTreeMap::new();
+    for v in 0..n {
+        // authorityスコア: そのノードへの入次数に比例(高次数のauthorityほど高スコア)
+        authority.insert(v, in_degree[&v] as f64 / total_edges as f64);
+        // hubスコア: そのノードの出次数に比例(多くリンクしているhubほど高スコア)
+        hub.insert(v, out_degree[&v] as f64 / total_edges as f64);
+    }
+    (hub, authority)
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// 二部グラフ上のランダムウォークの定常分布を直接計算する簡易版SALSA。
+// (Hubスコア, Authorityスコア)の組を返す
+static (Dictionary<int, double>, Dictionary<int, double>) Salsa(
+    Dictionary<int, List<int>> adj, int n)
+{
+    // authority側の入次数(そのノードを指すリンクの数)
+    var inDegree = new Dictionary<int, int>();
+    var outDegree = new Dictionary<int, int>();
+    for (int v = 0; v < n; v++)
+    {
+        inDegree[v] = 0;
+        outDegree[v] = adj.TryGetValue(v, out var edges) ? edges.Count : 0;
+    }
+    for (int u = 0; u < n; u++)
+        if (adj.TryGetValue(u, out var edges))
+            foreach (int v in edges) inDegree[v] += 1;
+
+    int totalEdges = 0;
+    foreach (int d in outDegree.Values) totalEdges += d;
+    if (totalEdges == 0) totalEdges = 1;
+
+    var hub = new Dictionary<int, double>();
+    var authority = new Dictionary<int, double>();
+    for (int v = 0; v < n; v++)
+    {
+        // authorityスコア: そのノードへの入次数に比例(高次数のauthorityほど高スコア)
+        authority[v] = (double)inDegree[v] / totalEdges;
+        // hubスコア: そのノードの出次数に比例(多くリンクしているhubほど高スコア)
+        hub[v] = (double)outDegree[v] / totalEdges;
+    }
+    return (hub, authority);
+}
+```

@@ -135,3 +135,174 @@ function cepstralPitch(
   return bestOffset > 0 ? sampleRate / bestOffset : 0;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+namespace { constexpr double kPi = 3.141592653589793; }
+
+std::vector<double> hamming_window(int n) {
+    std::vector<double> w(n);
+    for (int i = 0; i < n; i++)
+        w[i] = 0.54 - 0.46 * std::cos(2.0 * kPi * i / (n - 1));
+    return w;
+}
+
+// 単純なO(n^2)のDFT/IDFT(実運用ではFFTライブラリに置き換える)
+std::vector<double> cepstrum(const std::vector<double>& frame) {
+    int n = static_cast<int>(frame.size());
+    std::vector<double> window = hamming_window(n);
+    std::vector<double> log_power(n);
+    for (int k = 0; k < n; k++) {
+        double re = 0.0, im = 0.0;
+        for (int t = 0; t < n; t++) {
+            double angle = -2.0 * kPi * k * t / n;
+            double x = frame[t] * window[t];
+            re += x * std::cos(angle);
+            im += x * std::sin(angle);
+        }
+        log_power[k] = std::log(std::max(re * re + im * im, 1e-12));
+    }
+    std::vector<double> result(n);
+    for (int t = 0; t < n; t++) {
+        double sum = 0.0;
+        for (int k = 0; k < n; k++)
+            sum += log_power[k] * std::cos(2.0 * kPi * k * t / n);
+        result[t] = sum / n;
+    }
+    return result;
+}
+
+double cepstral_pitch(const std::vector<double>& frame, int sample_rate,
+                      double min_freq = 80.0, double max_freq = 400.0) {
+    std::vector<double> c = cepstrum(frame);
+    int min_quef = static_cast<int>(sample_rate / max_freq);
+    int max_quef = std::min(static_cast<int>(sample_rate / min_freq),
+                            static_cast<int>(c.size()) / 2);
+    if (max_quef <= min_quef) return 0.0;
+
+    // 探索範囲でケプストラムが最大になるケフレンシーを探す
+    int peak_quefrency = min_quef;
+    for (int i = min_quef + 1; i <= max_quef; i++)
+        if (c[i] > c[peak_quefrency]) peak_quefrency = i;
+    return peak_quefrency > 0 ? sample_rate / static_cast<double>(peak_quefrency) : 0.0;
+}
+```
+
+```rust
+use std::f64::consts::PI;
+
+fn hamming_window(n: usize) -> Vec<f64> {
+    (0..n)
+        .map(|i| 0.54 - 0.46 * (2.0 * PI * i as f64 / (n as f64 - 1.0)).cos())
+        .collect()
+}
+
+// 単純なO(n^2)のDFT/IDFT(実運用ではFFTライブラリに置き換える)
+fn cepstrum(frame: &[f64]) -> Vec<f64> {
+    let n = frame.len();
+    let window = hamming_window(n);
+    let mut log_power = vec![0.0; n];
+    for k in 0..n {
+        let (mut re, mut im) = (0.0, 0.0);
+        for t in 0..n {
+            let angle = -2.0 * PI * k as f64 * t as f64 / n as f64;
+            let x = frame[t] * window[t];
+            re += x * angle.cos();
+            im += x * angle.sin();
+        }
+        log_power[k] = (re * re + im * im).max(1e-12).ln();
+    }
+    let mut result = vec![0.0; n];
+    for t in 0..n {
+        let mut sum = 0.0;
+        for k in 0..n {
+            sum += log_power[k] * (2.0 * PI * k as f64 * t as f64 / n as f64).cos();
+        }
+        result[t] = sum / n as f64;
+    }
+    result
+}
+
+fn cepstral_pitch(frame: &[f64], sample_rate: i32, min_freq: f64, max_freq: f64) -> f64 {
+    let c = cepstrum(frame);
+    let min_quef = (sample_rate as f64 / max_freq) as i32;
+    let max_quef = ((sample_rate as f64 / min_freq) as i32).min(c.len() as i32 / 2);
+    if max_quef <= min_quef {
+        return 0.0;
+    }
+    // 探索範囲でケプストラムが最大になるケフレンシーを探す
+    let mut peak_quefrency = min_quef;
+    for i in min_quef + 1..=max_quef {
+        if c[i as usize] > c[peak_quefrency as usize] {
+            peak_quefrency = i;
+        }
+    }
+    if peak_quefrency > 0 {
+        sample_rate as f64 / peak_quefrency as f64
+    } else {
+        0.0
+    }
+}
+```
+
+```csharp
+using System;
+
+static class CepstralPitchDetection
+{
+    public static double[] HammingWindow(int n)
+    {
+        var w = new double[n];
+        for (int i = 0; i < n; i++)
+            w[i] = 0.54 - 0.46 * Math.Cos(2.0 * Math.PI * i / (n - 1));
+        return w;
+    }
+
+    // 単純なO(n^2)のDFT/IDFT(実運用ではFFTライブラリに置き換える)
+    public static double[] Cepstrum(double[] frame)
+    {
+        int n = frame.Length;
+        double[] window = HammingWindow(n);
+        var logPower = new double[n];
+        for (int k = 0; k < n; k++)
+        {
+            double re = 0.0, im = 0.0;
+            for (int t = 0; t < n; t++)
+            {
+                double angle = -2.0 * Math.PI * k * t / n;
+                double x = frame[t] * window[t];
+                re += x * Math.Cos(angle);
+                im += x * Math.Sin(angle);
+            }
+            logPower[k] = Math.Log(Math.Max(re * re + im * im, 1e-12));
+        }
+        var result = new double[n];
+        for (int t = 0; t < n; t++)
+        {
+            double sum = 0.0;
+            for (int k = 0; k < n; k++)
+                sum += logPower[k] * Math.Cos(2.0 * Math.PI * k * t / n);
+            result[t] = sum / n;
+        }
+        return result;
+    }
+
+    public static double CepstralPitch(double[] frame, int sampleRate,
+                                       double minFreq = 80.0, double maxFreq = 400.0)
+    {
+        double[] c = Cepstrum(frame);
+        int minQuef = (int)(sampleRate / maxFreq);
+        int maxQuef = Math.Min((int)(sampleRate / minFreq), c.Length / 2);
+        if (maxQuef <= minQuef) return 0.0;
+
+        // 探索範囲でケプストラムが最大になるケフレンシーを探す
+        int peakQuefrency = minQuef;
+        for (int i = minQuef + 1; i <= maxQuef; i++)
+            if (c[i] > c[peakQuefrency]) peakQuefrency = i;
+        return peakQuefrency > 0 ? (double)sampleRate / peakQuefrency : 0.0;
+    }
+}
+```

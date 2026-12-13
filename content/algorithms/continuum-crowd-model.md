@@ -155,3 +155,228 @@ function gradientDirection(phi: Grid, y: number, x: number): [number, number] {
   return [dx / mag, dy / mag];
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <utility>
+#include <vector>
+
+using Grid = std::vector<std::vector<double>>;
+
+Grid build_cost_field(const std::vector<std::vector<bool>>& walkable,
+                      const Grid& density, double density_penalty = 4.0) {
+    // 各セルの単位距離あたり移動コスト(壁=無限大、密度が高いほど高コスト)
+    int rows = static_cast<int>(walkable.size());
+    int cols = static_cast<int>(walkable[0].size());
+    const double inf = std::numeric_limits<double>::infinity();
+    Grid cost(rows, std::vector<double>(cols, inf));
+    for (int y = 0; y < rows; y++)
+        for (int x = 0; x < cols; x++)
+            if (walkable[y][x]) cost[y][x] = 1.0 + density_penalty * density[y][x];
+    return cost;
+}
+
+Grid solve_potential_field(const Grid& cost, std::pair<int, int> goal,
+                           int iterations = 200) {
+    // Eikonal方程式|∇phi|=costを反復緩和で近似的に解く
+    // (簡易版、実運用ではFast Marching Methodを使う)
+    int rows = static_cast<int>(cost.size());
+    int cols = static_cast<int>(cost[0].size());
+    const double inf = std::numeric_limits<double>::infinity();
+    Grid phi(rows, std::vector<double>(cols, inf));
+    phi[goal.first][goal.second] = 0.0;
+    const int dirs[4][2] = {{-1, 0}, {1, 0}, {0, -1}, {0, 1}};
+    for (int iter = 0; iter < iterations; iter++) {
+        bool changed = false;
+        for (int y = 0; y < rows; y++) {
+            for (int x = 0; x < cols; x++) {
+                if (cost[y][x] == inf) continue;
+                double best = inf;
+                for (auto [dy, dx] : dirs) {
+                    int ny = y + dy, nx = x + dx;
+                    if (0 <= ny && ny < rows && 0 <= nx && nx < cols)
+                        best = std::min(best, phi[ny][nx]);
+                }
+                if (best == inf) continue;
+                double candidate = best + cost[y][x];
+                if (candidate < phi[y][x]) {
+                    phi[y][x] = candidate;
+                    changed = true;
+                }
+            }
+        }
+        if (!changed) break;
+    }
+    return phi;
+}
+
+std::pair<double, double> gradient_direction(const Grid& phi, int y, int x) {
+    // 位置(x, y)における負の勾配方向(進むべき方向)
+    int rows = static_cast<int>(phi.size());
+    int cols = static_cast<int>(phi[0].size());
+    double left = x > 0 ? phi[y][x - 1] : phi[y][x];
+    double right = x < cols - 1 ? phi[y][x + 1] : phi[y][x];
+    double up = y > 0 ? phi[y - 1][x] : phi[y][x];
+    double down = y < rows - 1 ? phi[y + 1][x] : phi[y][x];
+    double dx = -(right - left) / 2;
+    double dy = -(down - up) / 2;
+    double mag = std::hypot(dx, dy);
+    if (mag == 0.0) mag = 1e-6;
+    return {dx / mag, dy / mag};
+}
+```
+
+```rust
+type Grid = Vec<Vec<f64>>;
+
+fn build_cost_field(walkable: &[Vec<bool>], density: &Grid, density_penalty: f64) -> Grid {
+    // 各セルの単位距離あたり移動コスト(壁=無限大、密度が高いほど高コスト)
+    let rows = walkable.len();
+    let cols = walkable[0].len();
+    let mut cost = vec![vec![f64::INFINITY; cols]; rows];
+    for y in 0..rows {
+        for x in 0..cols {
+            if walkable[y][x] {
+                cost[y][x] = 1.0 + density_penalty * density[y][x];
+            }
+        }
+    }
+    cost
+}
+
+fn solve_potential_field(cost: &Grid, goal: (usize, usize), iterations: usize) -> Grid {
+    // Eikonal方程式|∇phi|=costを反復緩和で近似的に解く
+    // (簡易版、実運用ではFast Marching Methodを使う)
+    let rows = cost.len();
+    let cols = cost[0].len();
+    let mut phi = vec![vec![f64::INFINITY; cols]; rows];
+    phi[goal.0][goal.1] = 0.0;
+    let dirs = [(-1isize, 0isize), (1, 0), (0, -1), (0, 1)];
+    for _ in 0..iterations {
+        let mut changed = false;
+        for y in 0..rows {
+            for x in 0..cols {
+                if cost[y][x] == f64::INFINITY {
+                    continue;
+                }
+                let mut best = f64::INFINITY;
+                for (dy, dx) in dirs {
+                    let ny = y as isize + dy;
+                    let nx = x as isize + dx;
+                    if ny >= 0 && (ny as usize) < rows && nx >= 0 && (nx as usize) < cols {
+                        best = best.min(phi[ny as usize][nx as usize]);
+                    }
+                }
+                if best == f64::INFINITY {
+                    continue;
+                }
+                let candidate = best + cost[y][x];
+                if candidate < phi[y][x] {
+                    phi[y][x] = candidate;
+                    changed = true;
+                }
+            }
+        }
+        if !changed {
+            break;
+        }
+    }
+    phi
+}
+
+fn gradient_direction(phi: &Grid, y: usize, x: usize) -> (f64, f64) {
+    // 位置(x, y)における負の勾配方向(進むべき方向)
+    let rows = phi.len();
+    let cols = phi[0].len();
+    let left = if x > 0 { phi[y][x - 1] } else { phi[y][x] };
+    let right = if x < cols - 1 { phi[y][x + 1] } else { phi[y][x] };
+    let up = if y > 0 { phi[y - 1][x] } else { phi[y][x] };
+    let down = if y < rows - 1 { phi[y + 1][x] } else { phi[y][x] };
+    let dx = -(right - left) / 2.0;
+    let dy = -(down - up) / 2.0;
+    let mag = dx.hypot(dy);
+    let mag = if mag == 0.0 { 1e-6 } else { mag };
+    (dx / mag, dy / mag)
+}
+```
+
+```csharp
+using System;
+
+static double[][] BuildCostField(bool[][] walkable, double[][] density,
+                                 double densityPenalty = 4.0)
+{
+    // 各セルの単位距離あたり移動コスト(壁=無限大、密度が高いほど高コスト)
+    int rows = walkable.Length, cols = walkable[0].Length;
+    var cost = new double[rows][];
+    for (int y = 0; y < rows; y++)
+    {
+        cost[y] = new double[cols];
+        for (int x = 0; x < cols; x++)
+            cost[y][x] = walkable[y][x]
+                ? 1.0 + densityPenalty * density[y][x]
+                : double.PositiveInfinity;
+    }
+    return cost;
+}
+
+static double[][] SolvePotentialField(double[][] cost, (int y, int x) goal,
+                                      int iterations = 200)
+{
+    // Eikonal方程式|∇phi|=costを反復緩和で近似的に解く
+    // (簡易版、実運用ではFast Marching Methodを使う)
+    int rows = cost.Length, cols = cost[0].Length;
+    var phi = new double[rows][];
+    for (int y = 0; y < rows; y++)
+    {
+        phi[y] = new double[cols];
+        Array.Fill(phi[y], double.PositiveInfinity);
+    }
+    phi[goal.y][goal.x] = 0.0;
+    var dirs = new[] { (-1, 0), (1, 0), (0, -1), (0, 1) };
+    for (int iter = 0; iter < iterations; iter++)
+    {
+        bool changed = false;
+        for (int y = 0; y < rows; y++)
+        {
+            for (int x = 0; x < cols; x++)
+            {
+                if (double.IsPositiveInfinity(cost[y][x])) continue;
+                double best = double.PositiveInfinity;
+                foreach (var (dy, dx) in dirs)
+                {
+                    int ny = y + dy, nx = x + dx;
+                    if (0 <= ny && ny < rows && 0 <= nx && nx < cols)
+                        best = Math.Min(best, phi[ny][nx]);
+                }
+                if (double.IsPositiveInfinity(best)) continue;
+                double candidate = best + cost[y][x];
+                if (candidate < phi[y][x])
+                {
+                    phi[y][x] = candidate;
+                    changed = true;
+                }
+            }
+        }
+        if (!changed) break;
+    }
+    return phi;
+}
+
+static (double, double) GradientDirection(double[][] phi, int y, int x)
+{
+    // 位置(x, y)における負の勾配方向(進むべき方向)
+    int rows = phi.Length, cols = phi[0].Length;
+    double left = x > 0 ? phi[y][x - 1] : phi[y][x];
+    double right = x < cols - 1 ? phi[y][x + 1] : phi[y][x];
+    double up = y > 0 ? phi[y - 1][x] : phi[y][x];
+    double down = y < rows - 1 ? phi[y + 1][x] : phi[y][x];
+    double dx = -(right - left) / 2;
+    double dy = -(down - up) / 2;
+    double mag = Math.Sqrt(dx * dx + dy * dy);
+    if (mag == 0.0) mag = 1e-6;
+    return (dx / mag, dy / mag);
+}
+```

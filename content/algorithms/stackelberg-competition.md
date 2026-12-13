@@ -85,3 +85,67 @@ const { leader, follower } = stackelbergDuopoly(a, c);
 console.log(`leader=${leader}, follower=${follower}`); // leader=45, follower=22.5 (先手が2倍近く生産する)
 console.assert(Math.abs(bestResponseFollower(leader, a, c) - follower) < 1e-9);
 ```
+
+```cpp
+#include <utility>
+
+// 線形需要 P = a - (q1+q2)、限界費用cのクールノー型複占でのシュタッケルベルク均衡。
+// フォロワー(企業2)の反応関数 q2*(q1) = (a - c - q1) / 2 を
+// 解析的に代入してリーダーの最適解を得る
+std::pair<double, double> stackelberg_duopoly(double demand_intercept,
+                                              double marginal_cost) {
+    double a = demand_intercept, c = marginal_cost;
+    // リーダーの利得 pi1(q1) = q1 * (a - q1 - q2*(q1) - c) を微分してゼロと置いた解析解
+    double q1_leader = (a - c) / 2;
+    double q2_follower = (a - c - q1_leader) / 2;  // 反応関数にq1_leaderを代入
+    return {q1_leader, q2_follower};
+}
+
+// フォロワーの最適反応関数そのもの(検証用)
+double best_response_follower(double q1, double demand_intercept, double marginal_cost) {
+    return (demand_intercept - marginal_cost - q1) / 2;
+}
+```
+
+```rust
+// 線形需要 P = a - (q1+q2)、限界費用cのクールノー型複占でのシュタッケルベルク均衡。
+// フォロワー(企業2)の反応関数 q2*(q1) = (a - c - q1) / 2 を
+// 解析的に代入してリーダーの最適解を得る
+fn stackelberg_duopoly(demand_intercept: f64, marginal_cost: f64) -> (f64, f64) {
+    let (a, c) = (demand_intercept, marginal_cost);
+    // リーダーの利得 pi1(q1) = q1 * (a - q1 - q2*(q1) - c) を微分してゼロと置いた解析解
+    let q1_leader = (a - c) / 2.0;
+    let q2_follower = (a - c - q1_leader) / 2.0; // 反応関数にq1_leaderを代入
+    (q1_leader, q2_follower)
+}
+
+// フォロワーの最適反応関数そのもの(検証用)
+fn best_response_follower(q1: f64, demand_intercept: f64, marginal_cost: f64) -> f64 {
+    (demand_intercept - marginal_cost - q1) / 2.0
+}
+```
+
+```csharp
+static class StackelbergCompetition
+{
+    // 線形需要 P = a - (q1+q2)、限界費用cのクールノー型複占でのシュタッケルベルク均衡。
+    // フォロワー(企業2)の反応関数 q2*(q1) = (a - c - q1) / 2 を
+    // 解析的に代入してリーダーの最適解を得る
+    public static (double Leader, double Follower) StackelbergDuopoly(
+        double demandIntercept, double marginalCost)
+    {
+        double a = demandIntercept, c = marginalCost;
+        // リーダーの利得 pi1(q1) = q1 * (a - q1 - q2*(q1) - c) を微分してゼロと置いた解析解
+        double q1Leader = (a - c) / 2;
+        double q2Follower = (a - c - q1Leader) / 2; // 反応関数にq1Leaderを代入
+        return (q1Leader, q2Follower);
+    }
+
+    // フォロワーの最適反応関数そのもの(検証用)
+    public static double BestResponseFollower(double q1, double demandIntercept,
+                                              double marginalCost)
+    {
+        return (demandIntercept - marginalCost - q1) / 2;
+    }
+}
+```

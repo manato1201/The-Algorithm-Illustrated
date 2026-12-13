@@ -112,3 +112,120 @@ console.log(
   ]),
 ); // [0, 0, 0, 1, 1]
 ```
+
+```cpp
+#include <functional>
+#include <utility>
+#include <vector>
+
+std::vector<int> kosaraju_scc(int n, const std::vector<std::pair<int, int>>& edges) {
+    std::vector<std::vector<int>> graph(n), rgraph(n);
+    for (auto [u, v] : edges) {
+        graph[u].push_back(v);
+        rgraph[v].push_back(u);
+    }
+    std::vector<bool> seen(n, false);
+    std::vector<int> order;
+    std::function<void(int)> dfs1 = [&](int u) {
+        seen[u] = true;
+        for (int v : graph[u])
+            if (!seen[v]) dfs1(v);
+        order.push_back(u);  // 帰りがけ順に記録
+    };
+    for (int u = 0; u < n; u++)
+        if (!seen[u]) dfs1(u);
+
+    std::vector<int> comp(n, -1);
+    std::function<void(int, int)> dfs2 = [&](int u, int c) {
+        comp[u] = c;
+        for (int v : rgraph[u])
+            if (comp[v] == -1) dfs2(v, c);
+    };
+    int c = 0;
+    for (int i = n - 1; i >= 0; i--)  // 終了が遅い頂点から
+        if (comp[order[i]] == -1) dfs2(order[i], c++);
+    return comp;
+}
+```
+
+```rust
+fn kosaraju_scc(n: usize, edges: &[(usize, usize)]) -> Vec<i32> {
+    let mut graph = vec![Vec::new(); n];
+    let mut rgraph = vec![Vec::new(); n];
+    for &(u, v) in edges {
+        graph[u].push(v);
+        rgraph[v].push(u);
+    }
+    fn dfs1(u: usize, graph: &[Vec<usize>], seen: &mut [bool], order: &mut Vec<usize>) {
+        seen[u] = true;
+        for &v in &graph[u] {
+            if !seen[v] {
+                dfs1(v, graph, seen, order);
+            }
+        }
+        order.push(u); // 帰りがけ順に記録
+    }
+    let mut seen = vec![false; n];
+    let mut order = Vec::new();
+    for u in 0..n {
+        if !seen[u] {
+            dfs1(u, &graph, &mut seen, &mut order);
+        }
+    }
+    fn dfs2(u: usize, c: i32, rgraph: &[Vec<usize>], comp: &mut [i32]) {
+        comp[u] = c;
+        for &v in &rgraph[u] {
+            if comp[v] == -1 {
+                dfs2(v, c, rgraph, comp);
+            }
+        }
+    }
+    let mut comp = vec![-1; n];
+    let mut c = 0;
+    for &u in order.iter().rev() {
+        // 終了が遅い頂点から
+        if comp[u] == -1 {
+            dfs2(u, c, &rgraph, &mut comp);
+            c += 1;
+        }
+    }
+    comp
+}
+```
+
+```csharp
+using System.Collections.Generic;
+
+static int[] KosarajuScc(int n, (int, int)[] edges)
+{
+    var graph = new List<int>[n];
+    var rgraph = new List<int>[n];
+    for (int i = 0; i < n; i++) { graph[i] = new List<int>(); rgraph[i] = new List<int>(); }
+    foreach (var (u, v) in edges)
+    {
+        graph[u].Add(v);
+        rgraph[v].Add(u);
+    }
+    var seen = new bool[n];
+    var order = new List<int>();
+    void Dfs1(int u)
+    {
+        seen[u] = true;
+        foreach (int v in graph[u]) if (!seen[v]) Dfs1(v);
+        order.Add(u);  // 帰りがけ順に記録
+    }
+    for (int u = 0; u < n; u++) if (!seen[u]) Dfs1(u);
+
+    var comp = new int[n];
+    for (int i = 0; i < n; i++) comp[i] = -1;
+    void Dfs2(int u, int c)
+    {
+        comp[u] = c;
+        foreach (int v in rgraph[u]) if (comp[v] == -1) Dfs2(v, c);
+    }
+    int c = 0;
+    for (int i = n - 1; i >= 0; i--)  // 終了が遅い頂点から
+        if (comp[order[i]] == -1) Dfs2(order[i], c++);
+    return comp;
+}
+```

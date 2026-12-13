@@ -154,3 +154,314 @@ function ssStar(
   return 0;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <limits>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+using Node = std::string;
+
+struct PartialSolution {
+    double merit;
+    Node node;
+    bool solved;  // false: live(未確定), true: solved(確定)
+};
+
+// 簡略化したSSS*: 最良優先探索でゲーム木の値を確定させる
+double sss_star(
+    const Node& root,
+    const std::function<std::vector<Node>(const Node&)>& children_fn,
+    const std::function<bool(const Node&)>& is_max_node,
+    const std::function<bool(const Node&)>& is_leaf,
+    const std::function<double(const Node&)>& evaluate) {
+    // 親と兄弟順を引けるように、まず木をたどって記録する
+    std::unordered_map<Node, Node> parent;
+    std::unordered_map<Node, int> order;
+    std::vector<Node> stack = {root};
+    while (!stack.empty()) {
+        Node n = stack.back();
+        stack.pop_back();
+        if (is_leaf(n)) continue;
+        auto children = children_fn(n);
+        for (int i = 0; i < static_cast<int>(children.size()); i++) {
+            parent[children[i]] = n;
+            order[children[i]] = i;
+            stack.push_back(children[i]);
+        }
+    }
+    auto in_subtree = [&](Node n, const Node& anc) {
+        while (true) {
+            if (n == anc) return true;
+            auto it = parent.find(n);
+            if (it == parent.end()) return false;
+            n = it->second;
+        }
+    };
+
+    // OPENリストはmerit値の降順(最大値優先)で取り出す
+    std::vector<PartialSolution> open = {
+        {std::numeric_limits<double>::infinity(), root, false}};
+    while (!open.empty()) {
+        auto it = std::max_element(open.begin(), open.end(),
+            [](const PartialSolution& a, const PartialSolution& b) {
+                return a.merit < b.merit;
+            });
+        PartialSolution current = *it;
+        open.erase(it);
+        const Node& node = current.node;
+
+        if (node == root && current.solved) return current.merit;
+
+        if (current.solved) {
+            // 確定した値を親へ伝える。MINの親では次の兄弟へ進む
+            const Node& p = parent[node];
+            if (is_max_node(p)) {
+                open.erase(std::remove_if(open.begin(), open.end(),
+                    [&](const PartialSolution& s) { return in_subtree(s.node, p); }),
+                    open.end());
+                open.push_back({current.merit, p, true});
+            } else {
+                auto siblings = children_fn(p);
+                int i = order[node];
+                if (i + 1 < static_cast<int>(siblings.size()))
+                    open.push_back({current.merit, siblings[i + 1], false});
+                else
+                    open.push_back({current.merit, p, true});
+            }
+            continue;
+        }
+        if (is_leaf(node)) {
+            open.push_back({std::min(current.merit, evaluate(node)), node, true});
+        } else if (is_max_node(node)) {
+            for (const Node& child : children_fn(node))
+                open.push_back({current.merit, child, false});
+        } else {
+            open.push_back({current.merit, children_fn(node)[0], false});
+        }
+    }
+    return 0.0;
+}
+```
+
+```rust
+use std::collections::HashMap;
+
+type Node = String;
+
+struct PartialSolution {
+    merit: f64,
+    node: Node,
+    solved: bool, // false: live(未確定), true: solved(確定)
+}
+
+// 簡略化したSSS*: 最良優先探索でゲーム木の値を確定させる
+fn sss_star<F, G, H, I>(
+    root: &str,
+    children_fn: F,
+    is_max_node: G,
+    is_leaf: H,
+    evaluate: I,
+) -> f64
+where
+    F: Fn(&str) -> Vec<Node>,
+    G: Fn(&str) -> bool,
+    H: Fn(&str) -> bool,
+    I: Fn(&str) -> f64,
+{
+    // 親と兄弟順を引けるように、まず木をたどって記録する
+    let mut parent: HashMap<Node, Node> = HashMap::new();
+    let mut order: HashMap<Node, usize> = HashMap::new();
+    let mut stack: Vec<Node> = vec![root.to_string()];
+    while let Some(n) = stack.pop() {
+        if is_leaf(&n) {
+            continue;
+        }
+        for (i, child) in children_fn(&n).into_iter().enumerate() {
+            parent.insert(child.clone(), n.clone());
+            order.insert(child.clone(), i);
+            stack.push(child);
+        }
+    }
+    let in_subtree = |n: &str, anc: &str| {
+        let mut cur = n.to_string();
+        loop {
+            if cur == anc {
+                return true;
+            }
+            match parent.get(&cur) {
+                Some(p) => cur = p.clone(),
+                None => return false,
+            }
+        }
+    };
+
+    // OPENリストはmerit値の降順(最大値優先)で取り出す
+    let mut open: Vec<PartialSolution> = vec![PartialSolution {
+        merit: f64::INFINITY,
+        node: root.to_string(),
+        solved: false,
+    }];
+    while !open.is_empty() {
+        let mut best = 0;
+        for i in 1..open.len() {
+            if open[i].merit > open[best].merit {
+                best = i;
+            }
+        }
+        let current = open.remove(best);
+        let node = &current.node;
+
+        if node == root && current.solved {
+            return current.merit;
+        }
+        if current.solved {
+            // 確定した値を親へ伝える。MINの親では次の兄弟へ進む
+            let p = parent[node].clone();
+            if is_max_node(&p) {
+                open.retain(|s| !in_subtree(&s.node, &p));
+                open.push(PartialSolution { merit: current.merit, node: p, solved: true });
+            } else {
+                let siblings = children_fn(&p);
+                let i = order[node];
+                if i + 1 < siblings.len() {
+                    open.push(PartialSolution {
+                        merit: current.merit,
+                        node: siblings[i + 1].clone(),
+                        solved: false,
+                    });
+                } else {
+                    open.push(PartialSolution { merit: current.merit, node: p, solved: true });
+                }
+            }
+            continue;
+        }
+        if is_leaf(node) {
+            open.push(PartialSolution {
+                merit: current.merit.min(evaluate(node)),
+                node: node.clone(),
+                solved: true,
+            });
+        } else if is_max_node(node) {
+            for child in children_fn(node) {
+                open.push(PartialSolution { merit: current.merit, node: child, solved: false });
+            }
+        } else {
+            open.push(PartialSolution {
+                merit: current.merit,
+                node: children_fn(node)[0].clone(),
+                solved: false,
+            });
+        }
+    }
+    0.0
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+class PartialSolution
+{
+    public double Merit;
+    public string Node = "";
+    public bool Solved; // false: live(未確定), true: solved(確定)
+}
+
+// 簡略化したSSS*: 最良優先探索でゲーム木の値を確定させる
+static double SssStar(
+    string root,
+    Func<string, List<string>> childrenFn,
+    Func<string, bool> isMaxNode,
+    Func<string, bool> isLeaf,
+    Func<string, double> evaluate)
+{
+    // 親と兄弟順を引けるように、まず木をたどって記録する
+    var parent = new Dictionary<string, string>();
+    var order = new Dictionary<string, int>();
+    var stack = new Stack<string>(new[] { root });
+    while (stack.Count > 0)
+    {
+        string n = stack.Pop();
+        if (isLeaf(n)) continue;
+        var children = childrenFn(n);
+        for (int i = 0; i < children.Count; i++)
+        {
+            parent[children[i]] = n;
+            order[children[i]] = i;
+            stack.Push(children[i]);
+        }
+    }
+    bool InSubtree(string n, string anc)
+    {
+        while (true)
+        {
+            if (n == anc) return true;
+            if (!parent.TryGetValue(n, out var p)) return false;
+            n = p;
+        }
+    }
+
+    // OPENリストはmerit値の降順(最大値優先)で取り出す
+    var open = new List<PartialSolution>
+    {
+        new() { Merit = double.PositiveInfinity, Node = root, Solved = false },
+    };
+    while (open.Count > 0)
+    {
+        int best = 0;
+        for (int i = 1; i < open.Count; i++)
+            if (open[i].Merit > open[best].Merit) best = i;
+        var current = open[best];
+        open.RemoveAt(best);
+        string node = current.Node;
+
+        if (node == root && current.Solved) return current.Merit;
+
+        if (current.Solved)
+        {
+            // 確定した値を親へ伝える。MINの親では次の兄弟へ進む
+            string p = parent[node];
+            if (isMaxNode(p))
+            {
+                open.RemoveAll(s => InSubtree(s.Node, p));
+                open.Add(new PartialSolution { Merit = current.Merit, Node = p, Solved = true });
+            }
+            else
+            {
+                var siblings = childrenFn(p);
+                int i = order[node];
+                if (i + 1 < siblings.Count)
+                    open.Add(new PartialSolution { Merit = current.Merit, Node = siblings[i + 1], Solved = false });
+                else
+                    open.Add(new PartialSolution { Merit = current.Merit, Node = p, Solved = true });
+            }
+            continue;
+        }
+        if (isLeaf(node))
+        {
+            open.Add(new PartialSolution
+            {
+                Merit = Math.Min(current.Merit, evaluate(node)),
+                Node = node,
+                Solved = true,
+            });
+        }
+        else if (isMaxNode(node))
+        {
+            foreach (string child in childrenFn(node))
+                open.Add(new PartialSolution { Merit = current.Merit, Node = child, Solved = false });
+        }
+        else
+        {
+            open.Add(new PartialSolution { Merit = current.Merit, Node = childrenFn(node)[0], Solved = false });
+        }
+    }
+    return 0.0;
+}
+```

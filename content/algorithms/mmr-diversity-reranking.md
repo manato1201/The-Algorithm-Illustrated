@@ -118,3 +118,151 @@ function mmrRerank(
   return selected;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <limits>
+#include <map>
+#include <set>
+#include <utility>
+#include <vector>
+
+// query_similarities: 文書ID -> クエリとの関連度
+// doc_similarities: (文書IDペア) -> 文書間の類似度
+std::vector<int> mmr_rerank(const std::map<int, double>& query_similarities,
+                            const std::map<std::pair<int, int>, double>& doc_similarities,
+                            int k, double lambda_param = 0.5) {
+    std::set<int> remaining;
+    for (const auto& [doc_id, relevance] : query_similarities) remaining.insert(doc_id);
+    std::vector<int> selected;
+
+    auto similarity = [&doc_similarities](int a, int b) {
+        if (a == b) return 1.0;
+        auto it = doc_similarities.find({a, b});
+        if (it != doc_similarities.end()) return it->second;
+        it = doc_similarities.find({b, a});
+        return it != doc_similarities.end() ? it->second : 0.0;
+    };
+
+    while (!remaining.empty() && static_cast<int>(selected.size()) < k) {
+        int best_doc = *remaining.begin();
+        double best_score = -std::numeric_limits<double>::infinity();
+        for (int doc_id : remaining) {
+            double relevance = query_similarities.at(doc_id);
+            double max_sim_to_selected = selected.empty()
+                ? 0.0
+                : -std::numeric_limits<double>::infinity();
+            for (int s : selected)
+                max_sim_to_selected = std::max(max_sim_to_selected, similarity(doc_id, s));
+            double mmr_score =
+                lambda_param * relevance - (1 - lambda_param) * max_sim_to_selected;
+            if (mmr_score > best_score) {
+                best_score = mmr_score;
+                best_doc = doc_id;
+            }
+        }
+        selected.push_back(best_doc);
+        remaining.erase(best_doc);
+    }
+    return selected;
+}
+```
+
+```rust
+use std::collections::{BTreeMap, BTreeSet};
+
+// query_similarities: 文書ID -> クエリとの関連度
+// doc_similarities: (文書IDペア) -> 文書間の類似度
+fn mmr_rerank(
+    query_similarities: &BTreeMap<i32, f64>,
+    doc_similarities: &BTreeMap<(i32, i32), f64>,
+    k: usize,
+    lambda_param: f64,
+) -> Vec<i32> {
+    let mut remaining: BTreeSet<i32> = query_similarities.keys().cloned().collect();
+    let mut selected: Vec<i32> = Vec::new();
+
+    let similarity = |a: i32, b: i32| -> f64 {
+        if a == b {
+            return 1.0;
+        }
+        doc_similarities
+            .get(&(a, b))
+            .or_else(|| doc_similarities.get(&(b, a)))
+            .cloned()
+            .unwrap_or(0.0)
+    };
+
+    while !remaining.is_empty() && selected.len() < k {
+        let mut best_doc: Option<i32> = None;
+        let mut best_score = f64::NEG_INFINITY;
+        for &doc_id in &remaining {
+            let relevance = query_similarities[&doc_id];
+            let max_sim_to_selected = if selected.is_empty() {
+                0.0
+            } else {
+                selected
+                    .iter()
+                    .map(|&s| similarity(doc_id, s))
+                    .fold(f64::NEG_INFINITY, f64::max)
+            };
+            let mmr_score =
+                lambda_param * relevance - (1.0 - lambda_param) * max_sim_to_selected;
+            if mmr_score > best_score {
+                best_score = mmr_score;
+                best_doc = Some(doc_id);
+            }
+        }
+        let best_doc = best_doc.unwrap();
+        selected.push(best_doc);
+        remaining.remove(&best_doc);
+    }
+    selected
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+// querySimilarities: 文書ID -> クエリとの関連度
+// docSimilarities: (文書IDペア) -> 文書間の類似度
+static List<int> MmrRerank(Dictionary<int, double> querySimilarities,
+                           Dictionary<(int, int), double> docSimilarities,
+                           int k, double lambdaParam = 0.5)
+{
+    var remaining = querySimilarities.Keys.ToList();
+    var selected = new List<int>();
+
+    double Similarity(int a, int b)
+    {
+        if (a == b) return 1.0;
+        if (docSimilarities.TryGetValue((a, b), out var sim)) return sim;
+        return docSimilarities.TryGetValue((b, a), out sim) ? sim : 0.0;
+    }
+
+    while (remaining.Count > 0 && selected.Count < k)
+    {
+        int bestDoc = remaining[0];
+        double bestScore = double.NegativeInfinity;
+        foreach (int docId in remaining)
+        {
+            double relevance = querySimilarities[docId];
+            double maxSimToSelected = selected.Count > 0
+                ? selected.Max(s => Similarity(docId, s))
+                : 0.0;
+            double mmrScore =
+                lambdaParam * relevance - (1 - lambdaParam) * maxSimToSelected;
+            if (mmrScore > bestScore)
+            {
+                bestScore = mmrScore;
+                bestDoc = docId;
+            }
+        }
+        selected.Add(bestDoc);
+        remaining.Remove(bestDoc);
+    }
+    return selected;
+}
+```

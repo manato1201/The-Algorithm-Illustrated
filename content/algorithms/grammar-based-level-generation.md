@@ -101,3 +101,182 @@ const missionRules: Record<Symbol, Rule> = {
   試練: [["罠部屋", "戦闘部屋"]],
 };
 ```
+
+```cpp
+#include <cstdint>
+#include <map>
+#include <string>
+#include <vector>
+
+using Symbol = std::string;
+using Rule = std::vector<std::vector<Symbol>>;  // 1つの非終端記号に対する複数の置き換え候補
+
+// 固定シードの小さな自前乱数(再現できるようにする)
+struct Rng {
+    uint64_t state;
+    explicit Rng(uint64_t seed) : state(seed ? seed : 88172645463325252ULL) {}
+    uint64_t next() {  // xorshift64
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        return state;
+    }
+    size_t below(size_t n) { return static_cast<size_t>(next() % n); }
+};
+
+// 開始記号から出発し、非終端記号をランダムに規則で置き換えて最終的な記号列を返す
+std::vector<Symbol> expandGrammar(const Symbol& start,
+                                  const std::map<Symbol, Rule>& rules,
+                                  int maxSteps = 50, uint64_t seed = 1) {
+    Rng rng(seed);
+    std::vector<Symbol> sequence{start};
+    for (int step = 0; step < maxSteps; ++step) {
+        // まだ規則を持つ(=非終端の)記号を探す
+        size_t idx = sequence.size();
+        for (size_t i = 0; i < sequence.size(); ++i) {
+            if (rules.count(sequence[i])) { idx = i; break; }
+        }
+        if (idx == sequence.size()) break;  // 全て終端記号になった
+        const Rule& candidates = rules.at(sequence[idx]);
+        const auto& replacement = candidates[rng.below(candidates.size())];
+        sequence.erase(sequence.begin() + idx);
+        sequence.insert(sequence.begin() + idx, replacement.begin(), replacement.end());
+    }
+    return sequence;
+}
+
+// ミッション文法の例: ミッション → 鍵イベント→ボス、または試練→宝→ボスに展開される
+inline std::map<Symbol, Rule> missionRules() {
+    return {
+        {"ミッション", {{"鍵イベント", "ボス部屋"}, {"試練", "宝部屋", "ボス部屋"}}},
+        {"鍵イベント", {{"鍵部屋", "扉部屋"}}},
+        {"試練", {{"罠部屋", "戦闘部屋"}}},
+    };
+}
+```
+
+```rust
+use std::collections::HashMap;
+
+type Symbol = String;
+type Rule = Vec<Vec<Symbol>>; // 1つの非終端記号に対する複数の置き換え候補
+
+// 固定シードの小さな自前乱数(再現できるようにする)
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        // xorshift64
+        let mut x = if self.0 == 0 { 88172645463325252 } else { self.0 };
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.0 = x;
+        x
+    }
+    fn below(&mut self, n: usize) -> usize {
+        (self.next() % n as u64) as usize
+    }
+}
+
+// 開始記号から出発し、非終端記号をランダムに規則で置き換えて最終的な記号列を返す
+fn expand_grammar(
+    start: &str,
+    rules: &HashMap<Symbol, Rule>,
+    max_steps: usize,
+    seed: u64,
+) -> Vec<Symbol> {
+    let mut rng = Rng(seed);
+    let mut sequence: Vec<Symbol> = vec![start.to_string()];
+    for _ in 0..max_steps {
+        // まだ規則を持つ(=非終端の)記号を探す
+        let idx = match sequence.iter().position(|s| rules.contains_key(s)) {
+            Some(i) => i,
+            None => break, // 全て終端記号になった
+        };
+        let candidates = &rules[&sequence[idx]];
+        let replacement = candidates[rng.below(candidates.len())].clone();
+        sequence.splice(idx..idx + 1, replacement);
+    }
+    sequence
+}
+
+// ミッション文法の例: ミッション → 鍵イベント→ボス、または試練→宝→ボスに展開される
+fn mission_rules() -> HashMap<Symbol, Rule> {
+    let mut rules = HashMap::new();
+    rules.insert(
+        "ミッション".to_string(),
+        vec![
+            vec!["鍵イベント".to_string(), "ボス部屋".to_string()],
+            vec!["試練".to_string(), "宝部屋".to_string(), "ボス部屋".to_string()],
+        ],
+    );
+    rules.insert(
+        "鍵イベント".to_string(),
+        vec![vec!["鍵部屋".to_string(), "扉部屋".to_string()]],
+    );
+    rules.insert(
+        "試練".to_string(),
+        vec![vec!["罠部屋".to_string(), "戦闘部屋".to_string()]],
+    );
+    rules
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// 固定シードの小さな自前乱数(再現できるようにする)
+class Rng
+{
+    private ulong state;
+    public Rng(ulong seed) { state = seed != 0 ? seed : 88172645463325252UL; }
+    public ulong Next()
+    {
+        // xorshift64
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        return state;
+    }
+    public int Below(int n) => (int)(Next() % (ulong)n);
+}
+
+static class Grammar
+{
+    // 開始記号から出発し、非終端記号をランダムに規則で置き換えて最終的な記号列を返す
+    public static List<string> ExpandGrammar(
+        string start,
+        Dictionary<string, List<List<string>>> rules,
+        int maxSteps = 50,
+        ulong seed = 1)
+    {
+        var rng = new Rng(seed);
+        var sequence = new List<string> { start };
+        for (int step = 0; step < maxSteps; step++)
+        {
+            // まだ規則を持つ(=非終端の)記号を探す
+            int idx = sequence.FindIndex(s => rules.ContainsKey(s));
+            if (idx < 0) break; // 全て終端記号になった
+            var candidates = rules[sequence[idx]];
+            var replacement = candidates[rng.Below(candidates.Count)];
+            sequence.RemoveAt(idx);
+            sequence.InsertRange(idx, replacement);
+        }
+        return sequence;
+    }
+
+    // ミッション文法の例: ミッション → 鍵イベント→ボス、または試練→宝→ボスに展開される
+    public static Dictionary<string, List<List<string>>> MissionRules() => new()
+    {
+        ["ミッション"] = new()
+        {
+            new() { "鍵イベント", "ボス部屋" },
+            new() { "試練", "宝部屋", "ボス部屋" },
+        },
+        ["鍵イベント"] = new() { new() { "鍵部屋", "扉部屋" } },
+        ["試練"] = new() { new() { "罠部屋", "戦闘部屋" } },
+    };
+}
+```

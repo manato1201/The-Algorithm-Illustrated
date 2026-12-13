@@ -149,3 +149,215 @@ function solveIkJacobian(
   return angles;
 }
 ```
+
+```cpp
+#include <cmath>
+#include <utility>
+#include <vector>
+
+using Point = std::pair<double, double>;
+
+// 各関節の累積角度からアーム先端の位置を計算する
+Point forward_kinematics(const std::vector<double>& link_lengths,
+                         const std::vector<double>& angles) {
+    double x = 0.0, y = 0.0, cum_angle = 0.0;
+    for (size_t i = 0; i < link_lengths.size(); i++) {
+        cum_angle += angles[i];
+        x += link_lengths[i] * std::cos(cum_angle);
+        y += link_lengths[i] * std::sin(cum_angle);
+    }
+    return {x, y};
+}
+
+// 手先位置(x, y)を各関節角度で偏微分した2×nのヤコビ行列を数値微分で求める
+std::vector<std::vector<double>> numerical_jacobian(
+    const std::vector<double>& link_lengths, const std::vector<double>& angles,
+    double eps = 1e-6) {
+    int n = (int)angles.size();
+    auto [base_x, base_y] = forward_kinematics(link_lengths, angles);
+    std::vector<std::vector<double>> jacobian(2, std::vector<double>(n, 0.0));
+    for (int j = 0; j < n; j++) {
+        std::vector<double> perturbed = angles;
+        perturbed[j] += eps;
+        auto [px, py] = forward_kinematics(link_lengths, perturbed);
+        jacobian[0][j] = (px - base_x) / eps;
+        jacobian[1][j] = (py - base_y) / eps;
+    }
+    return jacobian;
+}
+
+// 減衰最小二乗法: delta_theta = J^T (J J^T + damping^2 I)^-1 error を2x2の連立方程式として直接解く
+std::vector<double> damped_pseudo_inverse_solve(
+    const std::vector<std::vector<double>>& jacobian,
+    const std::vector<double>& error, double damping = 0.1) {
+    const auto& j = jacobian;
+    double jjt00 = j[0][0] * j[0][0] + j[0][1] * j[0][1] + damping * damping;
+    double jjt01 = j[0][0] * j[1][0] + j[0][1] * j[1][1];
+    double jjt11 = j[1][0] * j[1][0] + j[1][1] * j[1][1] + damping * damping;
+    double det = jjt00 * jjt11 - jjt01 * jjt01;
+    int n = (int)j[0].size();
+    if (std::abs(det) < 1e-12) return std::vector<double>(n, 0.0);
+    double inv00 = jjt11 / det, inv01 = -jjt01 / det, inv11 = jjt00 / det;
+    double y0 = inv00 * error[0] + inv01 * error[1];
+    double y1 = inv01 * error[0] + inv11 * error[1];
+    std::vector<double> delta(n);
+    for (int k = 0; k < n; k++) delta[k] = j[0][k] * y0 + j[1][k] * y1;
+    return delta;
+}
+
+std::vector<double> solve_ik_jacobian(const std::vector<double>& link_lengths,
+                                      std::vector<double> angles, Point target,
+                                      int max_iter = 200, double step = 0.5,
+                                      double tol = 1e-4, double damping = 0.1) {
+    for (int iter = 0; iter < max_iter; iter++) {
+        Point current = forward_kinematics(link_lengths, angles);
+        std::vector<double> error = {target.first - current.first,
+                                     target.second - current.second};
+        if (std::hypot(error[0], error[1]) < tol) break;
+        auto jacobian = numerical_jacobian(link_lengths, angles);
+        auto delta = damped_pseudo_inverse_solve(jacobian, error, damping);
+        for (size_t i = 0; i < angles.size(); i++) angles[i] += step * delta[i];
+    }
+    return angles;
+}
+```
+
+```rust
+type Point = (f64, f64);
+
+// 各関節の累積角度からアーム先端の位置を計算する
+fn forward_kinematics(link_lengths: &[f64], angles: &[f64]) -> Point {
+    let (mut x, mut y, mut cum_angle) = (0.0, 0.0, 0.0);
+    for i in 0..link_lengths.len() {
+        cum_angle += angles[i];
+        x += link_lengths[i] * cum_angle.cos();
+        y += link_lengths[i] * cum_angle.sin();
+    }
+    (x, y)
+}
+
+// 手先位置(x, y)を各関節角度で偏微分した2×nのヤコビ行列を数値微分で求める
+fn numerical_jacobian(link_lengths: &[f64], angles: &[f64], eps: f64) -> Vec<Vec<f64>> {
+    let n = angles.len();
+    let (base_x, base_y) = forward_kinematics(link_lengths, angles);
+    let mut jacobian = vec![vec![0.0; n]; 2];
+    for j in 0..n {
+        let mut perturbed = angles.to_vec();
+        perturbed[j] += eps;
+        let (px, py) = forward_kinematics(link_lengths, &perturbed);
+        jacobian[0][j] = (px - base_x) / eps;
+        jacobian[1][j] = (py - base_y) / eps;
+    }
+    jacobian
+}
+
+// 減衰最小二乗法: delta_theta = J^T (J J^T + damping^2 I)^-1 error を2x2の連立方程式として直接解く
+fn damped_pseudo_inverse_solve(jacobian: &[Vec<f64>], error: &[f64], damping: f64) -> Vec<f64> {
+    let j = jacobian;
+    let jjt00 = j[0][0] * j[0][0] + j[0][1] * j[0][1] + damping * damping;
+    let jjt01 = j[0][0] * j[1][0] + j[0][1] * j[1][1];
+    let jjt11 = j[1][0] * j[1][0] + j[1][1] * j[1][1] + damping * damping;
+    let det = jjt00 * jjt11 - jjt01 * jjt01;
+    let n = j[0].len();
+    if det.abs() < 1e-12 {
+        return vec![0.0; n];
+    }
+    let (inv00, inv01, inv11) = (jjt11 / det, -jjt01 / det, jjt00 / det);
+    let y0 = inv00 * error[0] + inv01 * error[1];
+    let y1 = inv01 * error[0] + inv11 * error[1];
+    (0..n).map(|k| j[0][k] * y0 + j[1][k] * y1).collect()
+}
+
+fn solve_ik_jacobian(link_lengths: &[f64], initial_angles: &[f64], target: Point,
+                     max_iter: usize, step: f64, tol: f64, damping: f64) -> Vec<f64> {
+    let mut angles = initial_angles.to_vec();
+    for _ in 0..max_iter {
+        let current = forward_kinematics(link_lengths, &angles);
+        let error = [target.0 - current.0, target.1 - current.1];
+        if error[0].hypot(error[1]) < tol {
+            break;
+        }
+        let jacobian = numerical_jacobian(link_lengths, &angles, 1e-6);
+        let delta = damped_pseudo_inverse_solve(&jacobian, &error, damping);
+        for i in 0..angles.len() {
+            angles[i] += step * delta[i];
+        }
+    }
+    angles
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// 各関節の累積角度からアーム先端の位置を計算する
+static (double X, double Y) ForwardKinematics(List<double> linkLengths, List<double> angles)
+{
+    double x = 0, y = 0, cumAngle = 0;
+    for (int i = 0; i < linkLengths.Count; i++)
+    {
+        cumAngle += angles[i];
+        x += linkLengths[i] * Math.Cos(cumAngle);
+        y += linkLengths[i] * Math.Sin(cumAngle);
+    }
+    return (x, y);
+}
+
+// 手先位置(x, y)を各関節角度で偏微分した2×nのヤコビ行列を数値微分で求める
+static List<List<double>> NumericalJacobian(
+    List<double> linkLengths, List<double> angles, double eps = 1e-6)
+{
+    int n = angles.Count;
+    var (baseX, baseY) = ForwardKinematics(linkLengths, angles);
+    var jacobian = new List<List<double>>
+    {
+        new List<double>(new double[n]), new List<double>(new double[n]),
+    };
+    for (int j = 0; j < n; j++)
+    {
+        var perturbed = new List<double>(angles);
+        perturbed[j] += eps;
+        var (px, py) = ForwardKinematics(linkLengths, perturbed);
+        jacobian[0][j] = (px - baseX) / eps;
+        jacobian[1][j] = (py - baseY) / eps;
+    }
+    return jacobian;
+}
+
+// 減衰最小二乗法: delta_theta = J^T (J J^T + damping^2 I)^-1 error を2x2の連立方程式として直接解く
+static List<double> DampedPseudoInverseSolve(
+    List<List<double>> jacobian, List<double> error, double damping = 0.1)
+{
+    var j = jacobian;
+    double jjt00 = j[0][0] * j[0][0] + j[0][1] * j[0][1] + damping * damping;
+    double jjt01 = j[0][0] * j[1][0] + j[0][1] * j[1][1];
+    double jjt11 = j[1][0] * j[1][0] + j[1][1] * j[1][1] + damping * damping;
+    double det = jjt00 * jjt11 - jjt01 * jjt01;
+    int n = j[0].Count;
+    if (Math.Abs(det) < 1e-12) return new List<double>(new double[n]);
+    double inv00 = jjt11 / det, inv01 = -jjt01 / det, inv11 = jjt00 / det;
+    double y0 = inv00 * error[0] + inv01 * error[1];
+    double y1 = inv01 * error[0] + inv11 * error[1];
+    var delta = new List<double>();
+    for (int k = 0; k < n; k++) delta.Add(j[0][k] * y0 + j[1][k] * y1);
+    return delta;
+}
+
+static List<double> SolveIkJacobian(
+    List<double> linkLengths, List<double> initialAngles, (double X, double Y) target,
+    int maxIter = 200, double step = 0.5, double tol = 1e-4, double damping = 0.1)
+{
+    var angles = new List<double>(initialAngles);
+    for (int iter = 0; iter < maxIter; iter++)
+    {
+        var current = ForwardKinematics(linkLengths, angles);
+        var error = new List<double> { target.X - current.X, target.Y - current.Y };
+        if (Math.Sqrt(error[0] * error[0] + error[1] * error[1]) < tol) break;
+        var jacobian = NumericalJacobian(linkLengths, angles);
+        var delta = DampedPseudoInverseSolve(jacobian, error, damping);
+        for (int i = 0; i < angles.Count; i++) angles[i] += step * delta[i];
+    }
+    return angles;
+}
+```

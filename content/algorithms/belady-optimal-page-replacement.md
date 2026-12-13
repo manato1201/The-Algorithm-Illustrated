@@ -118,3 +118,153 @@ function farthestNextUse(
   return victim;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <utility>
+#include <vector>
+
+// frames内の各ページについて、fromIndex以降で次に参照される位置を調べ、
+// 最も遠い(または二度と現れない)ページを返す
+int farthestNextUse(const std::vector<int>& frames,
+                    const std::vector<int>& references, int fromIndex) {
+    int farthestDistance = -1;
+    int victim = frames[0];
+    for (int page : frames) {
+        auto it = std::find(references.begin() + fromIndex, references.end(), page);
+        if (it == references.end()) return page;  // 二度と参照されないページは即座に確定
+        int distance = static_cast<int>(it - references.begin());
+        if (distance > farthestDistance) {
+            farthestDistance = distance;
+            victim = page;
+        }
+    }
+    return victim;
+}
+
+// references: ページ参照列全体(未来分も含めて既知という前提)。
+// 戻り値: (各時点のフレーム内容のログ, フォールト数)
+std::pair<std::vector<std::vector<int>>, int> optimalPageReplacement(
+    const std::vector<int>& references, int capacity) {
+    std::vector<int> frames;
+    int faults = 0;
+    std::vector<std::vector<int>> history;
+    for (int i = 0; i < static_cast<int>(references.size()); i++) {
+        int page = references[i];
+        if (std::find(frames.begin(), frames.end(), page) != frames.end()) {
+            history.push_back(frames);
+            continue;
+        }
+        faults++;
+        if (static_cast<int>(frames.size()) < capacity) {
+            frames.push_back(page);
+        } else {
+            int victim = farthestNextUse(frames, references, i + 1);
+            *std::find(frames.begin(), frames.end(), victim) = page;
+        }
+        history.push_back(frames);
+    }
+    return {history, faults};
+}
+```
+
+```rust
+// frames内の各ページについて、from_index以降で次に参照される位置を調べ、
+// 最も遠い(または二度と現れない)ページを返す
+fn farthest_next_use(frames: &[i32], references: &[i32], from_index: usize) -> i32 {
+    let mut farthest_distance: i64 = -1;
+    let mut victim = frames[0];
+    for &page in frames {
+        match references[from_index..].iter().position(|&p| p == page) {
+            // 二度と参照されないページは即座に確定(距離=無限大)
+            None => return page,
+            Some(offset) => {
+                let distance = (from_index + offset) as i64;
+                if distance > farthest_distance {
+                    farthest_distance = distance;
+                    victim = page;
+                }
+            }
+        }
+    }
+    victim
+}
+
+// references: ページ参照列全体(未来分も含めて既知という前提)。
+// 戻り値: (各時点のフレーム内容のログ, フォールト数)
+fn optimal_page_replacement(references: &[i32], capacity: usize) -> (Vec<Vec<i32>>, usize) {
+    let mut frames: Vec<i32> = Vec::new();
+    let mut faults = 0;
+    let mut history: Vec<Vec<i32>> = Vec::new();
+    for (i, &page) in references.iter().enumerate() {
+        if frames.contains(&page) {
+            history.push(frames.clone());
+            continue;
+        }
+        faults += 1;
+        if frames.len() < capacity {
+            frames.push(page);
+        } else {
+            let victim = farthest_next_use(&frames, references, i + 1);
+            let pos = frames.iter().position(|&p| p == victim).unwrap();
+            frames[pos] = page;
+        }
+        history.push(frames.clone());
+    }
+    (history, faults)
+}
+```
+
+```csharp
+using System.Collections.Generic;
+
+// frames内の各ページについて、fromIndex以降で次に参照される位置を調べ、
+// 最も遠い(または二度と現れない)ページを返す
+static int FarthestNextUse(List<int> frames, List<int> references, int fromIndex)
+{
+    int farthestDistance = -1;
+    int victim = frames[0];
+    foreach (int page in frames)
+    {
+        int distance = references.IndexOf(page, fromIndex);
+        if (distance == -1) return page; // 二度と参照されないページは即座に確定
+        if (distance > farthestDistance)
+        {
+            farthestDistance = distance;
+            victim = page;
+        }
+    }
+    return victim;
+}
+
+// references: ページ参照列全体(未来分も含めて既知という前提)。
+// 戻り値: (各時点のフレーム内容のログ, フォールト数)
+static (List<List<int>> history, int faults) OptimalPageReplacement(
+    List<int> references, int capacity)
+{
+    var frames = new List<int>();
+    int faults = 0;
+    var history = new List<List<int>>();
+    for (int i = 0; i < references.Count; i++)
+    {
+        int page = references[i];
+        if (frames.Contains(page))
+        {
+            history.Add(new List<int>(frames));
+            continue;
+        }
+        faults++;
+        if (frames.Count < capacity)
+        {
+            frames.Add(page);
+        }
+        else
+        {
+            int victim = FarthestNextUse(frames, references, i + 1);
+            frames[frames.IndexOf(victim)] = page;
+        }
+        history.Add(new List<int>(frames));
+    }
+    return (history, faults);
+}
+```

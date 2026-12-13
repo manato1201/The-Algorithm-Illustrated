@@ -76,3 +76,96 @@ function firstFitDecreasing(items: number[], capacity: number): number[][] {
   return bins;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <functional>
+#include <vector>
+
+std::vector<std::vector<int>> firstFitDecreasing(std::vector<int> items,
+                                                 int capacity) {
+    // 大きい順に並べ替える
+    std::sort(items.begin(), items.end(), std::greater<int>());
+    std::vector<std::vector<int>> bins;
+    std::vector<int> remaining;  // 各ビンの残り容量
+
+    for (int item : items) {
+        bool placed = false;
+        for (size_t i = 0; i < remaining.size(); i++) {
+            if (remaining[i] >= item) {  // 容量が許す最初のビンへ
+                bins[i].push_back(item);
+                remaining[i] -= item;
+                placed = true;
+                break;
+            }
+        }
+        if (!placed) {
+            bins.push_back({item});
+            remaining.push_back(capacity - item);
+        }
+    }
+    return bins;
+}
+```
+
+```rust
+fn first_fit_decreasing(items: &[i64], capacity: i64) -> Vec<Vec<i64>> {
+    // 大きい順に並べ替える
+    let mut sorted_items = items.to_vec();
+    sorted_items.sort_by(|a, b| b.cmp(a));
+    let mut bins: Vec<Vec<i64>> = Vec::new();
+    let mut remaining: Vec<i64> = Vec::new(); // 各ビンの残り容量
+
+    for item in sorted_items {
+        let mut placed = false;
+        for i in 0..remaining.len() {
+            if remaining[i] >= item {
+                // 容量が許す最初のビンへ
+                bins[i].push(item);
+                remaining[i] -= item;
+                placed = true;
+                break;
+            }
+        }
+        if !placed {
+            bins.push(vec![item]);
+            remaining.push(capacity - item);
+        }
+    }
+    bins
+}
+```
+
+```csharp
+using System.Collections.Generic;
+using System.Linq;
+
+static List<List<int>> FirstFitDecreasing(List<int> items, int capacity)
+{
+    // 大きい順に並べ替える
+    var sortedItems = items.OrderByDescending(x => x).ToList();
+    var bins = new List<List<int>>();
+    var remaining = new List<int>(); // 各ビンの残り容量
+
+    foreach (int item in sortedItems)
+    {
+        bool placed = false;
+        for (int i = 0; i < remaining.Count; i++)
+        {
+            if (remaining[i] >= item) // 容量が許す最初のビンへ
+            {
+                bins[i].Add(item);
+                remaining[i] -= item;
+                placed = true;
+                break;
+            }
+        }
+        if (!placed)
+        {
+            bins.Add(new List<int> { item });
+            remaining.Add(capacity - item);
+        }
+    }
+    return bins;
+}
+```

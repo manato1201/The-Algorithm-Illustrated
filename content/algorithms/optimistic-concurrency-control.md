@@ -159,3 +159,191 @@ tx2.write("balance", bal2 - 20);
 console.log(tx1.commit()); // true (先にコミットしたtx1は成功)
 console.log(tx2.commit()); // false (tx1のコミット後にバージョンが変わっており競合、中断)
 ```
+
+```cpp
+#include <map>
+#include <optional>
+#include <string>
+#include <utility>
+
+// バージョン番号付きのキーバリューストア
+template <typename T>
+class Store {
+public:
+    std::pair<std::optional<T>, int> read(const std::string& key) const {
+        auto it = data_.find(key);
+        std::optional<T> value =
+            it == data_.end() ? std::nullopt : std::optional<T>(it->second);
+        auto vit = versions_.find(key);
+        int version = vit == versions_.end() ? 0 : vit->second;
+        return {value, version};
+    }
+
+    void commit_write(const std::string& key, const T& value) {
+        data_[key] = value;
+        versions_[key] = versions_.count(key) ? versions_[key] + 1 : 1;
+    }
+
+private:
+    std::map<std::string, T> data_;
+    std::map<std::string, int> versions_;
+};
+
+template <typename T>
+class Transaction {
+public:
+    explicit Transaction(Store<T>& store) : store_(store) {}
+
+    std::optional<T> read(const std::string& key) {
+        auto [value, version] = store_.read(key);
+        read_set_[key] = version;  // 読んだ時点のバージョンを記録する
+        // 自分自身がまだコミットしていない書き込みがあればそれを優先して見せる
+        auto it = write_set_.find(key);
+        if (it != write_set_.end()) return it->second;
+        return value;
+    }
+
+    void write(const std::string& key, const T& value) { write_set_[key] = value; }
+
+    // 検証フェーズ: 読み取り集合のバージョンが変化していないか確認する。
+    // 変化があれば競合とみなして中断し、falseを返す
+    bool commit() {
+        for (const auto& [key, seen_version] : read_set_) {
+            if (store_.read(key).second != seen_version) return false;  // 競合を検出、アボート
+        }
+        // 書き込みフェーズ: 検証を通過したので実データへ反映する
+        for (const auto& [key, value] : write_set_) store_.commit_write(key, value);
+        return true;
+    }
+
+private:
+    Store<T>& store_;
+    std::map<std::string, int> read_set_;  // key -> 読んだ時点のバージョン
+    std::map<std::string, T> write_set_;
+};
+```
+
+```rust
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::rc::Rc;
+
+/// バージョン番号付きのキーバリューストア。
+pub struct Store<T> {
+    data: HashMap<String, T>,
+    versions: HashMap<String, i64>,
+}
+
+impl<T: Clone> Store<T> {
+    pub fn new() -> Self {
+        Store { data: HashMap::new(), versions: HashMap::new() }
+    }
+
+    pub fn read(&self, key: &str) -> (Option<T>, i64) {
+        (self.data.get(key).cloned(), *self.versions.get(key).unwrap_or(&0))
+    }
+
+    pub fn commit_write(&mut self, key: &str, value: T) {
+        self.data.insert(key.to_string(), value);
+        *self.versions.entry(key.to_string()).or_insert(0) += 1;
+    }
+}
+
+/// 複数のトランザクションが同じストアを共有できるよう、Rc<RefCell<..>>で持つ。
+pub struct Transaction<T> {
+    store: Rc<RefCell<Store<T>>>,
+    read_set: HashMap<String, i64>, // key -> 読んだ時点のバージョン
+    write_set: HashMap<String, T>,
+}
+
+impl<T: Clone> Transaction<T> {
+    pub fn new(store: Rc<RefCell<Store<T>>>) -> Self {
+        Transaction { store, read_set: HashMap::new(), write_set: HashMap::new() }
+    }
+
+    pub fn read(&mut self, key: &str) -> Option<T> {
+        let (value, version) = self.store.borrow().read(key);
+        self.read_set.insert(key.to_string(), version);
+        // 自分自身がまだコミットしていない書き込みがあればそれを優先して見せる
+        if let Some(own) = self.write_set.get(key) {
+            return Some(own.clone());
+        }
+        value
+    }
+
+    pub fn write(&mut self, key: &str, value: T) {
+        self.write_set.insert(key.to_string(), value);
+    }
+
+    /// 検証フェーズ: 読み取り集合のバージョンが変化していないか確認する。
+    /// 変化があれば競合とみなして中断し、falseを返す。
+    pub fn commit(&mut self) -> bool {
+        for (key, seen_version) in &self.read_set {
+            if self.store.borrow().read(key).1 != *seen_version {
+                return false; // 競合を検出、アボート
+            }
+        }
+        // 書き込みフェーズ: 検証を通過したので実データへ反映する
+        for (key, value) in &self.write_set {
+            self.store.borrow_mut().commit_write(key, value.clone());
+        }
+        true
+    }
+}
+```
+
+```csharp
+using System.Collections.Generic;
+
+/// バージョン番号付きのキーバリューストア。
+class Store<T>
+{
+    private readonly Dictionary<string, T> _data = new();
+    private readonly Dictionary<string, int> _versions = new();
+
+    public (T? Value, int Version) Read(string key)
+    {
+        _data.TryGetValue(key, out var value);
+        int version = _versions.TryGetValue(key, out var v) ? v : 0;
+        return (value, version);
+    }
+
+    public void CommitWrite(string key, T value)
+    {
+        _data[key] = value;
+        _versions[key] = (_versions.TryGetValue(key, out var v) ? v : 0) + 1;
+    }
+}
+
+class Transaction<T>
+{
+    private readonly Store<T> _store;
+    private readonly Dictionary<string, int> _readSet = new(); // key -> 読んだ時点のバージョン
+    private readonly Dictionary<string, T> _writeSet = new();
+
+    public Transaction(Store<T> store) { _store = store; }
+
+    public T? Read(string key)
+    {
+        var (value, version) = _store.Read(key);
+        _readSet[key] = version;
+        // 自分自身がまだコミットしていない書き込みがあればそれを優先して見せる
+        return _writeSet.TryGetValue(key, out var own) ? own : value;
+    }
+
+    public void Write(string key, T value) { _writeSet[key] = value; }
+
+    /// 検証フェーズ: 読み取り集合のバージョンが変化していないか確認する。
+    /// 変化があれば競合とみなして中断し、falseを返す。
+    public bool Commit()
+    {
+        foreach (var (key, seenVersion) in _readSet)
+        {
+            if (_store.Read(key).Version != seenVersion) return false; // 競合を検出、アボート
+        }
+        // 書き込みフェーズ: 検証を通過したので実データへ反映する
+        foreach (var (key, value) in _writeSet) _store.CommitWrite(key, value);
+        return true;
+    }
+}
+```

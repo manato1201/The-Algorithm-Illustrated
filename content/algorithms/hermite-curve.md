@@ -115,3 +115,89 @@ const curve = hermiteCurve(
   { x: 0, y: -8 },
 );
 ```
+
+```cpp
+#include <utility>
+#include <vector>
+
+using Vec2 = std::pair<double, double>;
+
+Vec2 hermite_point(double t, Vec2 p0, Vec2 m0, Vec2 p1, Vec2 m1) {
+    double t2 = t * t, t3 = t * t * t;
+    double h00 = 2 * t3 - 3 * t2 + 1;
+    double h10 = t3 - 2 * t2 + t;
+    double h01 = -2 * t3 + 3 * t2;
+    double h11 = t3 - t2;
+    return {
+        h00 * p0.first + h10 * m0.first + h01 * p1.first + h11 * m1.first,
+        h00 * p0.second + h10 * m0.second + h01 * p1.second + h11 * m1.second,
+    };
+}
+
+std::vector<Vec2> hermite_curve(Vec2 p0, Vec2 m0, Vec2 p1, Vec2 m1, int samples = 20) {
+    std::vector<Vec2> curve;
+    for (int i = 0; i <= samples; i++)
+        curve.push_back(hermite_point((double)i / samples, p0, m0, p1, m1));
+    return curve;
+}
+
+// 始点(1,1)から上向きに出て、終点(9,2)に下向きに着く曲線
+// auto curve = hermite_curve({1, 1}, {0, 8}, {9, 2}, {0, -8});
+```
+
+```rust
+type Vec2 = (f64, f64);
+
+fn hermite_point(t: f64, p0: Vec2, m0: Vec2, p1: Vec2, m1: Vec2) -> Vec2 {
+    let t2 = t * t;
+    let t3 = t * t * t;
+    let h00 = 2.0 * t3 - 3.0 * t2 + 1.0;
+    let h10 = t3 - 2.0 * t2 + t;
+    let h01 = -2.0 * t3 + 3.0 * t2;
+    let h11 = t3 - t2;
+    (
+        h00 * p0.0 + h10 * m0.0 + h01 * p1.0 + h11 * m1.0,
+        h00 * p0.1 + h10 * m0.1 + h01 * p1.1 + h11 * m1.1,
+    )
+}
+
+fn hermite_curve(p0: Vec2, m0: Vec2, p1: Vec2, m1: Vec2, samples: usize) -> Vec<Vec2> {
+    (0..=samples)
+        .map(|i| hermite_point(i as f64 / samples as f64, p0, m0, p1, m1))
+        .collect()
+}
+
+// 始点(1,1)から上向きに出て、終点(9,2)に下向きに着く曲線
+// let curve = hermite_curve((1.0, 1.0), (0.0, 8.0), (9.0, 2.0), (0.0, -8.0), 20);
+```
+
+```csharp
+using System.Collections.Generic;
+
+static (double X, double Y) HermitePoint(
+    double t, (double X, double Y) p0, (double X, double Y) m0,
+    (double X, double Y) p1, (double X, double Y) m1)
+{
+    double t2 = t * t, t3 = t * t * t;
+    double h00 = 2 * t3 - 3 * t2 + 1;
+    double h10 = t3 - 2 * t2 + t;
+    double h01 = -2 * t3 + 3 * t2;
+    double h11 = t3 - t2;
+    return (
+        h00 * p0.X + h10 * m0.X + h01 * p1.X + h11 * m1.X,
+        h00 * p0.Y + h10 * m0.Y + h01 * p1.Y + h11 * m1.Y);
+}
+
+static List<(double X, double Y)> HermiteCurve(
+    (double X, double Y) p0, (double X, double Y) m0,
+    (double X, double Y) p1, (double X, double Y) m1, int samples = 20)
+{
+    var curve = new List<(double X, double Y)>();
+    for (int i = 0; i <= samples; i++)
+        curve.Add(HermitePoint((double)i / samples, p0, m0, p1, m1));
+    return curve;
+}
+
+// 始点(1,1)から上向きに出て、終点(9,2)に下向きに着く曲線
+// var curve = HermiteCurve((1, 1), (0, 8), (9, 2), (0, -8));
+```

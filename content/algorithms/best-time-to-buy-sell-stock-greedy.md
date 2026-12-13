@@ -58,3 +58,59 @@ function maxProfit(prices: number[]): number {
   return bestProfit;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <vector>
+
+int maxProfit(const std::vector<int>& prices) {
+    if (prices.empty()) return 0;
+    int minPrice = prices[0];  // これまでの最小購入価格
+    int bestProfit = 0;
+    for (size_t i = 1; i < prices.size(); i++) {
+        int profit = prices[i] - minPrice;
+        bestProfit = std::max(bestProfit, profit);
+        minPrice = std::min(minPrice, prices[i]);
+    }
+    return bestProfit;
+}
+```
+
+```rust
+fn max_profit(prices: &[i64]) -> i64 {
+    if prices.is_empty() {
+        return 0;
+    }
+    let mut min_price = prices[0]; // これまでの最小購入価格
+    let mut best_profit = 0;
+    for &price in &prices[1..] {
+        let profit = price - min_price;
+        if profit > best_profit {
+            best_profit = profit;
+        }
+        if price < min_price {
+            min_price = price;
+        }
+    }
+    best_profit
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+static int MaxProfit(List<int> prices)
+{
+    if (prices.Count == 0) return 0;
+    int minPrice = prices[0]; // これまでの最小購入価格
+    int bestProfit = 0;
+    for (int i = 1; i < prices.Count; i++)
+    {
+        int profit = prices[i] - minPrice;
+        bestProfit = Math.Max(bestProfit, profit);
+        minPrice = Math.Min(minPrice, prices[i]);
+    }
+    return bestProfit;
+}
+```

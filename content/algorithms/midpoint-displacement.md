@@ -82,3 +82,156 @@ function midpointDisplacement(
   return heights;
 }
 ```
+
+```cpp
+#include <cmath>
+#include <cstdint>
+#include <functional>
+#include <vector>
+
+// 固定シードの小さな自前乱数(再現できるようにする)
+struct Rng {
+    uint64_t state;
+    explicit Rng(uint64_t seed) : state(seed ? seed : 88172645463325252ULL) {}
+    uint64_t next() {  // xorshift64
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        return state;
+    }
+    double random() { return (next() >> 11) * (1.0 / 9007199254740992.0); }
+};
+
+// left, rightを両端とする2^iterations+1個の高さ配列を生成する
+std::vector<double> midpointDisplacement(double left, double right, double roughness = 0.5,
+                                         int iterations = 8, uint64_t seed = 1) {
+    Rng rng(seed);
+    int n = 1 << iterations;
+    std::vector<double> heights(n + 1, 0.0);
+    heights[0] = left;
+    heights[n] = right;
+
+    std::function<void(int, int, double)> displace = [&](int start, int end, double amplitude) {
+        if (end - start <= 1) return;
+        int mid = (start + end) / 2;
+        double average = (heights[start] + heights[end]) / 2;
+        heights[mid] = average + (rng.random() * 2 - 1) * amplitude;
+        displace(start, mid, amplitude * roughness);
+        displace(mid, end, amplitude * roughness);
+    };
+
+    displace(0, n, std::abs(right - left) / 2 + 1.0);
+    return heights;
+}
+```
+
+```rust
+// 固定シードの小さな自前乱数(再現できるようにする)
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        // xorshift64
+        let mut x = if self.0 == 0 { 88172645463325252 } else { self.0 };
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.0 = x;
+        x
+    }
+    fn random(&mut self) -> f64 {
+        (self.next() >> 11) as f64 * (1.0 / 9007199254740992.0)
+    }
+}
+
+// left, rightを両端とする2^iterations+1個の高さ配列を生成する
+fn midpoint_displacement(
+    left: f64,
+    right: f64,
+    roughness: f64,
+    iterations: usize,
+    seed: u64,
+) -> Vec<f64> {
+    let mut rng = Rng(seed);
+    let n = 1usize << iterations;
+    let mut heights = vec![0.0; n + 1];
+    heights[0] = left;
+    heights[n] = right;
+
+    fn displace(
+        heights: &mut [f64],
+        rng: &mut Rng,
+        start: usize,
+        end: usize,
+        amplitude: f64,
+        roughness: f64,
+    ) {
+        if end - start <= 1 {
+            return;
+        }
+        let mid = (start + end) / 2;
+        let average = (heights[start] + heights[end]) / 2.0;
+        heights[mid] = average + (rng.random() * 2.0 - 1.0) * amplitude;
+        displace(heights, rng, start, mid, amplitude * roughness, roughness);
+        displace(heights, rng, mid, end, amplitude * roughness, roughness);
+    }
+
+    displace(
+        &mut heights,
+        &mut rng,
+        0,
+        n,
+        (right - left).abs() / 2.0 + 1.0,
+        roughness,
+    );
+    heights
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// 固定シードの小さな自前乱数(再現できるようにする)
+class Rng
+{
+    private ulong state;
+    public Rng(ulong seed) { state = seed != 0 ? seed : 88172645463325252UL; }
+    public ulong Next()
+    {
+        // xorshift64
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        return state;
+    }
+    public double Random() => (Next() >> 11) * (1.0 / 9007199254740992.0);
+}
+
+static class MidpointDisplacement
+{
+    // left, rightを両端とする2^iterations+1個の高さ配列を生成する
+    public static List<double> Generate(
+        double left, double right, double roughness = 0.5, int iterations = 8, ulong seed = 1)
+    {
+        var rng = new Rng(seed);
+        int n = 1 << iterations;
+        var heights = new List<double>(new double[n + 1]);
+        heights[0] = left;
+        heights[n] = right;
+
+        void Displace(int start, int end, double amplitude)
+        {
+            if (end - start <= 1) return;
+            int mid = (start + end) / 2;
+            double average = (heights[start] + heights[end]) / 2;
+            heights[mid] = average + (rng.Random() * 2 - 1) * amplitude;
+            Displace(start, mid, amplitude * roughness);
+            Displace(mid, end, amplitude * roughness);
+        }
+
+        Displace(0, n, Math.Abs(right - left) / 2 + 1.0);
+        return heights;
+    }
+}
+```

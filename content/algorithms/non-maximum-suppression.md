@@ -160,3 +160,224 @@ function nmsBoxes(
   return keep;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <numeric>
+#include <vector>
+
+using Image = std::vector<std::vector<double>>;
+
+// 勾配方向に沿った前後画素と比較し、極大でない画素をゼロに抑制する(Cannyのエッジ細線化)
+Image gradientDirectionNms(const Image& magnitude, const Image& gx, const Image& gy) {
+    int h = magnitude.size(), w = magnitude[0].size();
+    Image out(h, std::vector<double>(w, 0.0));
+    const double pi = std::acos(-1.0);
+    for (int y = 1; y + 1 < h; ++y) {
+        for (int x = 1; x + 1 < w; ++x) {
+            double angle = std::atan2(gy[y][x], gx[y][x]);
+            // 0〜180度に正規化(勾配は直線の向きとして扱う)
+            double deg = std::fmod(angle * 180.0 / pi + 180.0, 180.0);
+            double n1, n2;
+            if (deg < 22.5 || deg >= 157.5) {
+                n1 = magnitude[y][x - 1];
+                n2 = magnitude[y][x + 1];
+            } else if (deg < 67.5) {
+                n1 = magnitude[y - 1][x + 1];
+                n2 = magnitude[y + 1][x - 1];
+            } else if (deg < 112.5) {
+                n1 = magnitude[y - 1][x];
+                n2 = magnitude[y + 1][x];
+            } else {
+                n1 = magnitude[y - 1][x - 1];
+                n2 = magnitude[y + 1][x + 1];
+            }
+            if (magnitude[y][x] >= n1 && magnitude[y][x] >= n2)
+                out[y][x] = magnitude[y][x];
+        }
+    }
+    return out;
+}
+
+using Box = std::array<double, 4>;  // {x1, y1, x2, y2}
+
+double iou(const Box& a, const Box& b) {
+    double ix1 = std::max(a[0], b[0]), iy1 = std::max(a[1], b[1]);
+    double ix2 = std::min(a[2], b[2]), iy2 = std::min(a[3], b[3]);
+    double inter = std::max(0.0, ix2 - ix1) * std::max(0.0, iy2 - iy1);
+    double areaA = (a[2] - a[0]) * (a[3] - a[1]);
+    double areaB = (b[2] - b[0]) * (b[3] - b[1]);
+    double unionArea = areaA + areaB - inter;
+    return unionArea > 0 ? inter / unionArea : 0.0;
+}
+
+// スコアの高い順に採用し、重なりの大きい候補を除去する。採用したボックスのインデックス列を返す
+std::vector<int> nmsBoxes(const std::vector<Box>& boxes,
+                          const std::vector<double>& scores,
+                          double iouThreshold = 0.5) {
+    std::vector<int> order(boxes.size());
+    std::iota(order.begin(), order.end(), 0);
+    // Python版の安定ソートに合わせ、同点では元の順序を保つ
+    std::stable_sort(order.begin(), order.end(),
+                     [&](int i, int j) { return scores[i] > scores[j]; });
+    std::vector<int> keep;
+    while (!order.empty()) {
+        int current = order.front();
+        order.erase(order.begin());
+        keep.push_back(current);
+        order.erase(std::remove_if(order.begin(), order.end(),
+                        [&](int i) { return iou(boxes[current], boxes[i]) > iouThreshold; }),
+                    order.end());
+    }
+    return keep;
+}
+```
+
+```rust
+type Image = Vec<Vec<f64>>;
+
+// 勾配方向に沿った前後画素と比較し、極大でない画素をゼロに抑制する(Cannyのエッジ細線化)
+fn gradient_direction_nms(magnitude: &Image, gx: &Image, gy: &Image) -> Image {
+    let (h, w) = (magnitude.len(), magnitude[0].len());
+    let mut out = vec![vec![0.0; w]; h];
+    for y in 1..h - 1 {
+        for x in 1..w - 1 {
+            let angle = gy[y][x].atan2(gx[y][x]);
+            // 0〜180度に正規化(勾配は直線の向きとして扱う)
+            let deg = (angle.to_degrees() + 180.0) % 180.0;
+            let (n1, n2) = if deg < 22.5 || deg >= 157.5 {
+                (magnitude[y][x - 1], magnitude[y][x + 1])
+            } else if deg < 67.5 {
+                (magnitude[y - 1][x + 1], magnitude[y + 1][x - 1])
+            } else if deg < 112.5 {
+                (magnitude[y - 1][x], magnitude[y + 1][x])
+            } else {
+                (magnitude[y - 1][x - 1], magnitude[y + 1][x + 1])
+            };
+            if magnitude[y][x] >= n1 && magnitude[y][x] >= n2 {
+                out[y][x] = magnitude[y][x];
+            }
+        }
+    }
+    out
+}
+
+type Box = [f64; 4]; // [x1, y1, x2, y2]
+
+fn iou(a: &Box, b: &Box) -> f64 {
+    let ix1 = a[0].max(b[0]);
+    let iy1 = a[1].max(b[1]);
+    let ix2 = a[2].min(b[2]);
+    let iy2 = a[3].min(b[3]);
+    let inter = (ix2 - ix1).max(0.0) * (iy2 - iy1).max(0.0);
+    let area_a = (a[2] - a[0]) * (a[3] - a[1]);
+    let area_b = (b[2] - b[0]) * (b[3] - b[1]);
+    let union = area_a + area_b - inter;
+    if union > 0.0 {
+        inter / union
+    } else {
+        0.0
+    }
+}
+
+// スコアの高い順に採用し、重なりの大きい候補を除去する。採用したボックスのインデックス列を返す
+fn nms_boxes(boxes: &[Box], scores: &[f64], iou_threshold: f64) -> Vec<usize> {
+    let mut order: Vec<usize> = (0..boxes.len()).collect();
+    // sort_byは安定ソートで、同点では元の順序を保つ(Python版と同じ)
+    order.sort_by(|&i, &j| scores[j].partial_cmp(&scores[i]).unwrap());
+    let mut keep = Vec::new();
+    while !order.is_empty() {
+        let current = order.remove(0);
+        keep.push(current);
+        order.retain(|&i| iou(&boxes[current], &boxes[i]) <= iou_threshold);
+    }
+    keep
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+static class NonMaximumSuppression
+{
+    // 勾配方向に沿った前後画素と比較し、極大でない画素をゼロに抑制する(Cannyのエッジ細線化)
+    public static double[][] GradientDirectionNms(
+        double[][] magnitude, double[][] gx, double[][] gy)
+    {
+        int h = magnitude.Length, w = magnitude[0].Length;
+        var outImg = new double[h][];
+        for (int y = 0; y < h; y++) outImg[y] = new double[w];
+        for (int y = 1; y < h - 1; y++)
+        {
+            for (int x = 1; x < w - 1; x++)
+            {
+                double angle = Math.Atan2(gy[y][x], gx[y][x]);
+                // 0〜180度に正規化(勾配は直線の向きとして扱う)
+                double deg = (angle * 180 / Math.PI + 180) % 180;
+                double n1, n2;
+                if (deg < 22.5 || deg >= 157.5)
+                {
+                    n1 = magnitude[y][x - 1];
+                    n2 = magnitude[y][x + 1];
+                }
+                else if (deg < 67.5)
+                {
+                    n1 = magnitude[y - 1][x + 1];
+                    n2 = magnitude[y + 1][x - 1];
+                }
+                else if (deg < 112.5)
+                {
+                    n1 = magnitude[y - 1][x];
+                    n2 = magnitude[y + 1][x];
+                }
+                else
+                {
+                    n1 = magnitude[y - 1][x - 1];
+                    n2 = magnitude[y + 1][x + 1];
+                }
+                if (magnitude[y][x] >= n1 && magnitude[y][x] >= n2)
+                    outImg[y][x] = magnitude[y][x];
+            }
+        }
+        return outImg;
+    }
+
+    // Boxは (x1, y1, x2, y2) のタプルで表す
+    public static double Iou(
+        (double x1, double y1, double x2, double y2) a,
+        (double x1, double y1, double x2, double y2) b)
+    {
+        double ix1 = Math.Max(a.x1, b.x1), iy1 = Math.Max(a.y1, b.y1);
+        double ix2 = Math.Min(a.x2, b.x2), iy2 = Math.Min(a.y2, b.y2);
+        double inter = Math.Max(0, ix2 - ix1) * Math.Max(0, iy2 - iy1);
+        double areaA = (a.x2 - a.x1) * (a.y2 - a.y1);
+        double areaB = (b.x2 - b.x1) * (b.y2 - b.y1);
+        double union = areaA + areaB - inter;
+        return union > 0 ? inter / union : 0;
+    }
+
+    // スコアの高い順に採用し、重なりの大きい候補を除去する。採用したボックスのインデックス列を返す
+    public static List<int> NmsBoxes(
+        List<(double x1, double y1, double x2, double y2)> boxes,
+        double[] scores, double iouThreshold = 0.5)
+    {
+        // OrderByDescendingは安定ソートで、同点では元の順序を保つ(Python版と同じ)
+        var order = Enumerable.Range(0, boxes.Count)
+            .OrderByDescending(i => scores[i])
+            .ToList();
+        var keep = new List<int>();
+        while (order.Count > 0)
+        {
+            int current = order[0];
+            order.RemoveAt(0);
+            keep.Add(current);
+            order = order.Where(i => Iou(boxes[current], boxes[i]) <= iouThreshold).ToList();
+        }
+        return keep;
+    }
+}
+```

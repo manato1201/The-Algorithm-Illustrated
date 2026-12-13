@@ -147,3 +147,239 @@ function treeLogLikelihood(
   return logL;
 }
 ```
+
+```cpp
+#include <array>
+#include <cmath>
+#include <limits>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+const std::string BASES = "ACGT";
+
+// Jukes-Cantorモデル: 4状態が対称に置換すると仮定した最も単純な置換モデル
+// 枝の長さtから「同じ塩基のままである確率」「別の塩基に置換する確率」を計算する
+std::array<std::array<double, 4>, 4> jukes_cantor_transition(double t, double mu = 1.0) {
+    double p_same = 0.25 + 0.75 * std::exp(-4 * mu * t / 3);
+    double p_diff = 0.25 - 0.25 * std::exp(-4 * mu * t / 3);
+    std::array<std::array<double, 4>, 4> p{};
+    for (int x = 0; x < 4; x++)
+        for (int y = 0; y < 4; y++)
+            p[x][y] = (x == y ? p_same : p_diff);
+    return p;
+}
+
+struct TreeNode {
+    std::string name;  // 葉以外では空
+    double branch_length = 0.0;
+    std::vector<TreeNode> children;
+
+    TreeNode() = default;
+    TreeNode(std::string name_, double branch_length_)
+        : name(std::move(name_)), branch_length(branch_length_) {}
+
+    void add_child(TreeNode child) { children.push_back(std::move(child)); }
+};
+
+// ノードの部分尤度ベクトル: 根が状態sだった場合に部分木が観測データを
+// 生成する確率を状態ごとに計算するボトムアップの動的計画法(枝刈り)
+std::array<double, 4> felsenstein_site_likelihood(
+    const TreeNode& node, int site,
+    const std::unordered_map<std::string, std::string>& sequences) {
+    if (node.children.empty()) {
+        char observed = sequences.at(node.name)[site];
+        std::array<double, 4> leaf{};
+        for (int s = 0; s < 4; s++) leaf[s] = (BASES[s] == observed ? 1.0 : 0.0);
+        return leaf;
+    }
+    std::array<double, 4> likelihood = {1.0, 1.0, 1.0, 1.0};
+    for (const TreeNode& child : node.children) {
+        auto child_l = felsenstein_site_likelihood(child, site, sequences);
+        auto p = jukes_cantor_transition(child.branch_length);
+        for (int s = 0; s < 4; s++) {
+            double sum = 0;
+            for (int s2 = 0; s2 < 4; s2++) sum += p[s][s2] * child_l[s2];
+            likelihood[s] *= sum;
+        }
+    }
+    return likelihood;
+}
+
+// 全サイトについての対数尤度の合計。サイト間は独立と仮定する
+double tree_log_likelihood(
+    const TreeNode& root,
+    const std::unordered_map<std::string, std::string>& sequences,
+    std::array<double, 4> base_freq = {0.25, 0.25, 0.25, 0.25}) {
+    int seq_len = static_cast<int>(sequences.begin()->second.size());
+    double log_l = 0.0;
+    for (int site = 0; site < seq_len; site++) {
+        auto root_l = felsenstein_site_likelihood(root, site, sequences);
+        double site_l = 0;
+        for (int s = 0; s < 4; s++) site_l += base_freq[s] * root_l[s];
+        log_l += site_l > 0 ? std::log(site_l)
+                            : -std::numeric_limits<double>::infinity();
+    }
+    return log_l;
+}
+```
+
+```rust
+use std::collections::HashMap;
+
+const BASES: [char; 4] = ['A', 'C', 'G', 'T'];
+
+// Jukes-Cantorモデル: 4状態が対称に置換すると仮定した最も単純な置換モデル
+// 枝の長さtから「同じ塩基のままである確率」「別の塩基に置換する確率」を計算する
+fn jukes_cantor_transition(t: f64, mu: f64) -> [[f64; 4]; 4] {
+    let p_same = 0.25 + 0.75 * (-4.0 * mu * t / 3.0).exp();
+    let p_diff = 0.25 - 0.25 * (-4.0 * mu * t / 3.0).exp();
+    let mut p = [[p_diff; 4]; 4];
+    for x in 0..4 {
+        p[x][x] = p_same;
+    }
+    p
+}
+
+struct TreeNode {
+    name: Option<String>, // 葉以外では None
+    branch_length: f64,
+    children: Vec<TreeNode>,
+}
+
+impl TreeNode {
+    fn new(name: Option<String>, branch_length: f64) -> Self {
+        TreeNode { name, branch_length, children: Vec::new() }
+    }
+
+    fn add_child(&mut self, child: TreeNode) {
+        self.children.push(child);
+    }
+}
+
+// ノードの部分尤度ベクトル: 根が状態sだった場合に部分木が観測データを
+// 生成する確率を状態ごとに計算するボトムアップの動的計画法(枝刈り)
+fn felsenstein_site_likelihood(
+    node: &TreeNode,
+    site: usize,
+    sequences: &HashMap<String, String>,
+) -> [f64; 4] {
+    if node.children.is_empty() {
+        let observed = sequences[node.name.as_ref().unwrap()].as_bytes()[site] as char;
+        let mut leaf = [0.0; 4];
+        for s in 0..4 {
+            leaf[s] = if BASES[s] == observed { 1.0 } else { 0.0 };
+        }
+        return leaf;
+    }
+    let mut likelihood = [1.0; 4];
+    for child in &node.children {
+        let child_l = felsenstein_site_likelihood(child, site, sequences);
+        let p = jukes_cantor_transition(child.branch_length, 1.0);
+        for s in 0..4 {
+            let sum: f64 = (0..4).map(|s2| p[s][s2] * child_l[s2]).sum();
+            likelihood[s] *= sum;
+        }
+    }
+    likelihood
+}
+
+// 全サイトについての対数尤度の合計。サイト間は独立と仮定する
+fn tree_log_likelihood(
+    root: &TreeNode,
+    sequences: &HashMap<String, String>,
+    base_freq: [f64; 4],
+) -> f64 {
+    let seq_len = sequences.values().next().unwrap().len();
+    let mut log_l = 0.0;
+    for site in 0..seq_len {
+        let root_l = felsenstein_site_likelihood(root, site, sequences);
+        let site_l: f64 = (0..4).map(|s| base_freq[s] * root_l[s]).sum();
+        log_l += if site_l > 0.0 { site_l.ln() } else { f64::NEG_INFINITY };
+    }
+    log_l
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+class TreeNode
+{
+    public string? Name;  // 葉以外では null
+    public double BranchLength;
+    public List<TreeNode> Children { get; } = new();
+
+    public TreeNode(string? name = null, double branchLength = 0.0)
+    {
+        Name = name;
+        BranchLength = branchLength;
+    }
+
+    public void AddChild(TreeNode child) => Children.Add(child);
+}
+
+static class Felsenstein
+{
+    private const string Bases = "ACGT";
+
+    // Jukes-Cantorモデル: 4状態が対称に置換すると仮定した最も単純な置換モデル
+    // 枝の長さtから「同じ塩基のままである確率」「別の塩基に置換する確率」を計算する
+    public static double[,] JukesCantorTransition(double t, double mu = 1.0)
+    {
+        double pSame = 0.25 + 0.75 * Math.Exp(-4 * mu * t / 3);
+        double pDiff = 0.25 - 0.25 * Math.Exp(-4 * mu * t / 3);
+        var p = new double[4, 4];
+        for (int x = 0; x < 4; x++)
+            for (int y = 0; y < 4; y++)
+                p[x, y] = x == y ? pSame : pDiff;
+        return p;
+    }
+
+    // ノードの部分尤度ベクトル: 根が状態sだった場合に部分木が観測データを
+    // 生成する確率を状態ごとに計算するボトムアップの動的計画法(枝刈り)
+    public static double[] FelsensteinSiteLikelihood(
+        TreeNode node, int site, Dictionary<string, string> sequences)
+    {
+        if (node.Children.Count == 0)
+        {
+            char observed = sequences[node.Name!][site];
+            return Enumerable.Range(0, 4)
+                .Select(s => Bases[s] == observed ? 1.0 : 0.0).ToArray();
+        }
+        var likelihood = new[] { 1.0, 1.0, 1.0, 1.0 };
+        foreach (TreeNode child in node.Children)
+        {
+            double[] childL = FelsensteinSiteLikelihood(child, site, sequences);
+            double[,] p = JukesCantorTransition(child.BranchLength);
+            for (int s = 0; s < 4; s++)
+            {
+                double sum = 0;
+                for (int s2 = 0; s2 < 4; s2++) sum += p[s, s2] * childL[s2];
+                likelihood[s] *= sum;
+            }
+        }
+        return likelihood;
+    }
+
+    // 全サイトについての対数尤度の合計。サイト間は独立と仮定する
+    public static double TreeLogLikelihood(
+        TreeNode root, Dictionary<string, string> sequences, double[]? baseFreq = null)
+    {
+        baseFreq ??= new[] { 0.25, 0.25, 0.25, 0.25 };
+        int seqLen = sequences.Values.First().Length;
+        double logL = 0.0;
+        for (int site = 0; site < seqLen; site++)
+        {
+            double[] rootL = FelsensteinSiteLikelihood(root, site, sequences);
+            double siteL = 0;
+            for (int s = 0; s < 4; s++) siteL += baseFreq[s] * rootL[s];
+            logL += siteL > 0 ? Math.Log(siteL) : double.NegativeInfinity;
+        }
+        return logL;
+    }
+}
+```

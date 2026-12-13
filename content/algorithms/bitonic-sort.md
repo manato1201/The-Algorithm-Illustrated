@@ -81,3 +81,84 @@ function bitonicSort(input: number[]): number[] {
 
 console.log(bitonicSort([7, 3, 6, 1, 8, 2, 5, 4])); // [1, 2, 3, 4, 5, 6, 7, 8]
 ```
+
+```cpp
+#include <cstddef>
+#include <stdexcept>
+#include <utility>
+#include <vector>
+
+template <typename T>
+std::vector<T> bitonic_sort(std::vector<T> a) {
+    std::size_t n = a.size();
+    if (n & (n - 1)) throw std::invalid_argument("長さは2のべき乗");
+    for (std::size_t k = 2; k <= n; k *= 2) {          // ブロックの長さ
+        for (std::size_t j = k / 2; j >= 1; j /= 2) {  // 比較する距離
+            for (std::size_t i = 0; i < n; i++) {
+                std::size_t l = i ^ j;                  // 相手の添字
+                if (l > i) {
+                    bool ascending = (i & k) == 0;
+                    if ((a[i] > a[l]) == ascending) std::swap(a[i], a[l]);
+                }
+            }
+            if (j == 1) break;
+        }
+    }
+    return a;
+}
+```
+
+```rust
+fn bitonic_sort<T: Ord + Copy>(input: &[T]) -> Vec<T> {
+    let n = input.len();
+    assert!(n == 0 || n.is_power_of_two(), "長さは2のべき乗");
+    let mut a = input.to_vec();
+    let mut k = 2;
+    while k <= n {
+        // ブロックの長さ
+        let mut j = k / 2;
+        while j >= 1 {
+            // 比較する距離
+            for i in 0..n {
+                let l = i ^ j; // 相手の添字
+                if l > i {
+                    let ascending = (i & k) == 0;
+                    if (a[i] > a[l]) == ascending {
+                        a.swap(i, l);
+                    }
+                }
+            }
+            j /= 2;
+        }
+        k *= 2;
+    }
+    a
+}
+```
+
+```csharp
+using System;
+
+static int[] BitonicSort(int[] input)
+{
+    int n = input.Length;
+    if ((n & (n - 1)) != 0) throw new ArgumentException("長さは2のべき乗");
+    var a = (int[])input.Clone();
+    for (int k = 2; k <= n; k *= 2)              // ブロックの長さ
+    {
+        for (int j = k / 2; j >= 1; j /= 2)      // 比較する距離
+        {
+            for (int i = 0; i < n; i++)
+            {
+                int l = i ^ j;                   // 相手の添字
+                if (l > i)
+                {
+                    bool ascending = (i & k) == 0;
+                    if ((a[i] > a[l]) == ascending) (a[i], a[l]) = (a[l], a[i]);
+                }
+            }
+        }
+    }
+    return a;
+}
+```

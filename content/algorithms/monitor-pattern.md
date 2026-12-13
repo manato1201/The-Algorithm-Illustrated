@@ -84,3 +84,130 @@ class BoundedBufferMonitor<T> {
   }
 }
 ```
+
+```cpp
+#include <condition_variable>
+#include <cstddef>
+#include <deque>
+#include <mutex>
+
+// モニタ: ロックと条件変数を1つのオブジェクトにカプセル化した有界バッファ。
+// 内部状態に触れるのはロック保持中だけ、という規律を構造で保証する。
+template <typename T>
+class BoundedBufferMonitor {
+    std::size_t capacity_;
+    std::deque<T> buffer_;
+    std::mutex lock_;
+    std::condition_variable notFull_;
+    std::condition_variable notEmpty_;
+
+public:
+    explicit BoundedBufferMonitor(std::size_t capacity) : capacity_(capacity) {}
+
+    void put(T item) {
+        std::unique_lock<std::mutex> guard(lock_);
+        notFull_.wait(guard, [&] { return buffer_.size() < capacity_; });
+        // waitは内部ロックを解放して待機し、起きたら取り直す
+        buffer_.push_back(item);
+        notEmpty_.notify_one();
+    }
+
+    T take() {
+        std::unique_lock<std::mutex> guard(lock_);
+        notEmpty_.wait(guard, [&] { return !buffer_.empty(); });
+        T item = buffer_.front();
+        buffer_.pop_front();
+        notFull_.notify_one();
+        return item;
+    }
+};
+```
+
+```rust
+use std::collections::VecDeque;
+use std::sync::{Condvar, Mutex};
+
+// モニタ: ロックと条件変数を1つのオブジェクトにカプセル化した有界バッファ。
+// 内部状態に触れるのはロック保持中だけ、という規律を型で保証する。
+pub struct BoundedBufferMonitor<T> {
+    capacity: usize,
+    buffer: Mutex<VecDeque<T>>,
+    not_full: Condvar,
+    not_empty: Condvar,
+}
+
+impl<T> BoundedBufferMonitor<T> {
+    pub fn new(capacity: usize) -> Self {
+        BoundedBufferMonitor {
+            capacity,
+            buffer: Mutex::new(VecDeque::new()),
+            not_full: Condvar::new(),
+            not_empty: Condvar::new(),
+        }
+    }
+
+    pub fn put(&self, item: T) {
+        let mut buffer = self.buffer.lock().unwrap();
+        while buffer.len() == self.capacity {
+            // wait: 内部ロックを解放して待機し、起きたら取り直す
+            buffer = self.not_full.wait(buffer).unwrap();
+        }
+        buffer.push_back(item);
+        self.not_empty.notify_one();
+    }
+
+    pub fn take(&self) -> T {
+        let mut buffer = self.buffer.lock().unwrap();
+        while buffer.is_empty() {
+            buffer = self.not_empty.wait(buffer).unwrap();
+        }
+        let item = buffer.pop_front().unwrap();
+        self.not_full.notify_one();
+        item
+    }
+}
+```
+
+```csharp
+using System.Collections.Generic;
+using System.Threading;
+
+// モニタ: ロックと条件変数を1つのオブジェクトにカプセル化した有界バッファ。
+// C#のMonitorは待機キューが1つなので、起床はPulseAllで全員に知らせ、
+// 各スレッドがwhileで条件を再確認する(Python版の2条件変数の代わり)。
+class BoundedBufferMonitor<T>
+{
+    private readonly int _capacity;
+    private readonly Queue<T> _buffer = new();
+    private readonly object _lock = new();
+
+    public BoundedBufferMonitor(int capacity) { _capacity = capacity; }
+
+    public void Put(T item)
+    {
+        lock (_lock)
+        {
+            while (_buffer.Count == _capacity)
+            {
+                Monitor.Wait(_lock); // 内部ロックを解放して待機
+            }
+            _buffer.Enqueue(item);
+            Monitor.PulseAll(_lock); // 待っている消費者を起こす
+        }
+    }
+
+    public T Take()
+    {
+        lock (_lock)
+        {
+            while (_buffer.Count == 0)
+            {
+                Monitor.Wait(_lock);
+            }
+            T item = _buffer.Dequeue();
+            Monitor.PulseAll(_lock); // 待っている生産者を起こす
+            return item;
+        }
+    }
+}
+```

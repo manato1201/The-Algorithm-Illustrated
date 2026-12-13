@@ -101,3 +101,155 @@ class VectorClock {
   }
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <vector>
+
+class VectorClock {
+public:
+    int processId;
+    std::vector<int> clock;
+
+    VectorClock(int processId, int numProcesses)
+        : processId(processId), clock(numProcesses, 0) {}
+
+    // 内部イベント、または送信直前に自分の要素だけを進める
+    std::vector<int> tick() {
+        clock[processId] += 1;
+        return clock;
+    }
+
+    // メッセージ送信: 自分の要素を進めて、現在のベクター全体を返す
+    std::vector<int> send() { return tick(); }
+
+    // メッセージ受信: 自分の要素を進めた上で、要素ごとの最大値を採用する
+    std::vector<int> receive(const std::vector<int>& incoming) {
+        clock[processId] += 1;
+        for (size_t i = 0; i < clock.size(); i++) {
+            clock[i] = std::max(clock[i], incoming[i]);
+        }
+        return clock;
+    }
+
+    // a が b より因果的に先行するか(a -> b)
+    static bool happenedBefore(const std::vector<int>& a, const std::vector<int>& b) {
+        bool allLte = true;
+        bool someLt = false;
+        for (size_t i = 0; i < std::min(a.size(), b.size()); i++) {
+            if (a[i] > b[i]) allLte = false;
+            if (a[i] < b[i]) someLt = true;
+        }
+        return allLte && someLt;
+    }
+
+    // a と b が因果的に無関係(並行)か
+    static bool isConcurrent(const std::vector<int>& a, const std::vector<int>& b) {
+        return !happenedBefore(a, b) && !happenedBefore(b, a);
+    }
+};
+```
+
+```rust
+pub struct VectorClock {
+    pub process_id: usize,
+    pub clock: Vec<i64>,
+}
+
+impl VectorClock {
+    pub fn new(process_id: usize, num_processes: usize) -> Self {
+        VectorClock {
+            process_id,
+            clock: vec![0; num_processes],
+        }
+    }
+
+    // 内部イベント、または送信直前に自分の要素だけを進める
+    pub fn tick(&mut self) -> Vec<i64> {
+        self.clock[self.process_id] += 1;
+        self.clock.clone()
+    }
+
+    // メッセージ送信: 自分の要素を進めて、現在のベクター全体を返す
+    pub fn send(&mut self) -> Vec<i64> {
+        self.tick()
+    }
+
+    // メッセージ受信: 自分の要素を進めた上で、要素ごとの最大値を採用する
+    pub fn receive(&mut self, incoming: &[i64]) -> Vec<i64> {
+        self.clock[self.process_id] += 1;
+        for i in 0..self.clock.len() {
+            self.clock[i] = self.clock[i].max(incoming[i]);
+        }
+        self.clock.clone()
+    }
+
+    // a が b より因果的に先行するか(a -> b)
+    pub fn happened_before(a: &[i64], b: &[i64]) -> bool {
+        let all_lte = a.iter().zip(b).all(|(x, y)| x <= y);
+        let some_lt = a.iter().zip(b).any(|(x, y)| x < y);
+        all_lte && some_lt
+    }
+
+    // a と b が因果的に無関係(並行)か
+    pub fn is_concurrent(a: &[i64], b: &[i64]) -> bool {
+        !Self::happened_before(a, b) && !Self::happened_before(b, a)
+    }
+}
+```
+
+```csharp
+using System;
+
+class VectorClock
+{
+    public int ProcessId { get; }
+    public int[] Clock { get; private set; }
+
+    public VectorClock(int processId, int numProcesses)
+    {
+        ProcessId = processId;
+        Clock = new int[numProcesses];
+    }
+
+    // 内部イベント、または送信直前に自分の要素だけを進める
+    public int[] Tick()
+    {
+        Clock[ProcessId] += 1;
+        return (int[])Clock.Clone();
+    }
+
+    // メッセージ送信: 自分の要素を進めて、現在のベクター全体を返す
+    public int[] Send() => Tick();
+
+    // メッセージ受信: 自分の要素を進めた上で、要素ごとの最大値を採用する
+    public int[] Receive(int[] incoming)
+    {
+        Clock[ProcessId] += 1;
+        for (int i = 0; i < Clock.Length; i++)
+        {
+            Clock[i] = Math.Max(Clock[i], incoming[i]);
+        }
+        return (int[])Clock.Clone();
+    }
+
+    // a が b より因果的に先行するか(a -> b)
+    public static bool HappenedBefore(int[] a, int[] b)
+    {
+        bool allLte = true;
+        bool someLt = false;
+        for (int i = 0; i < Math.Min(a.Length, b.Length); i++)
+        {
+            if (a[i] > b[i]) allLte = false;
+            if (a[i] < b[i]) someLt = true;
+        }
+        return allLte && someLt;
+    }
+
+    // a と b が因果的に無関係(並行)か
+    public static bool IsConcurrent(int[] a, int[] b)
+    {
+        return !HappenedBefore(a, b) && !HappenedBefore(b, a);
+    }
+}
+```

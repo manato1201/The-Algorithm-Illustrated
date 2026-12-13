@@ -96,3 +96,108 @@ function rombergIntegration(
 // f(x) = x^2 を [0, 4] で積分する(真値は 64/3 ≈ 21.333)
 const result = rombergIntegration((x) => x ** 2, 0, 4);
 ```
+
+```cpp
+#include <cmath>
+#include <functional>
+#include <vector>
+
+double romberg_integration(const std::function<double(double)>& f, double a,
+                           double b, int max_steps = 6, double tol = 1e-10) {
+    std::vector<std::vector<double>> r(max_steps,
+                                       std::vector<double>(max_steps, 0.0));
+    double h = b - a;
+    r[0][0] = h / 2 * (f(a) + f(b));
+
+    for (int k = 1; k < max_steps; k++) {
+        h /= 2;
+        // 新しく追加された中点だけを評価して台形則を更新する
+        double total = 0.0;
+        int count = 1 << (k - 1);
+        for (int i = 1; i <= count; i++) total += f(a + (2 * i - 1) * h);
+        r[k][0] = r[k - 1][0] / 2 + h * total;
+
+        for (int j = 1; j <= k; j++) {
+            r[k][j] = r[k][j - 1] +
+                      (r[k][j - 1] - r[k - 1][j - 1]) / (std::pow(4, j) - 1);
+        }
+
+        if (std::abs(r[k][k] - r[k - 1][k - 1]) < tol) return r[k][k];
+    }
+    return r[max_steps - 1][max_steps - 1];
+}
+
+// f(x) = x^2 を [0, 4] で積分する(真値は 64/3 ≈ 21.333)
+// double result = romberg_integration([](double x) { return x * x; }, 0, 4);
+```
+
+```rust
+fn romberg_integration<F: Fn(f64) -> f64>(
+    f: F,
+    a: f64,
+    b: f64,
+    max_steps: usize,
+    tol: f64,
+) -> f64 {
+    let mut r = vec![vec![0.0; max_steps]; max_steps];
+    let mut h = b - a;
+    r[0][0] = h / 2.0 * (f(a) + f(b));
+
+    for k in 1..max_steps {
+        h /= 2.0;
+        // 新しく追加された中点だけを評価して台形則を更新する
+        let mut total = 0.0;
+        for i in 1..=(1usize << (k - 1)) {
+            total += f(a + (2 * i - 1) as f64 * h);
+        }
+        r[k][0] = r[k - 1][0] / 2.0 + h * total;
+
+        for j in 1..=k {
+            r[k][j] = r[k][j - 1]
+                + (r[k][j - 1] - r[k - 1][j - 1]) / (4f64.powi(j as i32) - 1.0);
+        }
+
+        if (r[k][k] - r[k - 1][k - 1]).abs() < tol {
+            return r[k][k];
+        }
+    }
+    r[max_steps - 1][max_steps - 1]
+}
+
+// f(x) = x^2 を [0, 4] で積分する(真値は 64/3 ≈ 21.333)
+// let result = romberg_integration(|x| x * x, 0.0, 4.0, 6, 1e-10);
+```
+
+```csharp
+using System;
+
+static double RombergIntegration(Func<double, double> f, double a, double b,
+    int maxSteps = 6, double tol = 1e-10)
+{
+    var r = new double[maxSteps, maxSteps];
+    double h = b - a;
+    r[0, 0] = h / 2 * (f(a) + f(b));
+
+    for (int k = 1; k < maxSteps; k++)
+    {
+        h /= 2;
+        // 新しく追加された中点だけを評価して台形則を更新する
+        double total = 0;
+        int count = 1 << (k - 1);
+        for (int i = 1; i <= count; i++) total += f(a + (2 * i - 1) * h);
+        r[k, 0] = r[k - 1, 0] / 2 + h * total;
+
+        for (int j = 1; j <= k; j++)
+        {
+            r[k, j] = r[k, j - 1]
+                + (r[k, j - 1] - r[k - 1, j - 1]) / (Math.Pow(4, j) - 1);
+        }
+
+        if (Math.Abs(r[k, k] - r[k - 1, k - 1]) < tol) return r[k, k];
+    }
+    return r[maxSteps - 1, maxSteps - 1];
+}
+
+// f(x) = x^2 を [0, 4] で積分する(真値は 64/3 ≈ 21.333)
+// double result = RombergIntegration(x => x * x, 0, 4);
+```

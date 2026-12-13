@@ -195,3 +195,350 @@ function graspKnapsack(
   return bestSolution;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <vector>
+
+struct Item {
+    double weight;
+    double value;
+};
+
+// 固定シードの小さな乱数(線形合同法)
+struct Rng {
+    uint32_t state;
+    explicit Rng(uint32_t seed) : state(seed) {}
+    double next() {
+        state = state * 1664525u + 1013904223u;
+        return state / 4294967296.0;
+    }
+    int choice_index(int n) { return (int)(next() * n); }
+};
+
+// RCL(制限候補リスト)からランダムに選びながら貪欲に解を構築する
+std::vector<int> greedy_randomized_construction(
+    const std::vector<Item>& items, double capacity, double alpha, Rng& rng) {
+    std::vector<int> selected;
+    double remaining_capacity = capacity;
+    std::vector<int> candidates;
+    for (int i = 0; i < (int)items.size(); i++) candidates.push_back(i);
+
+    while (!candidates.empty()) {
+        std::vector<int> feasible;
+        for (int i : candidates)
+            if (items[i].weight <= remaining_capacity) feasible.push_back(i);
+        if (feasible.empty()) break;
+        double best_ratio = -1e100, worst_ratio = 1e100;
+        for (int i : feasible) {
+            double ratio = items[i].value / items[i].weight;
+            best_ratio = std::max(best_ratio, ratio);
+            worst_ratio = std::min(worst_ratio, ratio);
+        }
+        double threshold = best_ratio - alpha * (best_ratio - worst_ratio);
+        std::vector<int> rcl;
+        for (int i : feasible)
+            if (items[i].value / items[i].weight >= threshold) rcl.push_back(i);
+
+        int chosen = rcl[rng.choice_index((int)rcl.size())];
+        selected.push_back(chosen);
+        remaining_capacity -= items[chosen].weight;
+        candidates.erase(std::remove(candidates.begin(), candidates.end(), chosen),
+                         candidates.end());
+    }
+    return selected;
+}
+
+// 1品目だけ入れ替える(1-swap)近傍で局所探索する
+std::vector<int> local_search(const std::vector<Item>& items, double capacity,
+                              const std::vector<int>& solution) {
+    std::vector<bool> selected(items.size(), false);
+    for (int i : solution) selected[i] = true;
+    bool improved = true;
+    while (improved) {
+        improved = false;
+        double weight = 0.0, value = 0.0;
+        for (int i = 0; i < (int)items.size(); i++)
+            if (selected[i]) {
+                weight += items[i].weight;
+                value += items[i].value;
+            }
+        for (int out_i = 0; out_i < (int)items.size() && !improved; out_i++) {
+            if (!selected[out_i]) continue;
+            for (int in_i = 0; in_i < (int)items.size(); in_i++) {
+                if (selected[in_i]) continue;
+                double new_weight = weight - items[out_i].weight + items[in_i].weight;
+                double new_value = value - items[out_i].value + items[in_i].value;
+                if (new_weight <= capacity && new_value > value) {
+                    selected[out_i] = false;
+                    selected[in_i] = true;
+                    improved = true;
+                    break;
+                }
+            }
+        }
+    }
+    std::vector<int> result;
+    for (int i = 0; i < (int)items.size(); i++)
+        if (selected[i]) result.push_back(i);
+    return result;
+}
+
+std::vector<int> grasp_knapsack(const std::vector<Item>& items, double capacity,
+                                double alpha = 0.3, int max_iterations = 100,
+                                uint32_t seed = 1) {
+    Rng rng(seed);
+    std::vector<int> best_solution;
+    double best_value = 0.0;
+    for (int iter = 0; iter < max_iterations; iter++) {
+        auto constructed = greedy_randomized_construction(items, capacity, alpha, rng);
+        auto refined = local_search(items, capacity, constructed);
+        double value = 0.0;
+        for (int i : refined) value += items[i].value;
+        if (value > best_value) {
+            best_solution = refined;
+            best_value = value;
+        }
+    }
+    return best_solution;
+}
+```
+
+```rust
+#[derive(Clone, Copy)]
+struct Item {
+    weight: f64,
+    value: f64,
+}
+
+// 固定シードの小さな乱数(線形合同法)
+struct Rng {
+    state: u32,
+}
+
+impl Rng {
+    fn new(seed: u32) -> Self { Rng { state: seed } }
+    fn next(&mut self) -> f64 {
+        self.state = self.state.wrapping_mul(1664525).wrapping_add(1013904223);
+        self.state as f64 / 4294967296.0
+    }
+    fn choice_index(&mut self, n: usize) -> usize {
+        (self.next() * n as f64) as usize
+    }
+}
+
+// RCL(制限候補リスト)からランダムに選びながら貪欲に解を構築する
+fn greedy_randomized_construction(
+    items: &[Item],
+    capacity: f64,
+    alpha: f64,
+    rng: &mut Rng,
+) -> Vec<usize> {
+    let mut selected = Vec::new();
+    let mut remaining_capacity = capacity;
+    let mut candidates: Vec<usize> = (0..items.len()).collect();
+
+    while !candidates.is_empty() {
+        let feasible: Vec<usize> = candidates
+            .iter()
+            .copied()
+            .filter(|&i| items[i].weight <= remaining_capacity)
+            .collect();
+        if feasible.is_empty() { break; }
+        let ratio = |i: usize| items[i].value / items[i].weight;
+        let best_ratio = feasible.iter().map(|&i| ratio(i)).fold(f64::MIN, f64::max);
+        let worst_ratio = feasible.iter().map(|&i| ratio(i)).fold(f64::MAX, f64::min);
+        let threshold = best_ratio - alpha * (best_ratio - worst_ratio);
+        let rcl: Vec<usize> = feasible
+            .into_iter()
+            .filter(|&i| ratio(i) >= threshold)
+            .collect();
+
+        let chosen = rcl[rng.choice_index(rcl.len())];
+        selected.push(chosen);
+        remaining_capacity -= items[chosen].weight;
+        candidates.retain(|&i| i != chosen);
+    }
+    selected
+}
+
+// 1品目だけ入れ替える(1-swap)近傍で局所探索する
+fn local_search(items: &[Item], capacity: f64, solution: &[usize]) -> Vec<usize> {
+    let mut selected = vec![false; items.len()];
+    for &i in solution { selected[i] = true; }
+    let mut improved = true;
+    while improved {
+        improved = false;
+        let (mut weight, mut value) = (0.0, 0.0);
+        for i in 0..items.len() {
+            if selected[i] {
+                weight += items[i].weight;
+                value += items[i].value;
+            }
+        }
+        'outer: for out_i in 0..items.len() {
+            if !selected[out_i] {
+                continue;
+            }
+            for in_i in 0..items.len() {
+                if selected[in_i] {
+                    continue;
+                }
+                let new_weight = weight - items[out_i].weight + items[in_i].weight;
+                let new_value = value - items[out_i].value + items[in_i].value;
+                if new_weight <= capacity && new_value > value {
+                    selected[out_i] = false;
+                    selected[in_i] = true;
+                    improved = true;
+                    break 'outer;
+                }
+            }
+        }
+    }
+    (0..items.len()).filter(|&i| selected[i]).collect()
+}
+
+fn grasp_knapsack(
+    items: &[Item],
+    capacity: f64,
+    alpha: f64,
+    max_iterations: usize,
+    seed: u32,
+) -> Vec<usize> {
+    let mut rng = Rng::new(seed);
+    let mut best_solution: Vec<usize> = Vec::new();
+    let mut best_value = 0.0;
+    for _ in 0..max_iterations {
+        let constructed = greedy_randomized_construction(items, capacity, alpha, &mut rng);
+        let refined = local_search(items, capacity, &constructed);
+        let value: f64 = refined.iter().map(|&i| items[i].value).sum();
+        if value > best_value {
+            best_solution = refined;
+            best_value = value;
+        }
+    }
+    best_solution
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+class Item
+{
+    public double Weight;
+    public double Value;
+    public Item(double weight, double value) { Weight = weight; Value = value; }
+}
+// 固定シードの小さな乱数(線形合同法)
+class Rng
+{
+    private uint _state;
+    public Rng(uint seed) { _state = seed; }
+    public double Next()
+    {
+        _state = _state * 1664525u + 1013904223u;
+        return _state / 4294967296.0;
+    }
+    public int ChoiceIndex(int n) { return (int)(Next() * n); }
+}
+static class GraspExample
+{
+    // RCL(制限候補リスト)からランダムに選びながら貪欲に解を構築する
+    public static List<int> GreedyRandomizedConstruction(
+        List<Item> items, double capacity, double alpha, Rng rng)
+    {
+        var selected = new List<int>();
+        double remainingCapacity = capacity;
+        var candidates = new List<int>();
+        for (int i = 0; i < items.Count; i++) candidates.Add(i);
+
+        while (candidates.Count > 0)
+        {
+            var feasible = candidates.FindAll(i => items[i].Weight <= remainingCapacity);
+            if (feasible.Count == 0) break;
+            double bestRatio = double.MinValue, worstRatio = double.MaxValue;
+            foreach (int i in feasible)
+            {
+                double ratio = items[i].Value / items[i].Weight;
+                bestRatio = Math.Max(bestRatio, ratio);
+                worstRatio = Math.Min(worstRatio, ratio);
+            }
+            double threshold = bestRatio - alpha * (bestRatio - worstRatio);
+            var rcl = feasible.FindAll(
+                i => items[i].Value / items[i].Weight >= threshold);
+
+            int chosen = rcl[rng.ChoiceIndex(rcl.Count)];
+            selected.Add(chosen);
+            remainingCapacity -= items[chosen].Weight;
+            candidates.Remove(chosen);
+        }
+        return selected;
+    }
+
+    // 1品目だけ入れ替える(1-swap)近傍で局所探索する
+    public static List<int> LocalSearch(
+        List<Item> items, double capacity, List<int> solution)
+    {
+        var selected = new bool[items.Count];
+        foreach (int i in solution) selected[i] = true;
+        bool improved = true;
+        while (improved)
+        {
+            improved = false;
+            double weight = 0.0, value = 0.0;
+            for (int i = 0; i < items.Count; i++)
+                if (selected[i])
+                {
+                    weight += items[i].Weight;
+                    value += items[i].Value;
+                }
+            for (int outI = 0; outI < items.Count && !improved; outI++)
+            {
+                if (!selected[outI]) continue;
+                for (int inI = 0; inI < items.Count; inI++)
+                {
+                    if (selected[inI]) continue;
+                    double newWeight = weight - items[outI].Weight + items[inI].Weight;
+                    double newValue = value - items[outI].Value + items[inI].Value;
+                    if (newWeight <= capacity && newValue > value)
+                    {
+                        selected[outI] = false;
+                        selected[inI] = true;
+                        improved = true;
+                        break;
+                    }
+                }
+            }
+        }
+        var result = new List<int>();
+        for (int i = 0; i < items.Count; i++)
+            if (selected[i]) result.Add(i);
+        return result;
+    }
+
+    public static List<int> GraspKnapsack(
+        List<Item> items, double capacity, double alpha = 0.3,
+        int maxIterations = 100, uint seed = 1)
+    {
+        var rng = new Rng(seed);
+        var bestSolution = new List<int>();
+        double bestValue = 0.0;
+        for (int iter = 0; iter < maxIterations; iter++)
+        {
+            var constructed = GreedyRandomizedConstruction(items, capacity, alpha, rng);
+            var refined = LocalSearch(items, capacity, constructed);
+            double value = 0.0;
+            foreach (int i in refined) value += items[i].Value;
+            if (value > bestValue)
+            {
+                bestSolution = refined;
+                bestValue = value;
+            }
+        }
+        return bestSolution;
+    }
+}
+```

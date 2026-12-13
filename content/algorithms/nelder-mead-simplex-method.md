@@ -161,3 +161,236 @@ const result = nelderMead(rosenbrock, [
   [0.0, 1.2],
 ]);
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <vector>
+
+using Point = std::vector<double>;
+
+double rosenbrock(const Point& p) {
+    double x = p[0], y = p[1];
+    return (1 - x) * (1 - x) + 100 * (y - x * x) * (y - x * x);
+}
+
+Point nelder_mead(const std::function<double(const Point&)>& f,
+                  std::vector<Point> simplex,
+                  double alpha = 1.0,  // 反射
+                  double gamma = 2.0,  // 拡大
+                  double rho = 0.5,    // 収縮
+                  double sigma = 0.5,  // 縮小
+                  int max_iterations = 500,
+                  double tol = 1e-8) {
+    int n = static_cast<int>(simplex.size()) - 1;
+
+    for (int iter = 0; iter < max_iterations; iter++) {
+        std::stable_sort(simplex.begin(), simplex.end(),
+                         [&](const Point& a, const Point& b) { return f(a) < f(b); });
+        Point best = simplex[0];
+        Point worst = simplex.back();
+        Point second_worst = simplex[simplex.size() - 2];
+
+        if (std::abs(f(worst) - f(best)) < tol) break;
+
+        Point centroid(n, 0.0);
+        for (int i = 0; i < n; i++) {
+            for (int k = 0; k < n; k++) centroid[i] += simplex[k][i];
+            centroid[i] /= n;
+        }
+
+        // 反射
+        Point reflected(n);
+        for (int i = 0; i < n; i++) reflected[i] = centroid[i] + alpha * (centroid[i] - worst[i]);
+        double f_reflected = f(reflected);
+
+        if (f(best) <= f_reflected && f_reflected < f(second_worst)) {
+            simplex.back() = reflected;
+        } else if (f_reflected < f(best)) {
+            // 拡大
+            Point expanded(n);
+            for (int i = 0; i < n; i++) expanded[i] = centroid[i] + gamma * (reflected[i] - centroid[i]);
+            simplex.back() = (f(expanded) < f_reflected) ? expanded : reflected;
+        } else {
+            // 収縮
+            Point contracted(n);
+            for (int i = 0; i < n; i++) contracted[i] = centroid[i] + rho * (worst[i] - centroid[i]);
+            if (f(contracted) < f(worst)) {
+                simplex.back() = contracted;
+            } else {
+                // 縮小
+                for (size_t k = 1; k < simplex.size(); k++) {
+                    for (int i = 0; i < n; i++)
+                        simplex[k][i] = best[i] + sigma * (simplex[k][i] - best[i]);
+                }
+            }
+        }
+    }
+
+    std::stable_sort(simplex.begin(), simplex.end(),
+                     [&](const Point& a, const Point& b) { return f(a) < f(b); });
+    return simplex[0];
+}
+```
+
+```rust
+fn rosenbrock(p: &[f64]) -> f64 {
+    let (x, y) = (p[0], p[1]);
+    (1.0 - x) * (1.0 - x) + 100.0 * (y - x * x) * (y - x * x)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn nelder_mead<F: Fn(&[f64]) -> f64>(
+    f: F,
+    initial_simplex: Vec<Vec<f64>>,
+    alpha: f64, // 反射
+    gamma: f64, // 拡大
+    rho: f64,   // 収縮
+    sigma: f64, // 縮小
+    max_iterations: usize,
+    tol: f64,
+) -> Vec<f64> {
+    let mut simplex = initial_simplex;
+    let n = simplex.len() - 1;
+
+    for _ in 0..max_iterations {
+        simplex.sort_by(|a, b| f(a).partial_cmp(&f(b)).unwrap());
+        let best = simplex[0].clone();
+        let worst = simplex[simplex.len() - 1].clone();
+        let second_worst = simplex[simplex.len() - 2].clone();
+
+        if (f(&worst) - f(&best)).abs() < tol {
+            break;
+        }
+
+        let centroid: Vec<f64> = (0..n)
+            .map(|i| simplex[..n].iter().map(|p| p[i]).sum::<f64>() / n as f64)
+            .collect();
+
+        // 反射
+        let reflected: Vec<f64> = (0..n)
+            .map(|i| centroid[i] + alpha * (centroid[i] - worst[i]))
+            .collect();
+        let f_reflected = f(&reflected);
+
+        if f(&best) <= f_reflected && f_reflected < f(&second_worst) {
+            *simplex.last_mut().unwrap() = reflected;
+        } else if f_reflected < f(&best) {
+            // 拡大
+            let expanded: Vec<f64> = (0..n)
+                .map(|i| centroid[i] + gamma * (reflected[i] - centroid[i]))
+                .collect();
+            *simplex.last_mut().unwrap() = if f(&expanded) < f_reflected {
+                expanded
+            } else {
+                reflected
+            };
+        } else {
+            // 収縮
+            let contracted: Vec<f64> = (0..n)
+                .map(|i| centroid[i] + rho * (worst[i] - centroid[i]))
+                .collect();
+            if f(&contracted) < f(&worst) {
+                *simplex.last_mut().unwrap() = contracted;
+            } else {
+                // 縮小
+                for p in simplex.iter_mut().skip(1) {
+                    for i in 0..n {
+                        p[i] = best[i] + sigma * (p[i] - best[i]);
+                    }
+                }
+            }
+        }
+    }
+
+    simplex.sort_by(|a, b| f(a).partial_cmp(&f(b)).unwrap());
+    simplex[0].clone()
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+static class NelderMeadSimplexMethod
+{
+    public static double Rosenbrock(double[] p)
+    {
+        double x = p[0], y = p[1];
+        return (1 - x) * (1 - x) + 100 * (y - x * x) * (y - x * x);
+    }
+
+    public static double[] Search(
+        Func<double[], double> f,
+        List<double[]> initialSimplex,
+        double alpha = 1.0, // 反射
+        double gamma = 2.0, // 拡大
+        double rho = 0.5,   // 収縮
+        double sigma = 0.5, // 縮小
+        int maxIterations = 500,
+        double tol = 1e-8)
+    {
+        var simplex = initialSimplex.Select(p => (double[])p.Clone()).ToList();
+        int n = simplex.Count - 1;
+
+        for (int iter = 0; iter < maxIterations; iter++)
+        {
+            simplex = simplex.OrderBy(p => f(p)).ToList();
+            var best = simplex[0];
+            var worst = simplex[simplex.Count - 1];
+            var secondWorst = simplex[simplex.Count - 2];
+
+            if (Math.Abs(f(worst) - f(best)) < tol) break;
+
+            var centroid = new double[n];
+            for (int i = 0; i < n; i++)
+            {
+                for (int k = 0; k < n; k++) centroid[i] += simplex[k][i];
+                centroid[i] /= n;
+            }
+
+            // 反射
+            var reflected = new double[n];
+            for (int i = 0; i < n; i++)
+                reflected[i] = centroid[i] + alpha * (centroid[i] - worst[i]);
+            double fReflected = f(reflected);
+
+            if (f(best) <= fReflected && fReflected < f(secondWorst))
+            {
+                simplex[simplex.Count - 1] = reflected;
+            }
+            else if (fReflected < f(best))
+            {
+                // 拡大
+                var expanded = new double[n];
+                for (int i = 0; i < n; i++)
+                    expanded[i] = centroid[i] + gamma * (reflected[i] - centroid[i]);
+                simplex[simplex.Count - 1] = f(expanded) < fReflected ? expanded : reflected;
+            }
+            else
+            {
+                // 収縮
+                var contracted = new double[n];
+                for (int i = 0; i < n; i++)
+                    contracted[i] = centroid[i] + rho * (worst[i] - centroid[i]);
+                if (f(contracted) < f(worst))
+                {
+                    simplex[simplex.Count - 1] = contracted;
+                }
+                else
+                {
+                    // 縮小
+                    for (int k = 1; k < simplex.Count; k++)
+                        for (int i = 0; i < n; i++)
+                            simplex[k][i] = best[i] + sigma * (simplex[k][i] - best[i]);
+                }
+            }
+        }
+
+        simplex = simplex.OrderBy(p => f(p)).ToList();
+        return simplex[0];
+    }
+}
+```

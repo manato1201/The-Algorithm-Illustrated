@@ -109,3 +109,109 @@ console.log(Array.from({ length: 5 }, () => gen.nextU64()));
 const xoshiroState = expandSeedToState(42n, 4);
 console.log(xoshiroState);
 ```
+
+```cpp
+#include <cstdint>
+#include <vector>
+
+class SplitMix64 {
+public:
+    explicit SplitMix64(uint64_t seed) : state_(seed) {}
+
+    uint64_t nextU64() {
+        state_ += 0x9E3779B97F4A7C15ULL;
+        uint64_t z = state_;
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+        return z ^ (z >> 31);
+    }
+
+    // [0, 1)の浮動小数点乱数を返す
+    double nextFloat() {
+        return (nextU64() >> 11) * (1.0 / (1ULL << 53));
+    }
+
+private:
+    uint64_t state_;
+};
+
+// 1個のシードから、他の生成器(Xoshiro256**など)向けにcount個の初期状態を展開する
+std::vector<uint64_t> expandSeedToState(uint64_t seed, int count) {
+    SplitMix64 gen(seed);
+    std::vector<uint64_t> state;
+    for (int i = 0; i < count; i++) state.push_back(gen.nextU64());
+    return state;
+}
+```
+
+```rust
+struct SplitMix64 {
+    state: u64,
+}
+
+impl SplitMix64 {
+    fn new(seed: u64) -> Self {
+        SplitMix64 { state: seed }
+    }
+
+    fn next_u64(&mut self) -> u64 {
+        self.state = self.state.wrapping_add(0x9E3779B97F4A7C15);
+        let mut z = self.state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58476D1CE4E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D049BB133111EB);
+        z ^ (z >> 31)
+    }
+
+    // [0, 1)の浮動小数点乱数を返す
+    fn next_float(&mut self) -> f64 {
+        (self.next_u64() >> 11) as f64 * (1.0 / (1u64 << 53) as f64)
+    }
+}
+
+// 1個のシードから、他の生成器(Xoshiro256**など)向けにcount個の初期状態を展開する
+fn expand_seed_to_state(seed: u64, count: usize) -> Vec<u64> {
+    let mut gen = SplitMix64::new(seed);
+    (0..count).map(|_| gen.next_u64()).collect()
+}
+```
+
+```csharp
+using System.Collections.Generic;
+
+class SplitMix64
+{
+    private ulong _state;
+
+    public SplitMix64(ulong seed)
+    {
+        _state = seed;
+    }
+
+    public ulong NextU64()
+    {
+        unchecked
+        {
+            _state += 0x9E3779B97F4A7C15UL;
+            ulong z = _state;
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+            z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+            return z ^ (z >> 31);
+        }
+    }
+
+    // [0, 1)の浮動小数点乱数を返す
+    public double NextFloat()
+    {
+        return (NextU64() >> 11) * (1.0 / (1UL << 53));
+    }
+}
+
+// 1個のシードから、他の生成器(Xoshiro256**など)向けにcount個の初期状態を展開する
+static List<ulong> ExpandSeedToState(ulong seed, int count)
+{
+    var gen = new SplitMix64(seed);
+    var state = new List<ulong>();
+    for (int i = 0; i < count; i++) state.Add(gen.NextU64());
+    return state;
+}
+```

@@ -116,3 +116,137 @@ function briansBrainStep(grid: number[][]): number[][] {
   return next;
 }
 ```
+
+```cpp
+#include <vector>
+
+const int OFF = 0;
+const int ON = 1;
+const int DYING = 2;
+
+std::vector<std::vector<int>> brians_brain_step(
+    const std::vector<std::vector<int>>& grid) {
+    int rows = static_cast<int>(grid.size());
+    int cols = rows > 0 ? static_cast<int>(grid[0].size()) : 0;
+    std::vector<std::vector<int>> next_grid(rows, std::vector<int>(cols, OFF));
+
+    for (int r = 0; r < rows; r++) {
+        for (int c = 0; c < cols; c++) {
+            int cell = grid[r][c];
+            if (cell == ON) {
+                next_grid[r][c] = DYING;
+            } else if (cell == DYING) {
+                next_grid[r][c] = OFF;
+            } else {  // OFF
+                int on_neighbors = 0;
+                for (int dr = -1; dr <= 1; dr++) {
+                    for (int dc = -1; dc <= 1; dc++) {
+                        if (dr == 0 && dc == 0) continue;
+                        int nr = r + dr, nc = c + dc;
+                        if (0 <= nr && nr < rows && 0 <= nc && nc < cols &&
+                            grid[nr][nc] == ON) {
+                            on_neighbors += 1;
+                        }
+                    }
+                }
+                next_grid[r][c] = on_neighbors == 2 ? ON : OFF;
+            }
+        }
+    }
+    return next_grid;
+}
+```
+
+```rust
+const OFF: i32 = 0;
+const ON: i32 = 1;
+const DYING: i32 = 2;
+
+fn brians_brain_step(grid: &[Vec<i32>]) -> Vec<Vec<i32>> {
+    let rows = grid.len();
+    let cols = if rows > 0 { grid[0].len() } else { 0 };
+    let mut next_grid = vec![vec![OFF; cols]; rows];
+
+    for r in 0..rows {
+        for c in 0..cols {
+            let cell = grid[r][c];
+            if cell == ON {
+                next_grid[r][c] = DYING;
+            } else if cell == DYING {
+                next_grid[r][c] = OFF;
+            } else {
+                // OFF
+                let mut on_neighbors = 0;
+                for dr in -1..=1isize {
+                    for dc in -1..=1isize {
+                        if dr == 0 && dc == 0 {
+                            continue;
+                        }
+                        let nr = r as isize + dr;
+                        let nc = c as isize + dc;
+                        if nr >= 0
+                            && (nr as usize) < rows
+                            && nc >= 0
+                            && (nc as usize) < cols
+                            && grid[nr as usize][nc as usize] == ON
+                        {
+                            on_neighbors += 1;
+                        }
+                    }
+                }
+                next_grid[r][c] = if on_neighbors == 2 { ON } else { OFF };
+            }
+        }
+    }
+    next_grid
+}
+```
+
+```csharp
+const int Off = 0;
+const int On = 1;
+const int Dying = 2;
+
+static int[][] BriansBrainStep(int[][] grid)
+{
+    int rows = grid.Length;
+    int cols = rows > 0 ? grid[0].Length : 0;
+    var next = new int[rows][];
+    for (int r = 0; r < rows; r++) next[r] = new int[cols];
+
+    for (int r = 0; r < rows; r++)
+    {
+        for (int c = 0; c < cols; c++)
+        {
+            int cell = grid[r][c];
+            if (cell == On)
+            {
+                next[r][c] = Dying;
+            }
+            else if (cell == Dying)
+            {
+                next[r][c] = Off;
+            }
+            else // Off
+            {
+                int onNeighbors = 0;
+                for (int dr = -1; dr <= 1; dr++)
+                {
+                    for (int dc = -1; dc <= 1; dc++)
+                    {
+                        if (dr == 0 && dc == 0) continue;
+                        int nr = r + dr, nc = c + dc;
+                        if (0 <= nr && nr < rows && 0 <= nc && nc < cols &&
+                            grid[nr][nc] == On)
+                        {
+                            onNeighbors += 1;
+                        }
+                    }
+                }
+                next[r][c] = onNeighbors == 2 ? On : Off;
+            }
+        }
+    }
+    return next;
+}
+```

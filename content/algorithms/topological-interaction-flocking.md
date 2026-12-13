@@ -125,3 +125,177 @@ function topologicalFlockingStep(
   return { positions: newPositions, velocities: newVelocities };
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <utility>
+#include <vector>
+
+using Vec2 = std::pair<double, double>;
+
+std::vector<int> k_nearest_indices(const std::vector<Vec2>& positions, int i, int k) {
+    std::vector<std::pair<int, double>> others;
+    for (int j = 0; j < static_cast<int>(positions.size()); j++) {
+        if (j == i) continue;
+        double dx = positions[i].first - positions[j].first;
+        double dy = positions[i].second - positions[j].second;
+        others.push_back({j, std::hypot(dx, dy)});
+    }
+    std::stable_sort(others.begin(), others.end(),
+                     [](const auto& a, const auto& b) { return a.second < b.second; });
+    std::vector<int> result;
+    for (int t = 0; t < k && t < static_cast<int>(others.size()); t++)
+        result.push_back(others[t].first);
+    return result;
+}
+
+std::pair<std::vector<Vec2>, std::vector<Vec2>> topological_flocking_step(
+    const std::vector<Vec2>& positions, const std::vector<Vec2>& velocities,
+    int k = 7, double speed = 0.05, double align_strength = 0.1) {
+    int n = static_cast<int>(positions.size());
+    std::vector<Vec2> new_velocities;
+
+    for (int i = 0; i < n; i++) {
+        std::vector<int> neighbors = k_nearest_indices(positions, i, k);
+        double avg_vx = 0.0, avg_vy = 0.0;
+        for (int j : neighbors) {
+            avg_vx += velocities[j].first;
+            avg_vy += velocities[j].second;
+        }
+        avg_vx /= static_cast<double>(neighbors.size());
+        avg_vy /= static_cast<double>(neighbors.size());
+
+        double vx = velocities[i].first, vy = velocities[i].second;
+        // 現在の速度方向を、近傍k羽の平均方向へ緩やかに補正する
+        double nvx = vx + align_strength * (avg_vx - vx);
+        double nvy = vy + align_strength * (avg_vy - vy);
+
+        double mag = std::hypot(nvx, nvy);
+        if (mag > 0) {
+            nvx = nvx / mag * speed;
+            nvy = nvy / mag * speed;
+        }
+        new_velocities.push_back({nvx, nvy});
+    }
+
+    std::vector<Vec2> new_positions;
+    for (int i = 0; i < n; i++)
+        new_positions.push_back({positions[i].first + new_velocities[i].first,
+                                 positions[i].second + new_velocities[i].second});
+    return {new_positions, new_velocities};
+}
+```
+
+```rust
+type Vec2 = (f64, f64);
+
+fn k_nearest_indices(positions: &[Vec2], i: usize, k: usize) -> Vec<usize> {
+    let mut others: Vec<(usize, f64)> = (0..positions.len())
+        .filter(|&j| j != i)
+        .map(|j| {
+            let dx = positions[i].0 - positions[j].0;
+            let dy = positions[i].1 - positions[j].1;
+            (j, dx.hypot(dy))
+        })
+        .collect();
+    others.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap());
+    others.into_iter().take(k).map(|(j, _)| j).collect()
+}
+
+fn topological_flocking_step(
+    positions: &[Vec2],
+    velocities: &[Vec2],
+    k: usize,
+    speed: f64,
+    align_strength: f64,
+) -> (Vec<Vec2>, Vec<Vec2>) {
+    let n = positions.len();
+    let mut new_velocities: Vec<Vec2> = Vec::new();
+
+    for i in 0..n {
+        let neighbors = k_nearest_indices(positions, i, k);
+        let avg_vx =
+            neighbors.iter().map(|&j| velocities[j].0).sum::<f64>() / neighbors.len() as f64;
+        let avg_vy =
+            neighbors.iter().map(|&j| velocities[j].1).sum::<f64>() / neighbors.len() as f64;
+
+        let (vx, vy) = velocities[i];
+        // 現在の速度方向を、近傍k羽の平均方向へ緩やかに補正する
+        let mut nvx = vx + align_strength * (avg_vx - vx);
+        let mut nvy = vy + align_strength * (avg_vy - vy);
+
+        let mag = nvx.hypot(nvy);
+        if mag > 0.0 {
+            nvx = nvx / mag * speed;
+            nvy = nvy / mag * speed;
+        }
+        new_velocities.push((nvx, nvy));
+    }
+
+    let new_positions: Vec<Vec2> = (0..n)
+        .map(|i| {
+            (
+                positions[i].0 + new_velocities[i].0,
+                positions[i].1 + new_velocities[i].1,
+            )
+        })
+        .collect();
+    (new_positions, new_velocities)
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+static List<int> KNearestIndices(List<(double x, double y)> positions, int i, int k)
+{
+    var others = new List<(int j, double dist)>();
+    for (int j = 0; j < positions.Count; j++)
+    {
+        if (j == i) continue;
+        double dx = positions[i].x - positions[j].x;
+        double dy = positions[i].y - positions[j].y;
+        others.Add((j, Math.Sqrt(dx * dx + dy * dy)));
+    }
+    return others.OrderBy(p => p.dist).Take(k).Select(p => p.j).ToList();
+}
+
+static (List<(double x, double y)> positions, List<(double x, double y)> velocities)
+    TopologicalFlockingStep(
+        List<(double x, double y)> positions,
+        List<(double x, double y)> velocities,
+        int k = 7, double speed = 0.05, double alignStrength = 0.1)
+{
+    int n = positions.Count;
+    var newVelocities = new List<(double x, double y)>();
+
+    for (int i = 0; i < n; i++)
+    {
+        var neighbors = KNearestIndices(positions, i, k);
+        double avgVx = neighbors.Sum(j => velocities[j].x) / neighbors.Count;
+        double avgVy = neighbors.Sum(j => velocities[j].y) / neighbors.Count;
+
+        var (vx, vy) = velocities[i];
+        // 現在の速度方向を、近傍k羽の平均方向へ緩やかに補正する
+        double nvx = vx + alignStrength * (avgVx - vx);
+        double nvy = vy + alignStrength * (avgVy - vy);
+
+        double mag = Math.Sqrt(nvx * nvx + nvy * nvy);
+        if (mag > 0)
+        {
+            nvx = nvx / mag * speed;
+            nvy = nvy / mag * speed;
+        }
+        newVelocities.Add((nvx, nvy));
+    }
+
+    var newPositions = Enumerable.Range(0, n)
+        .Select(i => (positions[i].x + newVelocities[i].x,
+                      positions[i].y + newVelocities[i].y))
+        .ToList();
+    return (newPositions, newVelocities);
+}
+```

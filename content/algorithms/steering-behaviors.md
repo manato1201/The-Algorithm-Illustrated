@@ -160,3 +160,234 @@ class SteeringAgent {
   }
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <utility>
+
+using Vec2 = std::pair<double, double>;
+
+namespace {
+Vec2 sub(Vec2 a, Vec2 b) { return {a.first - b.first, a.second - b.second}; }
+double length(Vec2 v) { return std::hypot(v.first, v.second); }
+Vec2 scaleTo(Vec2 v, double len) {
+    double mag = length(v);
+    if (mag == 0.0) mag = 1e-6;
+    return {v.first / mag * len, v.second / mag * len};
+}
+Vec2 clampLen(Vec2 v, double maxLen) {
+    double mag = length(v);
+    if (mag <= maxLen || mag < 1e-6) return v;
+    return scaleTo(v, maxLen);
+}
+}  // namespace
+
+class SteeringAgent {
+public:
+    Vec2 pos;
+    Vec2 vel{0.0, 0.0};
+
+    explicit SteeringAgent(Vec2 pos_, double maxSpeed = 4.0, double maxForce = 0.5)
+        : pos(pos_), maxSpeed_(maxSpeed), maxForce_(maxForce) {}
+
+    Vec2 seek(Vec2 target) const {
+        Vec2 desired = scaleTo(sub(target, pos), maxSpeed_);
+        return clampLen(sub(desired, vel), maxForce_);
+    }
+    Vec2 flee(Vec2 target) const {
+        Vec2 desired = scaleTo(sub(pos, target), maxSpeed_);
+        return clampLen(sub(desired, vel), maxForce_);
+    }
+    Vec2 arrive(Vec2 target, double slowRadius = 3.0) const {
+        Vec2 offset = sub(target, pos);
+        double dist = length(offset);
+        double speed = dist > 0.0 ? maxSpeed_ * std::min(dist / slowRadius, 1.0) : 0.0;
+        Vec2 desired = dist > 1e-6 ? scaleTo(offset, speed) : Vec2{0.0, 0.0};
+        return clampLen(sub(desired, vel), maxForce_);
+    }
+    Vec2 wander(double circleDist = 3.0, double circleRadius = 1.5, double jitter = 0.3) {
+        // 固定シードの自前乱数で再現可能にする
+        wanderAngle_ += (nextUniform() * 2.0 - 1.0) * jitter;
+        double heading = length(vel) > 1e-6 ? std::atan2(vel.second, vel.first) : 0.0;
+        Vec2 center{pos.first + std::cos(heading) * circleDist,
+                    pos.second + std::sin(heading) * circleDist};
+        Vec2 target{center.first + std::cos(wanderAngle_) * circleRadius,
+                    center.second + std::sin(wanderAngle_) * circleRadius};
+        return seek(target);
+    }
+    void update(Vec2 steering, double dt = 1.0) {
+        vel = clampLen({vel.first + steering.first * dt,
+                        vel.second + steering.second * dt}, maxSpeed_);
+        pos = {pos.first + vel.first * dt, pos.second + vel.second * dt};
+    }
+
+private:
+    double nextUniform() {  // xorshift64*、[0, 1)
+        rngState_ ^= rngState_ >> 12;
+        rngState_ ^= rngState_ << 25;
+        rngState_ ^= rngState_ >> 27;
+        std::uint64_t x = rngState_ * 2685821657736338717ULL;
+        return static_cast<double>(x >> 11) * (1.0 / 9007199254740992.0);
+    }
+    double maxSpeed_;
+    double maxForce_;
+    double wanderAngle_ = 0.0;
+    std::uint64_t rngState_ = 0x9E3779B97F4A7C15ULL;
+};
+```
+
+```rust
+type Vec2 = (f64, f64);
+
+fn sub(a: Vec2, b: Vec2) -> Vec2 { (a.0 - b.0, a.1 - b.1) }
+fn length(v: Vec2) -> f64 { v.0.hypot(v.1) }
+fn scale_to(v: Vec2, len: f64) -> Vec2 {
+    let mag = length(v);
+    let mag = if mag == 0.0 { 1e-6 } else { mag };
+    (v.0 / mag * len, v.1 / mag * len)
+}
+fn clamp_len(v: Vec2, max_len: f64) -> Vec2 {
+    let mag = length(v);
+    if mag <= max_len || mag < 1e-6 { v } else { scale_to(v, max_len) }
+}
+
+pub struct SteeringAgent {
+    pub pos: Vec2,
+    pub vel: Vec2,
+    max_speed: f64,
+    max_force: f64,
+    wander_angle: f64,
+    rng_state: u64,
+}
+
+impl SteeringAgent {
+    pub fn new(pos: Vec2) -> Self { Self::with_limits(pos, 4.0, 0.5) }
+    pub fn with_limits(pos: Vec2, max_speed: f64, max_force: f64) -> Self {
+        SteeringAgent { pos, vel: (0.0, 0.0), max_speed, max_force,
+                        wander_angle: 0.0, rng_state: 0x9E3779B97F4A7C15 }
+    }
+    pub fn seek(&self, target: Vec2) -> Vec2 {
+        let desired = scale_to(sub(target, self.pos), self.max_speed);
+        clamp_len(sub(desired, self.vel), self.max_force)
+    }
+    pub fn flee(&self, target: Vec2) -> Vec2 {
+        let desired = scale_to(sub(self.pos, target), self.max_speed);
+        clamp_len(sub(desired, self.vel), self.max_force)
+    }
+    pub fn arrive(&self, target: Vec2, slow_radius: f64) -> Vec2 {
+        let offset = sub(target, self.pos);
+        let dist = length(offset);
+        let speed = if dist > 0.0 {
+            self.max_speed * (dist / slow_radius).min(1.0)
+        } else { 0.0 };
+        let desired = if dist > 1e-6 { scale_to(offset, speed) } else { (0.0, 0.0) };
+        clamp_len(sub(desired, self.vel), self.max_force)
+    }
+    pub fn wander(&mut self, circle_dist: f64, circle_radius: f64, jitter: f64) -> Vec2 {
+        // 固定シードの自前乱数で再現可能にする
+        self.wander_angle += (self.next_uniform() * 2.0 - 1.0) * jitter;
+        let heading = if length(self.vel) > 1e-6 {
+            self.vel.1.atan2(self.vel.0)
+        } else { 0.0 };
+        let center = (self.pos.0 + heading.cos() * circle_dist,
+                      self.pos.1 + heading.sin() * circle_dist);
+        let target = (center.0 + self.wander_angle.cos() * circle_radius,
+                      center.1 + self.wander_angle.sin() * circle_radius);
+        self.seek(target)
+    }
+    pub fn update(&mut self, steering: Vec2, dt: f64) {
+        self.vel = clamp_len((self.vel.0 + steering.0 * dt,
+                              self.vel.1 + steering.1 * dt), self.max_speed);
+        self.pos = (self.pos.0 + self.vel.0 * dt, self.pos.1 + self.vel.1 * dt);
+    }
+    fn next_uniform(&mut self) -> f64 {  // xorshift64*、[0, 1)
+        self.rng_state ^= self.rng_state >> 12;
+        self.rng_state ^= self.rng_state << 25;
+        self.rng_state ^= self.rng_state >> 27;
+        let x = self.rng_state.wrapping_mul(2685821657736338717);
+        (x >> 11) as f64 * (1.0 / 9007199254740992.0)
+    }
+}
+```
+
+```csharp
+using System;
+
+class SteeringAgent
+{
+    public (double X, double Y) Pos;
+    public (double X, double Y) Vel = (0.0, 0.0);
+    private readonly double _maxSpeed;
+    private readonly double _maxForce;
+    private double _wanderAngle;
+    private ulong _rngState = 0x9E3779B97F4A7C15UL;
+
+    public SteeringAgent((double X, double Y) pos, double maxSpeed = 4.0, double maxForce = 0.5)
+    {
+        Pos = pos;
+        _maxSpeed = maxSpeed;
+        _maxForce = maxForce;
+    }
+
+    private static (double X, double Y) Sub((double X, double Y) a, (double X, double Y) b)
+        => (a.X - b.X, a.Y - b.Y);
+    private static double Length((double X, double Y) v)
+        => Math.Sqrt(v.X * v.X + v.Y * v.Y);
+    private static (double X, double Y) ScaleTo((double X, double Y) v, double length)
+    {
+        double mag = Length(v);
+        if (mag == 0.0) mag = 1e-6;
+        return (v.X / mag * length, v.Y / mag * length);
+    }
+    private static (double X, double Y) ClampLen((double X, double Y) v, double maxLen)
+    {
+        double mag = Length(v);
+        return mag <= maxLen || mag < 1e-6 ? v : ScaleTo(v, maxLen);
+    }
+
+    public (double X, double Y) Seek((double X, double Y) target)
+    {
+        var desired = ScaleTo(Sub(target, Pos), _maxSpeed);
+        return ClampLen(Sub(desired, Vel), _maxForce);
+    }
+    public (double X, double Y) Flee((double X, double Y) target)
+    {
+        var desired = ScaleTo(Sub(Pos, target), _maxSpeed);
+        return ClampLen(Sub(desired, Vel), _maxForce);
+    }
+    public (double X, double Y) Arrive((double X, double Y) target, double slowRadius = 3.0)
+    {
+        var offset = Sub(target, Pos);
+        double dist = Length(offset);
+        double speed = dist > 0.0 ? _maxSpeed * Math.Min(dist / slowRadius, 1.0) : 0.0;
+        var desired = dist > 1e-6 ? ScaleTo(offset, speed) : (0.0, 0.0);
+        return ClampLen(Sub(desired, Vel), _maxForce);
+    }
+    public (double X, double Y) Wander(double circleDist = 3.0, double circleRadius = 1.5, double jitter = 0.3)
+    {
+        // 固定シードの自前乱数で再現可能にする
+        _wanderAngle += (NextUniform() * 2.0 - 1.0) * jitter;
+        double heading = Length(Vel) > 1e-6 ? Math.Atan2(Vel.Y, Vel.X) : 0.0;
+        var center = (Pos.X + Math.Cos(heading) * circleDist,
+                      Pos.Y + Math.Sin(heading) * circleDist);
+        var target = (center.Item1 + Math.Cos(_wanderAngle) * circleRadius,
+                      center.Item2 + Math.Sin(_wanderAngle) * circleRadius);
+        return Seek(target);
+    }
+    public void Update((double X, double Y) steering, double dt = 1.0)
+    {
+        Vel = ClampLen((Vel.X + steering.X * dt, Vel.Y + steering.Y * dt), _maxSpeed);
+        Pos = (Pos.X + Vel.X * dt, Pos.Y + Vel.Y * dt);
+    }
+    private double NextUniform() // xorshift64*、[0, 1)
+    {
+        _rngState ^= _rngState >> 12;
+        _rngState ^= _rngState << 25;
+        _rngState ^= _rngState >> 27;
+        ulong x = _rngState * 2685821657736338717UL;
+        return (x >> 11) * (1.0 / 9007199254740992.0);
+    }
+}
+```

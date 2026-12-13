@@ -156,3 +156,242 @@ function predict(w: number[], threshold: number, x: number[]): number {
   return projection >= threshold ? 1 : 0;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <utility>
+#include <vector>
+
+std::vector<double> meanVector(const std::vector<std::vector<double>>& X) {
+    int n = (int)X.size(), d = (int)X[0].size();
+    std::vector<double> mu(d, 0.0);
+    for (auto& row : X)
+        for (int j = 0; j < d; j++) mu[j] += row[j];
+    for (int j = 0; j < d; j++) mu[j] /= n;
+    return mu;
+}
+
+std::vector<std::vector<double>> withinClassScatter(
+    const std::vector<std::vector<double>>& X0,
+    const std::vector<std::vector<double>>& X1,
+    const std::vector<double>& mu0, const std::vector<double>& mu1) {
+    int d = (int)mu0.size();
+    std::vector<std::vector<double>> sw(d, std::vector<double>(d, 0.0));
+    const std::vector<std::vector<double>>* classes[2] = {&X0, &X1};
+    const std::vector<double>* mus[2] = {&mu0, &mu1};
+    for (int c = 0; c < 2; c++)
+        for (auto& row : *classes[c]) {
+            std::vector<double> diff(d);
+            for (int j = 0; j < d; j++) diff[j] = row[j] - (*mus[c])[j];
+            for (int i = 0; i < d; i++)
+                for (int j = 0; j < d; j++) sw[i][j] += diff[i] * diff[j];
+        }
+    return sw;
+}
+
+// ガウスの消去法でAx=bを解く(正則行列を仮定)
+std::vector<double> solveLinearSystem(std::vector<std::vector<double>> A,
+                                      std::vector<double> b) {
+    int n = (int)A.size();
+    std::vector<std::vector<double>> M(n, std::vector<double>(n + 1));
+    for (int i = 0; i < n; i++) {
+        for (int j = 0; j < n; j++) M[i][j] = A[i][j];
+        M[i][n] = b[i];
+    }
+    for (int col = 0; col < n; col++) {
+        int pivot = col;
+        for (int r = col + 1; r < n; r++)
+            if (std::fabs(M[r][col]) > std::fabs(M[pivot][col])) pivot = r;
+        std::swap(M[col], M[pivot]);
+        double pivVal = M[col][col];
+        for (int j = col; j <= n; j++) M[col][j] /= pivVal;
+        for (int r = 0; r < n; r++)
+            if (r != col) {
+                double factor = M[r][col];
+                for (int j = col; j <= n; j++) M[r][j] -= factor * M[col][j];
+            }
+    }
+    std::vector<double> x(n);
+    for (int i = 0; i < n; i++) x[i] = M[i][n];
+    return x;
+}
+
+// 2クラスLDAを学習し、射影方向wと分類閾値thresholdを返す
+std::pair<std::vector<double>, double> fitLda(
+    const std::vector<std::vector<double>>& X0,
+    const std::vector<std::vector<double>>& X1) {
+    auto mu0 = meanVector(X0), mu1 = meanVector(X1);
+    auto sw = withinClassScatter(X0, X1, mu0, mu1);
+    std::vector<double> meanDiff(mu0.size());
+    for (size_t j = 0; j < mu0.size(); j++) meanDiff[j] = mu1[j] - mu0[j];
+    auto w = solveLinearSystem(sw, meanDiff);  // w = S_W^-1 (mu1 - mu0)
+    double proj0 = 0, proj1 = 0;
+    for (size_t j = 0; j < w.size(); j++) { proj0 += w[j] * mu0[j]; proj1 += w[j] * mu1[j]; }
+    return {w, (proj0 + proj1) / 2};
+}
+
+int predictLda(const std::vector<double>& w, double threshold,
+               const std::vector<double>& x) {
+    double projection = 0;
+    for (size_t j = 0; j < w.size(); j++) projection += w[j] * x[j];
+    return projection >= threshold ? 1 : 0;
+}
+```
+
+```rust
+fn mean_vector(x: &[Vec<f64>]) -> Vec<f64> {
+    let (n, d) = (x.len(), x[0].len());
+    let mut mu = vec![0.0; d];
+    for row in x {
+        for j in 0..d { mu[j] += row[j]; }
+    }
+    for j in 0..d { mu[j] /= n as f64; }
+    mu
+}
+
+fn within_class_scatter(
+    x0: &[Vec<f64>], x1: &[Vec<f64>], mu0: &[f64], mu1: &[f64],
+) -> Vec<Vec<f64>> {
+    let d = mu0.len();
+    let mut sw = vec![vec![0.0; d]; d];
+    for (x, mu) in [(x0, mu0), (x1, mu1)] {
+        for row in x {
+            let diff: Vec<f64> = (0..d).map(|j| row[j] - mu[j]).collect();
+            for i in 0..d {
+                for j in 0..d { sw[i][j] += diff[i] * diff[j]; }
+            }
+        }
+    }
+    sw
+}
+
+// ガウスの消去法でAx=bを解く(正則行列を仮定)
+fn solve_linear_system(a: &[Vec<f64>], b: &[f64]) -> Vec<f64> {
+    let n = a.len();
+    let mut m: Vec<Vec<f64>> = (0..n)
+        .map(|i| { let mut row = a[i].clone(); row.push(b[i]); row })
+        .collect();
+    for col in 0..n {
+        let mut pivot = col;
+        for r in col + 1..n {
+            if m[r][col].abs() > m[pivot][col].abs() { pivot = r; }
+        }
+        m.swap(col, pivot);
+        let piv_val = m[col][col];
+        for j in col..=n { m[col][j] /= piv_val; }
+        for r in 0..n {
+            if r != col {
+                let factor = m[r][col];
+                for j in col..=n { m[r][j] -= factor * m[col][j]; }
+            }
+        }
+    }
+    (0..n).map(|i| m[i][n]).collect()
+}
+
+// 2クラスLDAを学習し、射影方向wと分類閾値thresholdを返す
+fn fit_lda(x0: &[Vec<f64>], x1: &[Vec<f64>]) -> (Vec<f64>, f64) {
+    let mu0 = mean_vector(x0);
+    let mu1 = mean_vector(x1);
+    let sw = within_class_scatter(x0, x1, &mu0, &mu1);
+    let mean_diff: Vec<f64> = (0..mu0.len()).map(|j| mu1[j] - mu0[j]).collect();
+    let w = solve_linear_system(&sw, &mean_diff); // w = S_W^-1 (mu1 - mu0)
+    let proj0: f64 = w.iter().zip(&mu0).map(|(a, b)| a * b).sum();
+    let proj1: f64 = w.iter().zip(&mu1).map(|(a, b)| a * b).sum();
+    (w, (proj0 + proj1) / 2.0)
+}
+
+fn predict_lda(w: &[f64], threshold: f64, x: &[f64]) -> i32 {
+    let projection: f64 = w.iter().zip(x).map(|(a, b)| a * b).sum();
+    if projection >= threshold { 1 } else { 0 }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+static class LinearDiscriminantAnalysis
+{
+    static List<double> MeanVector(List<List<double>> X)
+    {
+        int n = X.Count, d = X[0].Count;
+        var mu = new List<double>(new double[d]);
+        foreach (var row in X)
+            for (int j = 0; j < d; j++) mu[j] += row[j];
+        for (int j = 0; j < d; j++) mu[j] /= n;
+        return mu;
+    }
+
+    static List<List<double>> WithinClassScatter(
+        List<List<double>> X0, List<List<double>> X1,
+        List<double> mu0, List<double> mu1)
+    {
+        int d = mu0.Count;
+        var sw = new List<List<double>>();
+        for (int i = 0; i < d; i++) sw.Add(new List<double>(new double[d]));
+        foreach (var (X, mu) in new[] { (X0, mu0), (X1, mu1) })
+            foreach (var row in X)
+            {
+                var diff = new double[d];
+                for (int j = 0; j < d; j++) diff[j] = row[j] - mu[j];
+                for (int i = 0; i < d; i++)
+                    for (int j = 0; j < d; j++) sw[i][j] += diff[i] * diff[j];
+            }
+        return sw;
+    }
+
+    // ガウスの消去法でAx=bを解く(正則行列を仮定)
+    static List<double> SolveLinearSystem(List<List<double>> A, List<double> b)
+    {
+        int n = A.Count;
+        var M = new List<List<double>>();
+        for (int i = 0; i < n; i++)
+        {
+            var row = new List<double>(A[i]) { b[i] };
+            M.Add(row);
+        }
+        for (int col = 0; col < n; col++)
+        {
+            int pivot = col;
+            for (int r = col + 1; r < n; r++)
+                if (Math.Abs(M[r][col]) > Math.Abs(M[pivot][col])) pivot = r;
+            (M[col], M[pivot]) = (M[pivot], M[col]);
+            double pivVal = M[col][col];
+            for (int j = col; j <= n; j++) M[col][j] /= pivVal;
+            for (int r = 0; r < n; r++)
+                if (r != col)
+                {
+                    double factor = M[r][col];
+                    for (int j = col; j <= n; j++) M[r][j] -= factor * M[col][j];
+                }
+        }
+        var x = new List<double>();
+        for (int i = 0; i < n; i++) x.Add(M[i][n]);
+        return x;
+    }
+
+    // 2クラスLDAを学習し、射影方向wと分類閾値thresholdを返す
+    public static (List<double>, double) Fit(
+        List<List<double>> X0, List<List<double>> X1)
+    {
+        var mu0 = MeanVector(X0);
+        var mu1 = MeanVector(X1);
+        var sw = WithinClassScatter(X0, X1, mu0, mu1);
+        var meanDiff = new List<double>();
+        for (int j = 0; j < mu0.Count; j++) meanDiff.Add(mu1[j] - mu0[j]);
+        var w = SolveLinearSystem(sw, meanDiff); // w = S_W^-1 (mu1 - mu0)
+        double proj0 = 0, proj1 = 0;
+        for (int j = 0; j < w.Count; j++) { proj0 += w[j] * mu0[j]; proj1 += w[j] * mu1[j]; }
+        return (w, (proj0 + proj1) / 2);
+    }
+
+    public static int Predict(List<double> w, double threshold, List<double> x)
+    {
+        double projection = 0;
+        for (int j = 0; j < w.Count; j++) projection += w[j] * x[j];
+        return projection >= threshold ? 1 : 0;
+    }
+}
+```

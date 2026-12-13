@@ -84,3 +84,111 @@ function medianOfMediansSelect(arr: number[], k: number): number {
   return select([...arr], k);
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <functional>
+#include <vector>
+
+// 0-indexedで k 番目に小さい要素を最悪でもO(n)で返す
+int medianOfMediansSelect(const std::vector<int>& arr, int k) {
+    // 再帰用。lstは値渡しで切り分けた部分列を受け取る
+    std::function<int(std::vector<int>, int)> select =
+        [&](std::vector<int> lst, int k) -> int {
+        if (lst.size() <= 5) {
+            std::sort(lst.begin(), lst.end());
+            return lst[k];
+        }
+        std::vector<int> medians;
+        for (size_t i = 0; i < lst.size(); i += 5) {
+            size_t end = std::min(i + 5, lst.size());
+            std::vector<int> group(lst.begin() + i, lst.begin() + end);
+            std::sort(group.begin(), group.end());
+            medians.push_back(group[group.size() / 2]);
+        }
+        int pivot = select(medians, static_cast<int>(medians.size()) / 2);
+
+        std::vector<int> less, greater;
+        int equalCount = 0;
+        for (int x : lst) {
+            if (x < pivot) less.push_back(x);
+            else if (x > pivot) greater.push_back(x);
+            else ++equalCount;
+        }
+        if (k < static_cast<int>(less.size())) return select(less, k);
+        if (k < static_cast<int>(less.size()) + equalCount) return pivot;
+        return select(greater, k - static_cast<int>(less.size()) - equalCount);
+    };
+    return select(arr, k);
+}
+```
+
+```rust
+// 0-indexedで k 番目に小さい要素を最悪でもO(n)で返す
+fn median_of_medians_select(arr: &[i64], k: usize) -> i64 {
+    fn select(lst: &[i64], k: usize) -> i64 {
+        if lst.len() <= 5 {
+            let mut sorted = lst.to_vec();
+            sorted.sort();
+            return sorted[k];
+        }
+        let medians: Vec<i64> = lst
+            .chunks(5)
+            .map(|group| {
+                let mut sorted = group.to_vec();
+                sorted.sort();
+                sorted[sorted.len() / 2]
+            })
+            .collect();
+        let pivot = select(&medians, medians.len() / 2);
+
+        let less: Vec<i64> = lst.iter().copied().filter(|&x| x < pivot).collect();
+        let equal_count = lst.iter().filter(|&&x| x == pivot).count();
+        let greater: Vec<i64> = lst.iter().copied().filter(|&x| x > pivot).collect();
+
+        if k < less.len() {
+            select(&less, k)
+        } else if k < less.len() + equal_count {
+            pivot
+        } else {
+            select(&greater, k - less.len() - equal_count)
+        }
+    }
+    select(arr, k)
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+// 0-indexedで k 番目に小さい要素を最悪でもO(n)で返す
+static int MedianOfMediansSelect(int[] arr, int k)
+{
+    int Select(List<int> lst, int k)
+    {
+        if (lst.Count <= 5)
+        {
+            var sorted = lst.OrderBy(x => x).ToList();
+            return sorted[k];
+        }
+        var medians = new List<int>();
+        for (int i = 0; i < lst.Count; i += 5)
+        {
+            var group = lst.Skip(i).Take(5).OrderBy(x => x).ToList();
+            medians.Add(group[group.Count / 2]);
+        }
+        int pivot = Select(medians, medians.Count / 2);
+
+        var less = lst.Where(x => x < pivot).ToList();
+        int equalCount = lst.Count(x => x == pivot);
+        var greater = lst.Where(x => x > pivot).ToList();
+
+        if (k < less.Count) return Select(less, k);
+        if (k < less.Count + equalCount) return pivot;
+        return Select(greater, k - less.Count - equalCount);
+    }
+    return Select(arr.ToList(), k);
+}
+```

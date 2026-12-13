@@ -111,3 +111,92 @@ function makespan(assignment: number[][]): number {
   return Math.max(...assignment.map((jobs) => jobs.reduce((a, b) => a + b, 0)));
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <numeric>
+#include <queue>
+#include <utility>
+#include <vector>
+
+std::vector<std::vector<int>> lpt_scheduling(
+    std::vector<int> processing_times, int m) {
+    // 各機械の総処理時間とインデックスを持つ最小ヒープ
+    using P = std::pair<int, int>;
+    std::priority_queue<P, std::vector<P>, std::greater<P>> machines;
+    for (int i = 0; i < m; ++i) machines.push({0, i});
+    std::vector<std::vector<int>> assignment(m);
+
+    std::sort(processing_times.begin(), processing_times.end(),
+              std::greater<int>());
+    for (int job : processing_times) {
+        auto [load, idx] = machines.top();
+        machines.pop();
+        assignment[idx].push_back(job);
+        machines.push({load + job, idx});
+    }
+    return assignment;
+}
+
+int makespan(const std::vector<std::vector<int>>& assignment) {
+    int best = 0;
+    for (const auto& jobs : assignment) {
+        best = std::max(best, std::accumulate(jobs.begin(), jobs.end(), 0));
+    }
+    return best;
+}
+```
+
+```rust
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+
+fn lpt_scheduling(processing_times: &[i64], m: usize) -> Vec<Vec<i64>> {
+    // 各機械の総処理時間とインデックスを持つ最小ヒープ
+    let mut machines: BinaryHeap<Reverse<(i64, usize)>> =
+        (0..m).map(|i| Reverse((0, i))).collect();
+    let mut assignment: Vec<Vec<i64>> = vec![Vec::new(); m];
+
+    let mut jobs: Vec<i64> = processing_times.to_vec();
+    jobs.sort_by(|a, b| b.cmp(a)); // 処理時間の長い順
+    for job in jobs {
+        let Reverse((load, idx)) = machines.pop().unwrap();
+        assignment[idx].push(job);
+        machines.push(Reverse((load + job, idx)));
+    }
+    assignment
+}
+
+fn makespan(assignment: &[Vec<i64>]) -> i64 {
+    assignment
+        .iter()
+        .map(|jobs| jobs.iter().sum())
+        .max()
+        .unwrap_or(0)
+}
+```
+
+```csharp
+using System.Collections.Generic;
+using System.Linq;
+
+static List<List<int>> LptScheduling(List<int> processingTimes, int m)
+{
+    // 機械インデックスを (総処理時間, インデックス) の優先度で保持する最小ヒープ
+    var machines = new PriorityQueue<int, (int load, int idx)>();
+    for (int i = 0; i < m; i++) machines.Enqueue(i, (0, i));
+    var assignment = Enumerable.Range(0, m)
+        .Select(_ => new List<int>()).ToList();
+
+    foreach (int job in processingTimes.OrderByDescending(t => t))
+    {
+        machines.TryDequeue(out int idx, out var top);
+        assignment[idx].Add(job);
+        machines.Enqueue(idx, (top.load + job, idx));
+    }
+    return assignment;
+}
+
+static int Makespan(List<List<int>> assignment)
+    => assignment.Count == 0 ? 0 : assignment.Max(jobs => jobs.Sum());
+```

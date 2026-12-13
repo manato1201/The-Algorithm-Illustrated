@@ -164,3 +164,298 @@ function transfer(stm: STM, src: string, dst: string, amount: number): void {
   });
 }
 ```
+
+```cpp
+#include <functional>
+#include <map>
+#include <mutex>
+#include <stdexcept>
+#include <string>
+#include <type_traits>
+
+struct Cell {
+    int value;
+    int version = 0;
+};
+
+struct ConflictError : std::runtime_error {
+    explicit ConflictError(const std::string& msg) : std::runtime_error(msg) {}
+};
+
+class STM {
+public:
+    std::map<std::string, Cell> cells;
+
+    void newCell(const std::string& name, int value) {
+        std::lock_guard<std::mutex> guard(lock_);
+        cells[name] = Cell{value, 0};
+    }
+
+    // body(read, write) を実行し、競合したら最初からやり直す
+    template <typename F>
+    auto runTransaction(F body, int maxRetries = 100)
+        -> decltype(body(std::function<int(const std::string&)>{},
+                         std::function<void(const std::string&, int)>{})) {
+        for (int attempt = 0; attempt < maxRetries; attempt++) {
+            std::map<std::string, int> readVersions;
+            std::map<std::string, int> writeBuffer;
+
+            std::function<int(const std::string&)> txRead = [&](const std::string& name) {
+                std::lock_guard<std::mutex> guard(lock_);
+                const Cell& cell = cells.at(name);
+                readVersions[name] = cell.version;
+                auto it = writeBuffer.find(name);
+                return it != writeBuffer.end() ? it->second : cell.value;
+            };
+            std::function<void(const std::string&, int)> txWrite =
+                [&](const std::string& name, int value) { writeBuffer[name] = value; };
+
+            using Result = decltype(body(txRead, txWrite));
+            std::conditional_t<std::is_void_v<Result>, int, Result> result{};
+            try {
+                if constexpr (std::is_void_v<Result>) {
+                    body(txRead, txWrite);
+                } else {
+                    result = body(txRead, txWrite);
+                }
+            } catch (const ConflictError&) {
+                continue;
+            }
+
+            {
+                std::lock_guard<std::mutex> guard(lock_);
+                // コミット検証: 読み取った全変数のバージョンが変わっていないか確認
+                bool valid = true;
+                for (const auto& [name, version] : readVersions) {
+                    if (cells.at(name).version != version) valid = false;
+                }
+                if (valid) {
+                    for (const auto& [name, value] : writeBuffer) {
+                        Cell& cell = cells.at(name);
+                        cell.value = value;
+                        cell.version += 1;
+                    }
+                    if constexpr (std::is_void_v<Result>) {
+                        return;
+                    } else {
+                        return result;
+                    }
+                }
+                // 競合検出 => 何も反映せずループ先頭からやり直す
+            }
+        }
+        throw ConflictError("max_retries exceeded");
+    }
+
+private:
+    std::mutex lock_;
+};
+
+void transfer(STM& stm, const std::string& src, const std::string& dst, int amount) {
+    stm.runTransaction([&](auto read, auto write) {
+        int srcBalance = read(src);
+        if (srcBalance < amount) throw std::runtime_error("insufficient funds");
+        write(src, srcBalance - amount);
+        write(dst, read(dst) + amount);
+    });
+}
+```
+
+```rust
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::sync::Mutex;
+
+pub struct Cell {
+    pub value: i64,
+    pub version: i64,
+}
+
+#[derive(Debug)]
+pub struct ConflictError;
+
+pub struct Stm {
+    cells: Mutex<HashMap<String, Cell>>,
+}
+
+impl Stm {
+    pub fn new() -> Self {
+        Stm {
+            cells: Mutex::new(HashMap::new()),
+        }
+    }
+
+    pub fn new_cell(&self, name: &str, value: i64) {
+        self.cells
+            .lock()
+            .unwrap()
+            .insert(name.to_string(), Cell { value, version: 0 });
+    }
+
+    pub fn value(&self, name: &str) -> i64 {
+        self.cells.lock().unwrap()[name].value
+    }
+
+    // body(read, write) を実行し、競合したら最初からやり直す。
+    // body が Err(ConflictError) を返した場合も再試行する
+    pub fn run_transaction<T, F>(&self, mut body: F, max_retries: usize) -> Result<T, ConflictError>
+    where
+        F: FnMut(&dyn Fn(&str) -> i64, &dyn Fn(&str, i64)) -> Result<T, ConflictError>,
+    {
+        for _ in 0..max_retries {
+            let read_versions: RefCell<HashMap<String, i64>> = RefCell::new(HashMap::new());
+            let write_buffer: RefCell<HashMap<String, i64>> = RefCell::new(HashMap::new());
+
+            let tx_read = |name: &str| -> i64 {
+                let cells = self.cells.lock().unwrap();
+                let cell = &cells[name];
+                read_versions
+                    .borrow_mut()
+                    .insert(name.to_string(), cell.version);
+                match write_buffer.borrow().get(name) {
+                    Some(v) => *v,
+                    None => cell.value,
+                }
+            };
+            let tx_write = |name: &str, value: i64| {
+                write_buffer.borrow_mut().insert(name.to_string(), value);
+            };
+
+            let result = match body(&tx_read, &tx_write) {
+                Ok(r) => r,
+                Err(ConflictError) => continue,
+            };
+
+            let mut cells = self.cells.lock().unwrap();
+            // コミット検証: 読み取った全変数のバージョンが変わっていないか確認
+            let valid = read_versions
+                .borrow()
+                .iter()
+                .all(|(name, v)| cells[name].version == *v);
+            if valid {
+                for (name, value) in write_buffer.borrow().iter() {
+                    let cell = cells.get_mut(name).unwrap();
+                    cell.value = *value;
+                    cell.version += 1;
+                }
+                return Ok(result);
+            }
+            // 競合検出 => 何も反映せずループ先頭からやり直す
+        }
+        Err(ConflictError)
+    }
+}
+
+pub fn transfer(stm: &Stm, src: &str, dst: &str, amount: i64) {
+    stm.run_transaction(
+        |read, write| {
+            let src_balance = read(src);
+            if src_balance < amount {
+                panic!("insufficient funds");
+            }
+            write(src, src_balance - amount);
+            write(dst, read(dst) + amount);
+            Ok(())
+        },
+        100,
+    )
+    .unwrap();
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+class Cell
+{
+    public int Value;
+    public int Version;
+    public Cell(int value) { Value = value; }
+}
+
+class ConflictError : Exception
+{
+    public ConflictError(string message) : base(message) { }
+}
+
+class Stm
+{
+    private readonly object _lock = new();
+    public Dictionary<string, Cell> Cells { get; } = new();
+
+    public void NewCell(string name, int value)
+    {
+        lock (_lock) Cells[name] = new Cell(value);
+    }
+
+    // body(read, write) を実行し、競合したら最初からやり直す
+    public T RunTransaction<T>(Func<Func<string, int>, Action<string, int>, T> body,
+                               int maxRetries = 100)
+    {
+        for (int attempt = 0; attempt < maxRetries; attempt++)
+        {
+            var readVersions = new Dictionary<string, int>();
+            var writeBuffer = new Dictionary<string, int>();
+
+            int TxRead(string name)
+            {
+                lock (_lock)
+                {
+                    Cell cell = Cells[name];
+                    readVersions[name] = cell.Version;
+                    return writeBuffer.TryGetValue(name, out int v) ? v : cell.Value;
+                }
+            }
+            void TxWrite(string name, int value) => writeBuffer[name] = value;
+
+            T result;
+            try
+            {
+                result = body(TxRead, TxWrite);
+            }
+            catch (ConflictError)
+            {
+                continue;
+            }
+
+            lock (_lock)
+            {
+                // コミット検証: 読み取った全変数のバージョンが変わっていないか確認
+                bool valid = true;
+                foreach (var (name, version) in readVersions)
+                {
+                    if (Cells[name].Version != version) valid = false;
+                }
+                if (valid)
+                {
+                    foreach (var (name, value) in writeBuffer)
+                    {
+                        Cell cell = Cells[name];
+                        cell.Value = value;
+                        cell.Version += 1;
+                    }
+                    return result;
+                }
+                // 競合検出 => 何も反映せずループ先頭からやり直す
+            }
+        }
+        throw new ConflictError("max_retries exceeded");
+    }
+}
+
+static class StmExample
+{
+    public static void Transfer(Stm stm, string src, string dst, int amount)
+    {
+        stm.RunTransaction<object?>((read, write) =>
+        {
+            int srcBalance = read(src);
+            if (srcBalance < amount) throw new InvalidOperationException("insufficient funds");
+            write(src, srcBalance - amount);
+            write(dst, read(dst) + amount);
+            return null;
+        });
+    }
+}
+```

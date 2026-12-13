@@ -118,3 +118,157 @@ function granularSynthesize(
   return output.slice(0, outputLen);
 }
 ```
+
+```cpp
+#include <cmath>
+#include <cstdint>
+#include <vector>
+
+std::vector<double> hannWindow(int n) {
+    std::vector<double> w(n);
+    for (int i = 0; i < n; i++)
+        w[i] = 0.5 * (1 - std::cos(2 * 3.141592653589793 * i / (n - 1)));
+    return w;
+}
+
+std::vector<double> extractGrain(const std::vector<double>& source, int position,
+                                 int grainSize, const std::vector<double>& window) {
+    std::vector<double> grain(grainSize);
+    for (int i = 0; i < grainSize; i++) {
+        int idx = position + i;
+        double sample = (0 <= idx && idx < (int)source.size()) ? source[idx] : 0.0;
+        grain[i] = sample * window[i];
+    }
+    return grain;
+}
+
+std::vector<double> granularSynthesize(
+    const std::vector<double>& source, int outputLen, int grainSize = 1024,
+    int grainSpacing = 256,  // 出力側でグレインを重ねる間隔(小さいほど密度が高い)
+    double readSpeed = 1.0,  // 読み出し位置が進む速度(<1で時間伸長、>1で時間短縮)
+    int jitter = 0,          // 読み出し位置のランダムな揺らぎ(サンプル数)
+    uint32_t seed = 12345) { // 再現できるよう固定シードの自前乱数を使う
+    auto window = hannWindow(grainSize);
+    std::vector<double> output(outputLen + grainSize, 0.0);
+    uint32_t state = seed;
+    double readPos = 0.0;
+    for (int outPos = 0; outPos < outputLen; outPos += grainSpacing) {
+        int offset = 0;
+        if (jitter) {
+            state = state * 1664525u + 1013904223u;
+            offset = (int)(state % (2 * jitter + 1)) - jitter;
+        }
+        auto grain = extractGrain(source, (int)readPos + offset, grainSize, window);
+        for (int i = 0; i < grainSize; i++) output[outPos + i] += grain[i];
+        readPos += grainSpacing * readSpeed;
+    }
+    output.resize(outputLen);
+    return output;
+}
+```
+
+```rust
+fn hann_window(n: usize) -> Vec<f64> {
+    (0..n)
+        .map(|i| 0.5 * (1.0 - (2.0 * std::f64::consts::PI * i as f64 / (n - 1) as f64).cos()))
+        .collect()
+}
+
+fn extract_grain(source: &[f64], position: i64, grain_size: usize, window: &[f64]) -> Vec<f64> {
+    (0..grain_size)
+        .map(|i| {
+            let idx = position + i as i64;
+            let sample = if 0 <= idx && (idx as usize) < source.len() {
+                source[idx as usize]
+            } else {
+                0.0
+            };
+            sample * window[i]
+        })
+        .collect()
+}
+
+// grain_spacing: 出力側でグレインを重ねる間隔(小さいほど密度が高い)
+// read_speed: 読み出し位置が進む速度(<1で時間伸長、>1で時間短縮)
+// jitter: 読み出し位置のランダムな揺らぎ(サンプル数)。固定シードの自前乱数を使う
+fn granular_synthesize(
+    source: &[f64],
+    output_len: usize,
+    grain_size: usize,
+    grain_spacing: usize,
+    read_speed: f64,
+    jitter: i64,
+    seed: u32,
+) -> Vec<f64> {
+    let window = hann_window(grain_size);
+    let mut output = vec![0.0; output_len + grain_size];
+    let mut state = seed;
+    let mut read_pos = 0.0f64;
+    let mut out_pos = 0usize;
+    while out_pos < output_len {
+        let mut offset = 0i64;
+        if jitter != 0 {
+            state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+            offset = (state % (2 * jitter + 1) as u32) as i64 - jitter;
+        }
+        let grain = extract_grain(source, read_pos as i64 + offset, grain_size, &window);
+        for (i, s) in grain.iter().enumerate() {
+            output[out_pos + i] += s;
+        }
+        out_pos += grain_spacing;
+        read_pos += grain_spacing as f64 * read_speed;
+    }
+    output.truncate(output_len);
+    output
+}
+```
+
+```csharp
+using System;
+
+static double[] HannWindow(int n)
+{
+    var w = new double[n];
+    for (int i = 0; i < n; i++)
+        w[i] = 0.5 * (1 - Math.Cos(2 * Math.PI * i / (n - 1)));
+    return w;
+}
+
+static double[] ExtractGrain(double[] source, int position, int grainSize, double[] window)
+{
+    var grain = new double[grainSize];
+    for (int i = 0; i < grainSize; i++)
+    {
+        int idx = position + i;
+        double sample = 0 <= idx && idx < source.Length ? source[idx] : 0.0;
+        grain[i] = sample * window[i];
+    }
+    return grain;
+}
+
+static double[] GranularSynthesize(
+    double[] source, int outputLen, int grainSize = 1024,
+    int grainSpacing = 256, // 出力側でグレインを重ねる間隔(小さいほど密度が高い)
+    double readSpeed = 1.0, // 読み出し位置が進む速度(<1で時間伸長、>1で時間短縮)
+    int jitter = 0,         // 読み出し位置のランダムな揺らぎ(サンプル数)
+    uint seed = 12345)      // 再現できるよう固定シードの自前乱数を使う
+{
+    var window = HannWindow(grainSize);
+    var output = new double[outputLen + grainSize];
+    uint state = seed;
+    double readPos = 0.0;
+    for (int outPos = 0; outPos < outputLen; outPos += grainSpacing)
+    {
+        int offset = 0;
+        if (jitter != 0)
+        {
+            state = state * 1664525u + 1013904223u;
+            offset = (int)(state % (2 * jitter + 1)) - jitter;
+        }
+        var grain = ExtractGrain(source, (int)readPos + offset, grainSize, window);
+        for (int i = 0; i < grainSize; i++) output[outPos + i] += grain[i];
+        readPos += grainSpacing * readSpeed;
+    }
+    return output[..outputLen];
+}
+```

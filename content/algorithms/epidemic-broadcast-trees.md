@@ -135,3 +135,213 @@ class PlumtreeNetwork {
   }
 }
 ```
+
+```cpp
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+struct PeerNode {
+    int id;
+    std::set<int> eager;
+    std::set<int> lazy;
+    std::set<std::string> received;
+};
+
+class PlumtreeNetwork {
+public:
+    std::map<int, PeerNode> nodes;
+
+    explicit PlumtreeNetwork(std::map<int, PeerNode> nodes_) : nodes(std::move(nodes_)) {}
+
+    // eagerリンクに沿ってメッセージをフラッディングする。壊れたeagerリンクの
+    // 先には届かないため、届いたノード集合を返す(未到達ノードはrepairで補完する)。
+    std::set<int> broadcast(int source, const std::string& msg_id) {
+        nodes[source].received.insert(msg_id);
+        std::set<int> delivered = {source};
+        std::vector<int> frontier = {source};
+        while (!frontier.empty()) {
+            std::vector<int> next_frontier;
+            for (int node_id : frontier) {
+                for (int peer_id : nodes[node_id].eager) {
+                    PeerNode& peer = nodes[peer_id];
+                    if (!peer.received.count(msg_id)) {
+                        peer.received.insert(msg_id);
+                        delivered.insert(peer_id);
+                        next_frontier.push_back(peer_id);
+                    }
+                }
+            }
+            frontier = next_frontier;
+        }
+        return delivered;
+    }
+
+    // 一定時間経ってもeager経由で届かなかったノードを、lazyリンク経由で
+    // 修復する。届いている隣接ノードが見つかれば、そのlazyリンクをeagerへ昇格させる。
+    void repair(const std::string& msg_id) {
+        for (auto& [node_id, node] : nodes) {  // ID昇順に走査する
+            if (node.received.count(msg_id)) continue;
+            for (int peer_id : node.lazy) {
+                PeerNode& peer = nodes[peer_id];
+                if (peer.received.count(msg_id)) {
+                    node.received.insert(msg_id);
+                    node.eager.insert(peer_id);
+                    node.lazy.erase(peer_id);
+                    peer.eager.insert(node.id);
+                    peer.lazy.erase(node.id);
+                    break;
+                }
+            }
+        }
+    }
+};
+```
+
+```rust
+use std::collections::{BTreeMap, BTreeSet};
+
+pub struct PeerNode {
+    pub id: i64,
+    pub eager: BTreeSet<i64>,
+    pub lazy: BTreeSet<i64>,
+    pub received: BTreeSet<String>,
+}
+
+impl PeerNode {
+    pub fn new(id: i64) -> Self {
+        PeerNode { id, eager: BTreeSet::new(), lazy: BTreeSet::new(), received: BTreeSet::new() }
+    }
+}
+
+pub struct PlumtreeNetwork {
+    pub nodes: BTreeMap<i64, PeerNode>,
+}
+
+impl PlumtreeNetwork {
+    pub fn new(nodes: BTreeMap<i64, PeerNode>) -> Self {
+        PlumtreeNetwork { nodes }
+    }
+
+    /// eagerリンクに沿ってメッセージをフラッディングする。壊れたeagerリンクの
+    /// 先には届かないため、届いたノード集合を返す(未到達ノードはrepairで補完する)。
+    pub fn broadcast(&mut self, source: i64, msg_id: &str) -> BTreeSet<i64> {
+        self.nodes.get_mut(&source).unwrap().received.insert(msg_id.to_string());
+        let mut delivered = BTreeSet::from([source]);
+        let mut frontier = vec![source];
+        while !frontier.is_empty() {
+            let mut next_frontier = Vec::new();
+            for node_id in &frontier {
+                let peers: Vec<i64> =
+                    self.nodes[node_id].eager.iter().copied().collect();
+                for peer_id in peers {
+                    let peer = self.nodes.get_mut(&peer_id).unwrap();
+                    if !peer.received.contains(msg_id) {
+                        peer.received.insert(msg_id.to_string());
+                        delivered.insert(peer_id);
+                        next_frontier.push(peer_id);
+                    }
+                }
+            }
+            frontier = next_frontier;
+        }
+        delivered
+    }
+
+    /// 一定時間経ってもeager経由で届かなかったノードを、lazyリンク経由で
+    /// 修復する。届いている隣接ノードが見つかれば、そのlazyリンクをeagerへ昇格させる。
+    pub fn repair(&mut self, msg_id: &str) {
+        let ids: Vec<i64> = self.nodes.keys().copied().collect(); // ID昇順に走査する
+        for node_id in ids {
+            if self.nodes[&node_id].received.contains(msg_id) {
+                continue;
+            }
+            let lazy_peers: Vec<i64> =
+                self.nodes[&node_id].lazy.iter().copied().collect();
+            for peer_id in lazy_peers {
+                if self.nodes[&peer_id].received.contains(msg_id) {
+                    let node = self.nodes.get_mut(&node_id).unwrap();
+                    node.received.insert(msg_id.to_string());
+                    node.eager.insert(peer_id);
+                    node.lazy.remove(&peer_id);
+                    let peer = self.nodes.get_mut(&peer_id).unwrap();
+                    peer.eager.insert(node_id);
+                    peer.lazy.remove(&node_id);
+                    break;
+                }
+            }
+        }
+    }
+}
+```
+
+```csharp
+using System.Collections.Generic;
+
+class PeerNode
+{
+    public int Id { get; }
+    public SortedSet<int> Eager { get; } = new();
+    public SortedSet<int> Lazy { get; } = new();
+    public HashSet<string> Received { get; } = new();
+    public PeerNode(int id) => Id = id;
+}
+
+class PlumtreeNetwork
+{
+    public SortedDictionary<int, PeerNode> Nodes { get; }
+
+    public PlumtreeNetwork(SortedDictionary<int, PeerNode> nodes) => Nodes = nodes;
+
+    // eagerリンクに沿ってメッセージをフラッディングする。壊れたeagerリンクの
+    // 先には届かないため、届いたノード集合を返す(未到達ノードはrepairで補完する)。
+    public SortedSet<int> Broadcast(int source, string msgId)
+    {
+        Nodes[source].Received.Add(msgId);
+        var delivered = new SortedSet<int> { source };
+        var frontier = new List<int> { source };
+        while (frontier.Count > 0)
+        {
+            var nextFrontier = new List<int>();
+            foreach (int nodeId in frontier)
+            {
+                foreach (int peerId in Nodes[nodeId].Eager)
+                {
+                    var peer = Nodes[peerId];
+                    if (peer.Received.Add(msgId))
+                    {
+                        delivered.Add(peerId);
+                        nextFrontier.Add(peerId);
+                    }
+                }
+            }
+            frontier = nextFrontier;
+        }
+        return delivered;
+    }
+
+    // 一定時間経ってもeager経由で届かなかったノードを、lazyリンク経由で
+    // 修復する。届いている隣接ノードが見つかれば、そのlazyリンクをeagerへ昇格させる。
+    public void Repair(string msgId)
+    {
+        foreach (var node in Nodes.Values) // ID昇順に走査する
+        {
+            if (node.Received.Contains(msgId)) continue;
+            foreach (int peerId in new List<int>(node.Lazy))
+            {
+                var peer = Nodes[peerId];
+                if (peer.Received.Contains(msgId))
+                {
+                    node.Received.Add(msgId);
+                    node.Eager.Add(peerId);
+                    node.Lazy.Remove(peerId);
+                    peer.Eager.Add(node.Id);
+                    peer.Lazy.Remove(node.Id);
+                    break;
+                }
+            }
+        }
+    }
+}
+```

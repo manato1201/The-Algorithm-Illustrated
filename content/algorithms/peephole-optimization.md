@@ -229,3 +229,344 @@ function optimize(instrs: Instr[], labels: Map<string, number>): Instr[] {
   }
 }
 ```
+
+```cpp
+#include <functional>
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <variant>
+#include <vector>
+
+using Arg = std::variant<std::string, long long>;
+
+struct Instr {
+    std::string op;
+    std::vector<Arg> args;
+    bool operator==(const Instr& other) const { return op == other.op && args == other.args; }
+    bool operator!=(const Instr& other) const { return !(*this == other); }
+};
+
+// nが2の冪ならlog2(n)を返し、そうでなければnulloptを返す
+std::optional<int> is_power_of_two(long long n) {
+    if (n <= 0) return std::nullopt;
+    int shift = 0;
+    while (n > 1) {
+        if (n % 2 != 0) return std::nullopt;
+        n /= 2;
+        ++shift;
+    }
+    return shift;
+}
+
+// 命令列に対して1回のピープホール走査を行い、書き換え後の命令列を返す
+std::vector<Instr> peephole_pass(const std::vector<Instr>& instrs) {
+    std::vector<Instr> result;
+    for (size_t i = 0; i < instrs.size();) {
+        // パターン1: store x, r の直後の load r2, x で r == r2 なら冗長なロードを削除
+        if (i + 1 < instrs.size() && instrs[i].op == "store" && instrs[i + 1].op == "load" &&
+            instrs[i].args[0] == instrs[i + 1].args[1] &&
+            instrs[i].args[1] == instrs[i + 1].args[0]) {
+            result.push_back(instrs[i]);
+            i += 2;
+            continue;
+        }
+        const Instr& instr = instrs[i];
+        // パターン2: 加算・乗算の代数的簡約(x+0, x*1, x*0)
+        if (instr.op == "add" && instr.args[2] == Arg(0LL)) {
+            result.push_back({"copy", {instr.args[0], instr.args[1]}});
+            ++i;
+            continue;
+        }
+        if (instr.op == "mul" && std::holds_alternative<long long>(instr.args[2])) {
+            Arg dest = instr.args[0], a = instr.args[1];
+            long long imm = std::get<long long>(instr.args[2]);
+            if (imm == 1) {
+                result.push_back({"copy", {dest, a}});
+                ++i;
+                continue;
+            }
+            if (imm == 0) {
+                result.push_back({"const", {dest, Arg(0LL)}});
+                ++i;
+                continue;
+            }
+            if (auto shift = is_power_of_two(imm)) {
+                // パターン3: 強度削減。2の冪の乗算をシフト演算に置き換える
+                result.push_back({"shl", {dest, a, Arg(static_cast<long long>(*shift))}});
+                ++i;
+                continue;
+            }
+        }
+        result.push_back(instr);
+        ++i;
+    }
+    return result;
+}
+
+// jump L1 の飛び先が jump L2 だけの場合、L1を経由せず直接L2へ飛ぶよう書き換える
+std::vector<Instr> resolve_jump_chains(const std::vector<Instr>& instrs,
+                                       const std::map<std::string, int>& labels) {
+    std::function<std::string(const std::string&, std::set<std::string>)> final_target =
+        [&](const std::string& label, std::set<std::string> seen) -> std::string {
+        if (seen.count(label)) return label;  // 循環ジャンプはそのまま返す
+        auto it = labels.find(label);
+        if (it != labels.end() && it->second >= 0 &&
+            it->second < static_cast<int>(instrs.size()) && instrs[it->second].op == "jump") {
+            seen.insert(label);
+            return final_target(std::get<std::string>(instrs[it->second].args[0]), seen);
+        }
+        return label;
+    };
+    std::vector<Instr> result;
+    for (const auto& instr : instrs) {
+        if (instr.op == "jump") {
+            result.push_back({"jump", {Arg(final_target(std::get<std::string>(instr.args[0]), {}))}});
+        } else {
+            result.push_back(instr);
+        }
+    }
+    return result;
+}
+
+// 変化がなくなるまでピープホール走査を繰り返し適用する
+std::vector<Instr> optimize(std::vector<Instr> instrs,
+                            const std::map<std::string, int>& labels) {
+    while (true) {
+        auto next = resolve_jump_chains(peephole_pass(instrs), labels);
+        if (next == instrs) return next;
+        instrs = next;
+    }
+}
+```
+
+```rust
+use std::collections::{HashMap, HashSet};
+
+#[derive(Clone, PartialEq, Debug)]
+enum Arg { Str(String), Int(i64) }
+
+#[derive(Clone, PartialEq, Debug)]
+struct Instr { op: String, args: Vec<Arg> }
+
+fn instr(op: &str, args: Vec<Arg>) -> Instr {
+    Instr { op: op.to_string(), args }
+}
+fn s(v: &str) -> Arg {
+    Arg::Str(v.to_string())
+}
+
+// nが2の冪ならlog2(n)を返し、そうでなければNoneを返す
+fn is_power_of_two(n: i64) -> Option<i64> {
+    if n <= 0 {
+        return None;
+    }
+    let (mut shift, mut m) = (0, n);
+    while m > 1 {
+        if m % 2 != 0 { return None; }
+        m /= 2;
+        shift += 1;
+    }
+    Some(shift)
+}
+
+// 命令列に対して1回のピープホール走査を行い、書き換え後の命令列を返す
+fn peephole_pass(instrs: &[Instr]) -> Vec<Instr> {
+    let mut result = Vec::new();
+    let mut i = 0;
+    while i < instrs.len() {
+        // パターン1: store x, r の直後の load r2, x で r == r2 なら冗長なロードを削除
+        if i + 1 < instrs.len()
+            && instrs[i].op == "store"
+            && instrs[i + 1].op == "load"
+            && instrs[i].args[0] == instrs[i + 1].args[1]
+            && instrs[i].args[1] == instrs[i + 1].args[0]
+        {
+            result.push(instrs[i].clone());
+            i += 2;
+            continue;
+        }
+        let cur = &instrs[i];
+        // パターン2: 加算・乗算の代数的簡約(x+0, x*1, x*0)
+        if cur.op == "add" && cur.args[2] == Arg::Int(0) {
+            result.push(instr("copy", vec![cur.args[0].clone(), cur.args[1].clone()]));
+            i += 1;
+            continue;
+        }
+        if cur.op == "mul" {
+            if let Arg::Int(imm) = cur.args[2] {
+                let (dest, a) = (cur.args[0].clone(), cur.args[1].clone());
+                if imm == 1 {
+                    result.push(instr("copy", vec![dest, a]));
+                    i += 1;
+                    continue;
+                } else if imm == 0 {
+                    result.push(instr("const", vec![dest, Arg::Int(0)]));
+                    i += 1;
+                    continue;
+                }
+                if let Some(shift) = is_power_of_two(imm) {
+                    // パターン3: 強度削減。2の冪の乗算をシフト演算に置き換える
+                    result.push(instr("shl", vec![dest, a, Arg::Int(shift)]));
+                    i += 1;
+                    continue;
+                }
+            }
+        }
+        result.push(cur.clone());
+        i += 1;
+    }
+    result
+}
+
+fn final_target(label: &str, instrs: &[Instr],
+                labels: &HashMap<String, usize>, seen: &mut HashSet<String>) -> String {
+    if seen.contains(label) {
+        return label.to_string(); // 循環ジャンプはそのまま返す
+    }
+    if let Some(&idx) = labels.get(label) {
+        if idx < instrs.len() && instrs[idx].op == "jump" {
+            if let Arg::Str(next) = &instrs[idx].args[0] {
+                seen.insert(label.to_string());
+                return final_target(next, instrs, labels, seen);
+            }
+        }
+    }
+    label.to_string()
+}
+
+// jump L1 の飛び先が jump L2 だけの場合、L1を経由せず直接L2へ飛ぶよう書き換える
+fn resolve_jump_chains(instrs: &[Instr], labels: &HashMap<String, usize>) -> Vec<Instr> {
+    instrs.iter().map(|cur| {
+        if cur.op == "jump" {
+            if let Arg::Str(label) = &cur.args[0] {
+                let target = final_target(label, instrs, labels, &mut HashSet::new());
+                return instr("jump", vec![Arg::Str(target)]);
+            }
+        }
+        cur.clone()
+    }).collect()
+}
+
+// 変化がなくなるまでピープホール走査を繰り返し適用する
+fn optimize(instrs: Vec<Instr>, labels: &HashMap<String, usize>) -> Vec<Instr> {
+    let mut current = instrs;
+    loop {
+        let next = resolve_jump_chains(&peephole_pass(&current), labels);
+        if next == current {
+            return next;
+        }
+        current = next;
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+class Instr
+{
+    public string Op { get; }
+    public object[] Args { get; } // 文字列または整数
+    public Instr(string op, params object[] args) { Op = op; Args = args; }
+
+    public override bool Equals(object? obj) =>
+        obj is Instr other && Op == other.Op && Args.SequenceEqual(other.Args);
+    public override int GetHashCode() => HashCode.Combine(Op, Args.Length);
+    public override string ToString() => $"{Op}({string.Join(", ", Args)})";
+}
+
+static class Peephole
+{
+    // nが2の冪ならlog2(n)を返し、そうでなければnullを返す
+    public static int? IsPowerOfTwo(long n)
+    {
+        if (n <= 0) return null;
+        int shift = 0;
+        while (n > 1)
+        {
+            if (n % 2 != 0) return null;
+            n /= 2;
+            shift++;
+        }
+        return shift;
+    }
+
+    // 命令列に対して1回のピープホール走査を行い、書き換え後の命令列を返す
+    public static List<Instr> PeepholePass(List<Instr> instrs)
+    {
+        var result = new List<Instr>();
+        int i = 0;
+        while (i < instrs.Count)
+        {
+            // パターン1: store x, r の直後の load r2, x で r == r2 なら冗長なロードを削除
+            if (i + 1 < instrs.Count && instrs[i].Op == "store" && instrs[i + 1].Op == "load" &&
+                Equals(instrs[i].Args[0], instrs[i + 1].Args[1]) &&
+                Equals(instrs[i].Args[1], instrs[i + 1].Args[0]))
+            {
+                result.Add(instrs[i]);
+                i += 2;
+                continue;
+            }
+            var instr = instrs[i];
+            // パターン2: 加算・乗算の代数的簡約(x+0, x*1, x*0)
+            if (instr.Op == "add" && instr.Args[2] is 0 or 0L)
+            {
+                result.Add(new Instr("copy", instr.Args[0], instr.Args[1]));
+                i++;
+                continue;
+            }
+            if (instr.Op == "mul" && instr.Args[2] is int or long)
+            {
+                long imm = Convert.ToInt64(instr.Args[2]);
+                object dest = instr.Args[0], a = instr.Args[1];
+                if (imm == 1) { result.Add(new Instr("copy", dest, a)); i++; continue; }
+                if (imm == 0) { result.Add(new Instr("const", dest, 0)); i++; continue; }
+                if (IsPowerOfTwo(imm) is { } shift)
+                {
+                    // パターン3: 強度削減。2の冪の乗算をシフト演算に置き換える
+                    result.Add(new Instr("shl", dest, a, shift));
+                    i++;
+                    continue;
+                }
+            }
+            result.Add(instr);
+            i++;
+        }
+        return result;
+    }
+
+    // jump L1 の飛び先が jump L2 だけの場合、L1を経由せず直接L2へ飛ぶよう書き換える
+    public static List<Instr> ResolveJumpChains(
+        List<Instr> instrs, Dictionary<string, int> labels)
+    {
+        string FinalTarget(string label, HashSet<string> seen)
+        {
+            if (seen.Contains(label)) return label; // 循環ジャンプはそのまま返す
+            if (labels.TryGetValue(label, out int idx) &&
+                idx >= 0 && idx < instrs.Count && instrs[idx].Op == "jump")
+                return FinalTarget((string)instrs[idx].Args[0],
+                                   new HashSet<string>(seen) { label });
+            return label;
+        }
+        return instrs.Select(instr => instr.Op == "jump"
+            ? new Instr("jump", FinalTarget((string)instr.Args[0], new HashSet<string>()))
+            : instr).ToList();
+    }
+
+    // 変化がなくなるまでピープホール走査を繰り返し適用する
+    public static List<Instr> Optimize(List<Instr> instrs, Dictionary<string, int> labels)
+    {
+        var current = instrs;
+        while (true)
+        {
+            var next = ResolveJumpChains(PeepholePass(current), labels);
+            if (next.SequenceEqual(current)) return next;
+            current = next;
+        }
+    }
+}
+```

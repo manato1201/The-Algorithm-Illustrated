@@ -170,3 +170,273 @@ function branchAndCutKnapsack(items: Item[], capacity: number): number {
   return bestValue;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <functional>
+#include <numeric>
+#include <optional>
+#include <set>
+#include <vector>
+
+struct Item {
+    double weight;
+    double value;
+};
+
+// 固定済みの変数を考慮したうえで、価値密度順に詰め込む分数緩和の上限値を計算する
+double lpBound(const std::vector<Item>& items, double capacity,
+               const std::set<int>& fixedIn, const std::set<int>& fixedOut) {
+    double remaining = capacity, result = 0;
+    for (int i : fixedIn) {
+        remaining -= items[i].weight;
+        result += items[i].value;
+    }
+    if (remaining < 0) return -1;  // 容量超過なので実行不可能
+
+    std::vector<int> freeIndices;
+    for (int i = 0; i < static_cast<int>(items.size()); i++)
+        if (!fixedIn.count(i) && !fixedOut.count(i)) freeIndices.push_back(i);
+    std::stable_sort(freeIndices.begin(), freeIndices.end(), [&](int a, int b) {
+        return items[a].value / items[a].weight > items[b].value / items[b].weight;
+    });
+
+    for (int i : freeIndices) {
+        if (items[i].weight <= remaining) {
+            remaining -= items[i].weight;
+            result += items[i].value;
+        } else {
+            result += items[i].value * (remaining / items[i].weight);
+            break;
+        }
+    }
+    return result;
+}
+
+// 容量を超えるアイテム集合(カバー)を見つける。
+// これが「同時には全部選べない」というカットになる
+std::optional<std::set<int>> findCoverCut(const std::vector<Item>& items, double capacity,
+                                          const std::set<int>& fixedIn) {
+    double totalWeight = 0;
+    for (int i : fixedIn) totalWeight += items[i].weight;
+    if (totalWeight > capacity)
+        return fixedIn;  // 既に固定された選択自体が容量超過(=カバー)になっている
+    return std::nullopt;
+}
+
+double branchAndCutKnapsack(const std::vector<Item>& items, double capacity) {
+    double bestValue = 0.0;
+    int n = static_cast<int>(items.size());
+
+    std::function<void(std::set<int>, std::set<int>)> dfs =
+        [&](std::set<int> fixedIn, std::set<int> fixedOut) {
+            // カットループ: 容量を超えるカバーが見つかれば掘る意味はない
+            if (findCoverCut(items, capacity, fixedIn)) return;
+
+            double bound = lpBound(items, capacity, fixedIn, fixedOut);
+            if (bound <= bestValue) return;  // 限定: これ以上良くなり得ない
+
+            std::vector<int> remainingFree;
+            for (int i = 0; i < n; i++)
+                if (!fixedIn.count(i) && !fixedOut.count(i)) remainingFree.push_back(i);
+            if (remainingFree.empty()) {
+                double weight = 0, value = 0;
+                for (int i : fixedIn) {
+                    weight += items[i].weight;
+                    value += items[i].value;
+                }
+                if (weight <= capacity) bestValue = std::max(bestValue, value);
+                return;
+            }
+
+            int branchVar = remainingFree[0];
+            std::set<int> inNext = fixedIn, outNext = fixedOut;
+            inNext.insert(branchVar);
+            outNext.insert(branchVar);
+            dfs(inNext, fixedOut);   // 分枝: 入れる
+            dfs(fixedIn, outNext);   // 分枝: 入れない
+        };
+
+    dfs({}, {});
+    return bestValue;
+}
+```
+
+```rust
+use std::collections::HashSet;
+
+struct Item {
+    weight: f64,
+    value: f64,
+}
+
+// 固定済みの変数を考慮したうえで、価値密度順に詰め込む分数緩和の上限値を計算する
+fn lp_bound(
+    items: &[Item],
+    capacity: f64,
+    fixed_in: &HashSet<usize>,
+    fixed_out: &HashSet<usize>,
+) -> f64 {
+    let mut remaining = capacity - fixed_in.iter().map(|&i| items[i].weight).sum::<f64>();
+    if remaining < 0.0 {
+        return -1.0; // 容量超過なので実行不可能
+    }
+    let mut result: f64 = fixed_in.iter().map(|&i| items[i].value).sum();
+    let mut free_indices: Vec<usize> = (0..items.len())
+        .filter(|i| !fixed_in.contains(i) && !fixed_out.contains(i))
+        .collect();
+    free_indices.sort_by(|&a, &b| {
+        (items[b].value / items[b].weight)
+            .partial_cmp(&(items[a].value / items[a].weight))
+            .unwrap()
+    });
+
+    for i in free_indices {
+        if items[i].weight <= remaining {
+            remaining -= items[i].weight;
+            result += items[i].value;
+        } else {
+            result += items[i].value * (remaining / items[i].weight);
+            break;
+        }
+    }
+    result
+}
+
+// 容量を超えるアイテム集合(カバー)を見つける。
+// これが「同時には全部選べない」というカットになる
+fn find_cover_cut(
+    items: &[Item],
+    capacity: f64,
+    fixed_in: &HashSet<usize>,
+) -> Option<HashSet<usize>> {
+    let total_weight: f64 = fixed_in.iter().map(|&i| items[i].weight).sum();
+    if total_weight > capacity {
+        Some(fixed_in.clone()) // 既に固定された選択自体が容量超過(=カバー)
+    } else {
+        None
+    }
+}
+
+fn dfs(
+    items: &[Item],
+    capacity: f64,
+    fixed_in: &HashSet<usize>,
+    fixed_out: &HashSet<usize>,
+    best_value: &mut f64,
+) {
+    // カットループ: 容量を超えるカバーが見つかれば掘る意味はない
+    if find_cover_cut(items, capacity, fixed_in).is_some() {
+        return;
+    }
+    if lp_bound(items, capacity, fixed_in, fixed_out) <= *best_value {
+        return; // 限定: この枝はこれ以上良くなり得ない
+    }
+    let remaining_free: Vec<usize> = (0..items.len())
+        .filter(|i| !fixed_in.contains(i) && !fixed_out.contains(i))
+        .collect();
+    if remaining_free.is_empty() {
+        let weight: f64 = fixed_in.iter().map(|&i| items[i].weight).sum();
+        if weight <= capacity {
+            let value: f64 = fixed_in.iter().map(|&i| items[i].value).sum();
+            *best_value = best_value.max(value);
+        }
+        return;
+    }
+    let branch_var = remaining_free[0];
+    let mut in_next = fixed_in.clone();
+    in_next.insert(branch_var);
+    dfs(items, capacity, &in_next, fixed_out, best_value); // 分枝: 入れる
+    let mut out_next = fixed_out.clone();
+    out_next.insert(branch_var);
+    dfs(items, capacity, fixed_in, &out_next, best_value); // 分枝: 入れない
+}
+
+fn branch_and_cut_knapsack(items: &[Item], capacity: f64) -> f64 {
+    let mut best_value = 0.0;
+    dfs(items, capacity, &HashSet::new(), &HashSet::new(), &mut best_value);
+    best_value
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+record Item(double Weight, double Value);
+
+static class BranchAndCut
+{
+    // 固定済みの変数を考慮したうえで、価値密度順に詰め込む分数緩和の上限値を計算する
+    public static double LpBound(
+        List<Item> items, double capacity,
+        HashSet<int> fixedIn, HashSet<int> fixedOut)
+    {
+        double remaining = capacity - fixedIn.Sum(i => items[i].Weight);
+        if (remaining < 0) return -1; // 容量超過なので実行不可能
+
+        double result = fixedIn.Sum(i => items[i].Value);
+        var freeIndices = Enumerable.Range(0, items.Count)
+            .Where(i => !fixedIn.Contains(i) && !fixedOut.Contains(i))
+            .OrderByDescending(i => items[i].Value / items[i].Weight).ToList();
+
+        foreach (int i in freeIndices)
+        {
+            if (items[i].Weight <= remaining)
+            {
+                remaining -= items[i].Weight;
+                result += items[i].Value;
+            }
+            else
+            {
+                result += items[i].Value * (remaining / items[i].Weight);
+                break;
+            }
+        }
+        return result;
+    }
+
+    // 容量を超えるアイテム集合(カバー)を見つける。
+    // これが「同時には全部選べない」というカットになる
+    public static HashSet<int>? FindCoverCut(
+        List<Item> items, double capacity, HashSet<int> fixedIn)
+    {
+        double totalWeight = fixedIn.Sum(i => items[i].Weight);
+        // 既に固定された選択自体が容量超過(=カバー)になっている
+        return totalWeight > capacity ? new HashSet<int>(fixedIn) : null;
+    }
+
+    public static double BranchAndCutKnapsack(List<Item> items, double capacity)
+    {
+        double bestValue = 0.0;
+        int n = items.Count;
+
+        void Dfs(HashSet<int> fixedIn, HashSet<int> fixedOut)
+        {
+            // カットループ: 容量を超えるカバーが見つかれば掘る意味はない
+            if (FindCoverCut(items, capacity, fixedIn) != null) return;
+
+            double bound = LpBound(items, capacity, fixedIn, fixedOut);
+            if (bound <= bestValue) return; // 限定: これ以上良くなり得ない
+
+            var remainingFree = Enumerable.Range(0, n)
+                .Where(i => !fixedIn.Contains(i) && !fixedOut.Contains(i)).ToList();
+            if (remainingFree.Count == 0)
+            {
+                double weight = fixedIn.Sum(i => items[i].Weight);
+                if (weight <= capacity)
+                    bestValue = Math.Max(bestValue, fixedIn.Sum(i => items[i].Value));
+                return;
+            }
+
+            int branchVar = remainingFree[0];
+            Dfs(new HashSet<int>(fixedIn) { branchVar }, fixedOut);  // 分枝: 入れる
+            Dfs(fixedIn, new HashSet<int>(fixedOut) { branchVar });  // 分枝: 入れない
+        }
+
+        Dfs(new HashSet<int>(), new HashSet<int>());
+        return bestValue;
+    }
+}
+```

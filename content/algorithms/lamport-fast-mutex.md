@@ -137,3 +137,188 @@ class FastMutex {
   }
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <set>
+
+constexpr int NONE = -1;
+
+struct Shared {
+    int x = NONE;
+    int y = NONE;
+    std::set<int> waiting;
+    std::set<int> in_cs;
+    int max_concurrent_cs = 0;
+};
+
+class FastMutex {
+public:
+    explicit FastMutex(int n) : n_(n) {}
+
+    void lock(int i) {
+        Shared& s = shared_;
+        s.waiting.insert(i);
+        s.x = i;
+        if (s.y != NONE) {
+            // 誰か既に臨界区間にいる/入ろうとしている => 低速パス
+            s.waiting.erase(i);
+            while (s.y != NONE) {
+            }  // yが空くまで待つ
+            return lock(i);  // 改めて競う
+        }
+        s.y = i;
+        if (s.x != i) {
+            // 自分がxに書いた後、他プロセスに上書きされた => 競合発生、低速パス
+            s.waiting.erase(i);
+            while (!s.waiting.empty()) {
+            }  // 自分以外にwaiting中のプロセスがいなくなるまで待つ
+            s.y = NONE;  // yを明け渡してから再挑戦する
+            return lock(i);
+        }
+        // 高速パス成功
+        s.waiting.erase(i);
+        s.in_cs.insert(i);
+        s.max_concurrent_cs =
+            std::max(s.max_concurrent_cs, static_cast<int>(s.in_cs.size()));
+    }
+
+    void unlock(int i) {
+        shared_.in_cs.erase(i);
+        if (shared_.y == i) shared_.y = NONE;
+    }
+
+    Shared shared_;
+
+private:
+    int n_;
+};
+```
+
+```rust
+use std::collections::HashSet;
+
+const NONE: i32 = -1;
+
+struct Shared {
+    x: i32,
+    y: i32,
+    waiting: HashSet<i32>,
+    in_cs: HashSet<i32>,
+    max_concurrent_cs: usize,
+}
+
+struct FastMutex {
+    #[allow(dead_code)]
+    n: i32,
+    shared: Shared,
+}
+
+impl FastMutex {
+    fn new(n: i32) -> Self {
+        FastMutex {
+            n,
+            shared: Shared {
+                x: NONE,
+                y: NONE,
+                waiting: HashSet::new(),
+                in_cs: HashSet::new(),
+                max_concurrent_cs: 0,
+            },
+        }
+    }
+
+    fn lock(&mut self, i: i32) {
+        let s = &mut self.shared;
+        s.waiting.insert(i);
+        s.x = i;
+        if s.y != NONE {
+            // 誰か既に臨界区間にいる/入ろうとしている => 低速パス
+            s.waiting.remove(&i);
+            while s.y != NONE {
+                std::hint::spin_loop(); // yが空くまで待つ
+            }
+            return self.lock(i); // 改めて競う
+        }
+        s.y = i;
+        if s.x != i {
+            // 自分がxに書いた後、他プロセスに上書きされた => 競合発生、低速パス
+            s.waiting.remove(&i);
+            while !s.waiting.is_empty() {
+                std::hint::spin_loop(); // waiting中のプロセスがいなくなるまで待つ
+            }
+            s.y = NONE; // yを明け渡してから再挑戦する
+            return self.lock(i);
+        }
+        // 高速パス成功
+        s.waiting.remove(&i);
+        s.in_cs.insert(i);
+        s.max_concurrent_cs = s.max_concurrent_cs.max(s.in_cs.len());
+    }
+
+    fn unlock(&mut self, i: i32) {
+        self.shared.in_cs.remove(&i);
+        if self.shared.y == i {
+            self.shared.y = NONE;
+        }
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+class Shared
+{
+    public const int None = -1;
+    public int X = None;
+    public int Y = None;
+    public HashSet<int> Waiting = new();
+    public HashSet<int> InCs = new();
+    public int MaxConcurrentCs;
+}
+
+class FastMutex
+{
+    private readonly int _n;
+    public Shared Shared { get; } = new();
+
+    public FastMutex(int n) => _n = n;
+
+    public void Lock(int i)
+    {
+        var s = Shared;
+        s.Waiting.Add(i);
+        s.X = i;
+        if (s.Y != Shared.None)
+        {
+            // 誰か既に臨界区間にいる/入ろうとしている => 低速パス
+            s.Waiting.Remove(i);
+            while (s.Y != Shared.None) { } // yが空くまで待つ
+            Lock(i); // 改めて競う
+            return;
+        }
+        s.Y = i;
+        if (s.X != i)
+        {
+            // 自分がxに書いた後、他プロセスに上書きされた => 競合発生、低速パス
+            s.Waiting.Remove(i);
+            while (s.Waiting.Count > 0) { } // waiting中のプロセスがいなくなるまで待つ
+            s.Y = Shared.None; // yを明け渡してから再挑戦する
+            Lock(i);
+            return;
+        }
+        // 高速パス成功
+        s.Waiting.Remove(i);
+        s.InCs.Add(i);
+        s.MaxConcurrentCs = Math.Max(s.MaxConcurrentCs, s.InCs.Count);
+    }
+
+    public void Unlock(int i)
+    {
+        Shared.InCs.Remove(i);
+        if (Shared.Y == i) Shared.Y = Shared.None;
+    }
+}
+```

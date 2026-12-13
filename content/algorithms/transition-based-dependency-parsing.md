@@ -173,3 +173,267 @@ function parse(nWords: number, oracle: (state: ParserState) => "shift" | "left-a
   return state.arcs;
 }
 ```
+
+```cpp
+#include <functional>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+struct ParserState {
+    std::vector<int> stack;   // 単語のインデックス(0はROOT)
+    std::vector<int> buffer;
+    std::vector<std::pair<int, int>> arcs;  // (head, dependent)
+};
+
+void shift(ParserState& state) {
+    state.stack.push_back(state.buffer.front());
+    state.buffer.erase(state.buffer.begin());
+}
+
+void left_arc(ParserState& state) {
+    int dependent = state.stack[state.stack.size() - 2];  // s2が子になる
+    state.stack.erase(state.stack.end() - 2);
+    state.arcs.push_back({state.stack.back(), dependent});
+}
+
+void right_arc(ParserState& state) {
+    int dependent = state.stack.back();  // s1が子になる
+    state.stack.pop_back();
+    state.arcs.push_back({state.stack.back(), dependent});
+}
+
+bool can_left_arc(const ParserState& state) {
+    // ROOT(index 0)は子になれない
+    return state.stack.size() >= 2 && state.stack[state.stack.size() - 2] != 0;
+}
+
+bool can_right_arc(const ParserState& state) {
+    return state.stack.size() >= 2;
+}
+
+bool has_pending_children(int word, const ParserState& state,
+                          const std::unordered_map<int, int>& gold_heads) {
+    // wordを子に持つ単語がまだ残っているなら、まだwordを確定できない
+    std::unordered_set<int> attached;
+    for (const auto& arc : state.arcs) attached.insert(arc.second);
+    auto head_is_word = [&](int w) {
+        auto it = gold_heads.find(w);
+        return it != gold_heads.end() && it->second == word;
+    };
+    for (int b : state.buffer)
+        if (head_is_word(b)) return true;
+    for (int w : state.stack)
+        if (w != word && head_is_word(w) && !attached.count(w)) return true;
+    return false;
+}
+
+std::string oracle_transition(const ParserState& state,
+                              const std::unordered_map<int, int>& gold_heads) {
+    // 正解ヘッド(gold_heads[dependent] = head)から次に取るべき遷移を逆算する
+    auto gold_head = [&gold_heads](int w) {
+        auto it = gold_heads.find(w);
+        return it == gold_heads.end() ? -1 : it->second;
+    };
+    if (can_left_arc(state)) {
+        int s1 = state.stack.back(), s2 = state.stack[state.stack.size() - 2];
+        if (gold_head(s2) == s1 && !has_pending_children(s2, state, gold_heads))
+            return "left-arc";
+    }
+    if (can_right_arc(state)) {
+        int s1 = state.stack.back(), s2 = state.stack[state.stack.size() - 2];
+        if (gold_head(s1) == s2 && !has_pending_children(s1, state, gold_heads))
+            return "right-arc";
+    }
+    return "shift";
+}
+
+std::vector<std::pair<int, int>> parse(
+    int n_words, const std::function<std::string(const ParserState&)>& oracle) {
+    ParserState state;
+    state.stack = {0};
+    for (int i = 1; i <= n_words; ++i) state.buffer.push_back(i);
+    while (!state.buffer.empty() || state.stack.size() > 1) {
+        std::string transition = oracle(state);
+        if (transition == "left-arc" && can_left_arc(state)) {
+            left_arc(state);
+        } else if (transition == "right-arc" && can_right_arc(state)) {
+            right_arc(state);
+        } else if (!state.buffer.empty()) {
+            shift(state);
+        } else {
+            right_arc(state);  // バッファが空で複数残る場合は強制的にright-arcで畳む
+        }
+    }
+    return state.arcs;
+}
+```
+
+```rust
+use std::collections::{HashMap, HashSet};
+
+struct ParserState {
+    stack: Vec<i32>,  // 単語のインデックス(0はROOT)
+    buffer: Vec<i32>,
+    arcs: Vec<(i32, i32)>, // (head, dependent)
+}
+
+fn shift(state: &mut ParserState) {
+    let word = state.buffer.remove(0);
+    state.stack.push(word);
+}
+
+fn left_arc(state: &mut ParserState) {
+    let dependent = state.stack.remove(state.stack.len() - 2); // s2が子になる
+    let head = *state.stack.last().unwrap();
+    state.arcs.push((head, dependent));
+}
+
+fn right_arc(state: &mut ParserState) {
+    let dependent = state.stack.pop().unwrap(); // s1が子になる
+    let head = *state.stack.last().unwrap();
+    state.arcs.push((head, dependent));
+}
+
+fn can_left_arc(state: &ParserState) -> bool {
+    // ROOT(index 0)は子になれない
+    state.stack.len() >= 2 && state.stack[state.stack.len() - 2] != 0
+}
+
+fn can_right_arc(state: &ParserState) -> bool {
+    state.stack.len() >= 2
+}
+
+fn has_pending_children(word: i32, state: &ParserState, gold_heads: &HashMap<i32, i32>) -> bool {
+    // wordを子に持つ単語がまだ残っているなら、まだwordを確定できない
+    let attached: HashSet<i32> = state.arcs.iter().map(|&(_, d)| d).collect();
+    state.buffer.iter().any(|b| gold_heads.get(b) == Some(&word))
+        || state
+            .stack
+            .iter()
+            .any(|&w| w != word && gold_heads.get(&w) == Some(&word) && !attached.contains(&w))
+}
+
+fn oracle_transition(state: &ParserState, gold_heads: &HashMap<i32, i32>) -> &'static str {
+    // 正解ヘッド(gold_heads[dependent] = head)から次に取るべき遷移を逆算する
+    if can_left_arc(state) {
+        let s1 = *state.stack.last().unwrap();
+        let s2 = state.stack[state.stack.len() - 2];
+        if gold_heads.get(&s2) == Some(&s1) && !has_pending_children(s2, state, gold_heads) {
+            return "left-arc";
+        }
+    }
+    if can_right_arc(state) {
+        let s1 = *state.stack.last().unwrap();
+        let s2 = state.stack[state.stack.len() - 2];
+        if gold_heads.get(&s1) == Some(&s2) && !has_pending_children(s1, state, gold_heads) {
+            return "right-arc";
+        }
+    }
+    "shift"
+}
+
+fn parse<F: FnMut(&ParserState) -> String>(n_words: i32, mut oracle: F) -> Vec<(i32, i32)> {
+    let mut state = ParserState {
+        stack: vec![0],
+        buffer: (1..=n_words).collect(),
+        arcs: Vec::new(),
+    };
+    while !state.buffer.is_empty() || state.stack.len() > 1 {
+        let transition = oracle(&state);
+        if transition == "left-arc" && can_left_arc(&state) {
+            left_arc(&mut state);
+        } else if transition == "right-arc" && can_right_arc(&state) {
+            right_arc(&mut state);
+        } else if !state.buffer.is_empty() {
+            shift(&mut state);
+        } else {
+            right_arc(&mut state); // バッファが空で複数残る場合は強制的にright-arcで畳む
+        }
+    }
+    state.arcs
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+class ParserState
+{
+    public List<int> Stack = new();  // 単語のインデックス(0はROOT)
+    public List<int> Buffer = new();
+    public List<(int, int)> Arcs = new(); // (head, dependent)
+}
+
+static void Shift(ParserState state)
+{
+    state.Stack.Add(state.Buffer[0]);
+    state.Buffer.RemoveAt(0);
+}
+
+static void LeftArc(ParserState state)
+{
+    int dependent = state.Stack[^2]; // s2が子になる
+    state.Stack.RemoveAt(state.Stack.Count - 2);
+    state.Arcs.Add((state.Stack[^1], dependent));
+}
+
+static void RightArc(ParserState state)
+{
+    int dependent = state.Stack[^1]; // s1が子になる
+    state.Stack.RemoveAt(state.Stack.Count - 1);
+    state.Arcs.Add((state.Stack[^1], dependent));
+}
+
+static bool CanLeftArc(ParserState state) =>
+    state.Stack.Count >= 2 && state.Stack[^2] != 0; // ROOT(index 0)は子になれない
+
+static bool CanRightArc(ParserState state) => state.Stack.Count >= 2;
+
+static bool HasPendingChildren(int word, ParserState state, Dictionary<int, int> goldHeads)
+{
+    // wordを子に持つ単語がまだ残っているなら、まだwordを確定できない
+    var attached = new HashSet<int>(state.Arcs.Select(a => a.Item2));
+    return state.Buffer.Any(b => goldHeads.GetValueOrDefault(b, -1) == word)
+        || state.Stack.Any(w => w != word
+                                && goldHeads.GetValueOrDefault(w, -1) == word
+                                && !attached.Contains(w));
+}
+
+static string OracleTransition(ParserState state, Dictionary<int, int> goldHeads)
+{
+    // 正解ヘッド(goldHeads[dependent] = head)から次に取るべき遷移を逆算する
+    if (CanLeftArc(state))
+    {
+        int s1 = state.Stack[^1], s2 = state.Stack[^2];
+        if (goldHeads.GetValueOrDefault(s2, -1) == s1
+            && !HasPendingChildren(s2, state, goldHeads)) return "left-arc";
+    }
+    if (CanRightArc(state))
+    {
+        int s1 = state.Stack[^1], s2 = state.Stack[^2];
+        if (goldHeads.GetValueOrDefault(s1, -1) == s2
+            && !HasPendingChildren(s1, state, goldHeads)) return "right-arc";
+    }
+    return "shift";
+}
+
+static List<(int, int)> Parse(int nWords, Func<ParserState, string> oracle)
+{
+    var state = new ParserState { Stack = new List<int> { 0 } };
+    for (int i = 1; i <= nWords; i++) state.Buffer.Add(i);
+    while (state.Buffer.Count > 0 || state.Stack.Count > 1)
+    {
+        string transition = oracle(state);
+        if (transition == "left-arc" && CanLeftArc(state)) LeftArc(state);
+        else if (transition == "right-arc" && CanRightArc(state)) RightArc(state);
+        else if (state.Buffer.Count > 0) Shift(state);
+        else RightArc(state); // バッファが空で複数残る場合は強制的にright-arcで畳む
+    }
+    return state.Arcs;
+}
+```

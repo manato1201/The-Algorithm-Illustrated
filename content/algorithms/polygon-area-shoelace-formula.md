@@ -83,3 +83,86 @@ function isCounterclockwise(polygon: Point[]): boolean {
   return shoelaceArea(polygon) > 0;
 }
 ```
+
+```cpp
+#include <cmath>
+#include <utility>
+#include <vector>
+
+using Point = std::pair<double, double>;
+
+// 単純多角形(反時計回りなら正、時計回りなら負)の符号付き面積を求める
+double shoelace_area(const std::vector<Point>& polygon) {
+    size_t n = polygon.size();
+    double total = 0.0;
+    for (size_t i = 0; i < n; i++) {
+        const auto& [x1, y1] = polygon[i];
+        const auto& [x2, y2] = polygon[(i + 1) % n];
+        total += x1 * y2 - x2 * y1;
+    }
+    return total / 2.0;
+}
+
+// 絶対値の面積(符号を問わない)を返す
+double polygon_area(const std::vector<Point>& polygon) {
+    return std::abs(shoelace_area(polygon));
+}
+
+// 符号付き面積が正なら反時計回り、負なら時計回りと判定する
+bool is_counterclockwise(const std::vector<Point>& polygon) {
+    return shoelace_area(polygon) > 0;
+}
+```
+
+```rust
+type Point = (f64, f64);
+
+// 単純多角形(反時計回りなら正、時計回りなら負)の符号付き面積を求める
+fn shoelace_area(polygon: &[Point]) -> f64 {
+    let n = polygon.len();
+    let mut total = 0.0;
+    for i in 0..n {
+        let (x1, y1) = polygon[i];
+        let (x2, y2) = polygon[(i + 1) % n];
+        total += x1 * y2 - x2 * y1;
+    }
+    total / 2.0
+}
+
+// 絶対値の面積(符号を問わない)を返す
+fn polygon_area(polygon: &[Point]) -> f64 {
+    shoelace_area(polygon).abs()
+}
+
+// 符号付き面積が正なら反時計回り、負なら時計回りと判定する
+fn is_counterclockwise(polygon: &[Point]) -> bool {
+    shoelace_area(polygon) > 0.0
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+using Point = (double X, double Y);
+
+// 単純多角形(反時計回りなら正、時計回りなら負)の符号付き面積を求める
+static double ShoelaceArea(List<Point> polygon)
+{
+    int n = polygon.Count;
+    double total = 0;
+    for (int i = 0; i < n; i++)
+    {
+        var (x1, y1) = polygon[i];
+        var (x2, y2) = polygon[(i + 1) % n];
+        total += x1 * y2 - x2 * y1;
+    }
+    return total / 2;
+}
+
+// 絶対値の面積(符号を問わない)を返す
+static double PolygonArea(List<Point> polygon) => Math.Abs(ShoelaceArea(polygon));
+
+// 符号付き面積が正なら反時計回り、負なら時計回りと判定する
+static bool IsCounterclockwise(List<Point> polygon) => ShoelaceArea(polygon) > 0;
+```

@@ -114,3 +114,145 @@ function circumcenter(a: Point, b: Point, c: Point): Point | null {
   return [ux, uy];
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <optional>
+#include <utility>
+#include <vector>
+
+using Point = std::pair<double, double>;
+
+double dist(const Point& a, const Point& b) {
+    return std::hypot(a.first - b.first, a.second - b.second);
+}
+
+double nearest_site_distance(const Point& v, const std::vector<Point>& sites) {
+    double best = dist(v, sites[0]);
+    for (size_t i = 1; i < sites.size(); i++)
+        best = std::min(best, dist(v, sites[i]));
+    return best;
+}
+
+// voronoi_verticesは点群sitesのボロノイ図の頂点座標のリスト
+// (ドロネー三角形分割の各三角形の外接円中心として得られる)。
+// 各頂点について最寄り母点までの距離を測り、最大のものを最大空円として返す
+std::pair<Point, double> largest_empty_circle(
+    const std::vector<Point>& sites,
+    const std::vector<Point>& voronoi_vertices) {
+    Point best_center = voronoi_vertices[0];
+    double best_radius = nearest_site_distance(best_center, sites);
+    for (size_t i = 1; i < voronoi_vertices.size(); i++) {
+        double r = nearest_site_distance(voronoi_vertices[i], sites);
+        if (r > best_radius) {
+            best_radius = r;
+            best_center = voronoi_vertices[i];
+        }
+    }
+    return {best_center, best_radius};
+}
+
+// ドロネー三角形分割の三角形a, b, cから外接円の中心(=ボロノイ頂点)を求める
+std::optional<Point> circumcenter(const Point& a, const Point& b, const Point& c) {
+    double d = 2 * (a.first * (b.second - c.second)
+                  + b.first * (c.second - a.second)
+                  + c.first * (a.second - b.second));
+    if (std::abs(d) < 1e-12) return std::nullopt;
+    double a2 = a.first * a.first + a.second * a.second;
+    double b2 = b.first * b.first + b.second * b.second;
+    double c2 = c.first * c.first + c.second * c.second;
+    double ux = (a2 * (b.second - c.second) + b2 * (c.second - a.second)
+               + c2 * (a.second - b.second)) / d;
+    double uy = (a2 * (c.first - b.first) + b2 * (a.first - c.first)
+               + c2 * (b.first - a.first)) / d;
+    return Point{ux, uy};
+}
+```
+
+```rust
+type Point = (f64, f64);
+
+fn dist(a: Point, b: Point) -> f64 {
+    (a.0 - b.0).hypot(a.1 - b.1)
+}
+
+fn nearest_site_distance(v: Point, sites: &[Point]) -> f64 {
+    sites.iter().map(|&s| dist(v, s)).fold(f64::INFINITY, f64::min)
+}
+
+// voronoi_verticesは点群sitesのボロノイ図の頂点座標のリスト
+// (ドロネー三角形分割の各三角形の外接円中心として得られる)。
+// 各頂点について最寄り母点までの距離を測り、最大のものを最大空円として返す
+fn largest_empty_circle(sites: &[Point], voronoi_vertices: &[Point]) -> (Point, f64) {
+    let mut best_center = voronoi_vertices[0];
+    let mut best_radius = nearest_site_distance(best_center, sites);
+    for &v in &voronoi_vertices[1..] {
+        let r = nearest_site_distance(v, sites);
+        if r > best_radius {
+            best_radius = r;
+            best_center = v;
+        }
+    }
+    (best_center, best_radius)
+}
+
+// ドロネー三角形分割の三角形a, b, cから外接円の中心(=ボロノイ頂点)を求める
+fn circumcenter(a: Point, b: Point, c: Point) -> Option<Point> {
+    let d = 2.0 * (a.0 * (b.1 - c.1) + b.0 * (c.1 - a.1) + c.0 * (a.1 - b.1));
+    if d.abs() < 1e-12 {
+        return None;
+    }
+    let (a2, b2, c2) = (a.0 * a.0 + a.1 * a.1, b.0 * b.0 + b.1 * b.1, c.0 * c.0 + c.1 * c.1);
+    let ux = (a2 * (b.1 - c.1) + b2 * (c.1 - a.1) + c2 * (a.1 - b.1)) / d;
+    let uy = (a2 * (c.0 - b.0) + b2 * (a.0 - c.0) + c2 * (b.0 - a.0)) / d;
+    Some((ux, uy))
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+using Point = (double X, double Y);
+
+static double Dist(Point a, Point b) =>
+    Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
+
+static double NearestSiteDistance(Point v, List<Point> sites) =>
+    sites.Min(s => Dist(v, s));
+
+// voronoiVerticesは点群sitesのボロノイ図の頂点座標のリスト
+// (ドロネー三角形分割の各三角形の外接円中心として得られる)。
+// 各頂点について最寄り母点までの距離を測り、最大のものを最大空円として返す
+static (Point Center, double Radius) LargestEmptyCircle(
+    List<Point> sites, List<Point> voronoiVertices)
+{
+    var bestCenter = voronoiVertices[0];
+    double bestRadius = NearestSiteDistance(bestCenter, sites);
+    foreach (var v in voronoiVertices.Skip(1))
+    {
+        double r = NearestSiteDistance(v, sites);
+        if (r > bestRadius)
+        {
+            bestRadius = r;
+            bestCenter = v;
+        }
+    }
+    return (bestCenter, bestRadius);
+}
+
+// ドロネー三角形分割の三角形a, b, cから外接円の中心(=ボロノイ頂点)を求める
+static Point? Circumcenter(Point a, Point b, Point c)
+{
+    double d = 2 * (a.X * (b.Y - c.Y) + b.X * (c.Y - a.Y) + c.X * (a.Y - b.Y));
+    if (Math.Abs(d) < 1e-12) return null;
+    double a2 = a.X * a.X + a.Y * a.Y;
+    double b2 = b.X * b.X + b.Y * b.Y;
+    double c2 = c.X * c.X + c.Y * c.Y;
+    double ux = (a2 * (b.Y - c.Y) + b2 * (c.Y - a.Y) + c2 * (a.Y - b.Y)) / d;
+    double uy = (a2 * (c.X - b.X) + b2 * (a.X - c.X) + c2 * (b.X - a.X)) / d;
+    return (ux, uy);
+}
+```

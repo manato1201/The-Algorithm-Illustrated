@@ -101,3 +101,218 @@ function pbftRound(n: number, f: number, value: string, byzantine: Set<number>, 
 console.log(pbftRound(4, 1, "A", new Set([3]))); // [0, 1, 2]
 console.log(pbftRound(4, 1, "A", new Set([2, 3]))); // []
 ```
+
+```cpp
+#include <map>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+// 1回の合意を、全員が全員にメッセージを送る同期モデルで数え上げる
+// (通信路・署名・ビュー変更は省略)。byzantine に含まれるレプリカは、
+// 正しい値と異なる値 "X" を送る。合意した正直なレプリカの集合を返す
+std::set<int> pbft_round(int n, int f, const std::string& value,
+                         const std::set<int>& byzantine = {}, int primary = 0) {
+    std::vector<int> honest;
+    for (int i = 0; i < n; ++i) {
+        if (!byzantine.count(i)) honest.push_back(i);
+    }
+
+    // pre-prepare: 主が全副へ提案(主が不正なら、ここで割れる。この例では主は正直と仮定)
+    std::map<int, std::string> proposal;
+    for (int i = 0; i < n; ++i) {
+        if (i != primary) proposal[i] = value;
+    }
+
+    // prepare: 副が全員へ送る(不正なレプリカは別の値を送る)
+    std::vector<std::vector<std::pair<int, std::string>>> prepares(n);
+    for (int sender = 0; sender < n; ++sender) {
+        if (sender == primary) continue;
+        std::string v = byzantine.count(sender) ? "X" : proposal[sender];
+        for (int receiver = 0; receiver < n; ++receiver) {
+            prepares[receiver].push_back({sender, v});
+        }
+    }
+
+    auto count_matching = [&](const std::vector<std::pair<int, std::string>>& msgs) {
+        std::set<int> senders;
+        for (const auto& [sender, v] : msgs) {
+            if (v == value) senders.insert(sender);
+        }
+        return static_cast<int>(senders.size());
+    };
+
+    // prepared: 提案 + 2f 個の一致する prepare
+    std::set<int> prepared;
+    for (int i : honest) {
+        if (count_matching(prepares[i]) >= 2 * f &&
+            (i == primary || proposal[i] == value)) {
+            prepared.insert(i);
+        }
+    }
+
+    // commit: prepared のレプリカが全員へ送る(不正なレプリカは別の値)
+    std::vector<std::vector<std::pair<int, std::string>>> commits(n);
+    for (int sender = 0; sender < n; ++sender) {
+        if (byzantine.count(sender)) {
+            for (int receiver = 0; receiver < n; ++receiver) {
+                commits[receiver].push_back({sender, "X"});
+            }
+        } else if (prepared.count(sender)) {
+            for (int receiver = 0; receiver < n; ++receiver) {
+                commits[receiver].push_back({sender, value});
+            }
+        }
+    }
+
+    // committed: 2f+1 個の一致する commit
+    std::set<int> committed;
+    for (int i : honest) {
+        if (count_matching(commits[i]) >= 2 * f + 1) committed.insert(i);
+    }
+    return committed;
+}
+```
+
+```rust
+use std::collections::{BTreeSet, HashMap};
+
+/// 1回の合意を、全員が全員にメッセージを送る同期モデルで数え上げる
+/// (通信路・署名・ビュー変更は省略)。byzantine に含まれるレプリカは、
+/// 正しい値と異なる値 "X" を送る。合意した正直なレプリカの集合を返す。
+pub fn pbft_round(
+    n: i64,
+    f: i64,
+    value: &str,
+    byzantine: &BTreeSet<i64>,
+    primary: i64,
+) -> BTreeSet<i64> {
+    let replicas: Vec<i64> = (0..n).collect();
+    let honest: Vec<i64> = replicas.iter().copied().filter(|i| !byzantine.contains(i)).collect();
+
+    // pre-prepare: 主が全副へ提案(主が不正なら、ここで割れる。この例では主は正直と仮定)
+    let proposal: HashMap<i64, &str> = replicas
+        .iter()
+        .copied()
+        .filter(|&i| i != primary)
+        .map(|i| (i, value))
+        .collect();
+
+    // prepare: 副が全員へ送る(不正なレプリカは別の値を送る)
+    let mut prepares: HashMap<i64, Vec<(i64, &str)>> =
+        replicas.iter().map(|&i| (i, Vec::new())).collect();
+    for &sender in &replicas {
+        if sender == primary {
+            continue;
+        }
+        let v = if byzantine.contains(&sender) { "X" } else { proposal[&sender] };
+        for &receiver in &replicas {
+            prepares.get_mut(&receiver).unwrap().push((sender, v));
+        }
+    }
+
+    let count_matching = |msgs: &[(i64, &str)]| -> i64 {
+        msgs.iter()
+            .filter(|(_, v)| *v == value)
+            .map(|(s, _)| *s)
+            .collect::<BTreeSet<_>>()
+            .len() as i64
+    };
+
+    // prepared: 提案 + 2f 個の一致する prepare
+    let prepared: BTreeSet<i64> = honest
+        .iter()
+        .copied()
+        .filter(|&i| {
+            count_matching(&prepares[&i]) >= 2 * f
+                && (i == primary || proposal[&i] == value)
+        })
+        .collect();
+
+    // commit: prepared のレプリカが全員へ送る(不正なレプリカは別の値)
+    let mut commits: HashMap<i64, Vec<(i64, &str)>> =
+        replicas.iter().map(|&i| (i, Vec::new())).collect();
+    for &sender in &replicas {
+        if byzantine.contains(&sender) {
+            for &receiver in &replicas {
+                commits.get_mut(&receiver).unwrap().push((sender, "X"));
+            }
+        } else if prepared.contains(&sender) {
+            for &receiver in &replicas {
+                commits.get_mut(&receiver).unwrap().push((sender, value));
+            }
+        }
+    }
+
+    // committed: 2f+1 個の一致する commit
+    honest
+        .iter()
+        .copied()
+        .filter(|&i| count_matching(&commits[&i]) >= 2 * f + 1)
+        .collect()
+}
+```
+
+```csharp
+using System.Collections.Generic;
+
+// 1回の合意を、全員が全員にメッセージを送る同期モデルで数え上げる
+// (通信路・署名・ビュー変更は省略)。byzantine に含まれるレプリカは、
+// 正しい値と異なる値 "X" を送る。合意した正直なレプリカの集合を返す。
+static SortedSet<int> PbftRound(
+    int n, int f, string value, HashSet<int>? byzantine = null, int primary = 0)
+{
+    byzantine ??= new HashSet<int>();
+    var honest = new List<int>();
+    for (int i = 0; i < n; i++)
+        if (!byzantine.Contains(i)) honest.Add(i);
+
+    // pre-prepare: 主が全副へ提案(主が不正なら、ここで割れる。この例では主は正直と仮定)
+    var proposal = new Dictionary<int, string>();
+    for (int i = 0; i < n; i++)
+        if (i != primary) proposal[i] = value;
+
+    // prepare: 副が全員へ送る(不正なレプリカは別の値を送る)
+    var prepares = new Dictionary<int, List<(int Sender, string Value)>>();
+    for (int i = 0; i < n; i++) prepares[i] = new();
+    for (int sender = 0; sender < n; sender++)
+    {
+        if (sender == primary) continue;
+        string v = byzantine.Contains(sender) ? "X" : proposal[sender];
+        for (int receiver = 0; receiver < n; receiver++)
+            prepares[receiver].Add((sender, v));
+    }
+
+    int CountMatching(List<(int Sender, string Value)> msgs)
+    {
+        var senders = new HashSet<int>();
+        foreach (var (sender, v) in msgs)
+            if (v == value) senders.Add(sender);
+        return senders.Count;
+    }
+
+    // prepared: 提案 + 2f 個の一致する prepare
+    var prepared = new HashSet<int>();
+    foreach (int i in honest)
+        if (CountMatching(prepares[i]) >= 2 * f && (i == primary || proposal[i] == value))
+            prepared.Add(i);
+
+    // commit: prepared のレプリカが全員へ送る(不正なレプリカは別の値)
+    var commits = new Dictionary<int, List<(int Sender, string Value)>>();
+    for (int i = 0; i < n; i++) commits[i] = new();
+    for (int sender = 0; sender < n; sender++)
+    {
+        if (byzantine.Contains(sender))
+            for (int receiver = 0; receiver < n; receiver++) commits[receiver].Add((sender, "X"));
+        else if (prepared.Contains(sender))
+            for (int receiver = 0; receiver < n; receiver++) commits[receiver].Add((sender, value));
+    }
+
+    // committed: 2f+1 個の一致する commit
+    var committed = new SortedSet<int>();
+    foreach (int i in honest)
+        if (CountMatching(commits[i]) >= 2 * f + 1) committed.Add(i);
+    return committed;
+}
+```

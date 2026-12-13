@@ -134,3 +134,80 @@ function optimalMergeCost(
   return { totalCost, merges };
 }
 ```
+
+```cpp
+#include <queue>
+#include <utility>
+#include <vector>
+
+// 最小の総マージコストと、実際に行われた各マージのペアを返す
+std::pair<long long, std::vector<std::pair<int, int>>> optimalMergeCost(
+    const std::vector<int>& fileSizes) {
+    if (fileSizes.size() <= 1) return {0, {}};
+    // 常に最小の2つを取り出せるよう最小ヒープに入れる
+    std::priority_queue<int, std::vector<int>, std::greater<int>> heap(
+        fileSizes.begin(), fileSizes.end());
+    long long totalCost = 0;
+    std::vector<std::pair<int, int>> merges;
+    while (heap.size() > 1) {
+        int a = heap.top(); heap.pop();
+        int b = heap.top(); heap.pop();
+        int merged = a + b;
+        totalCost += merged;
+        merges.push_back({a, b});
+        heap.push(merged);
+    }
+    return {totalCost, merges};
+}
+```
+
+```rust
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+
+// 最小の総マージコストと、実際に行われた各マージのペアを返す
+fn optimal_merge_cost(file_sizes: &[i64]) -> (i64, Vec<(i64, i64)>) {
+    if file_sizes.len() <= 1 {
+        return (0, Vec::new());
+    }
+    // 常に最小の2つを取り出せるよう、Reverseで最小ヒープにする
+    let mut heap: BinaryHeap<Reverse<i64>> =
+        file_sizes.iter().map(|&s| Reverse(s)).collect();
+    let mut total_cost: i64 = 0;
+    let mut merges: Vec<(i64, i64)> = Vec::new();
+    while heap.len() > 1 {
+        let Reverse(a) = heap.pop().unwrap();
+        let Reverse(b) = heap.pop().unwrap();
+        let merged = a + b;
+        total_cost += merged;
+        merges.push((a, b));
+        heap.push(Reverse(merged));
+    }
+    (total_cost, merges)
+}
+```
+
+```csharp
+using System.Collections.Generic;
+
+// 最小の総マージコストと、実際に行われた各マージのペアを返す
+static (long TotalCost, List<(int, int)> Merges) OptimalMergeCost(List<int> fileSizes)
+{
+    if (fileSizes.Count <= 1) return (0, new List<(int, int)>());
+    // 常に最小の2つを取り出せるよう最小ヒープに入れる
+    var heap = new PriorityQueue<int, int>();
+    foreach (int size in fileSizes) heap.Enqueue(size, size);
+    long totalCost = 0;
+    var merges = new List<(int, int)>();
+    while (heap.Count > 1)
+    {
+        int a = heap.Dequeue();
+        int b = heap.Dequeue();
+        int merged = a + b;
+        totalCost += merged;
+        merges.Add((a, b));
+        heap.Enqueue(merged, merged);
+    }
+    return (totalCost, merges);
+}
+```

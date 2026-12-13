@@ -170,3 +170,248 @@ function solveDoubleDigest(
   return solutions;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <set>
+#include <utility>
+#include <vector>
+
+// 断片長の並びから、DNAの先頭(位置0)を基準にした切断位置の絶対座標を返す
+static std::vector<int> cuts_from_fragments(const std::vector<int>& fragment_perm) {
+    std::vector<int> cuts = {0};
+    int pos = 0;
+    for (int length : fragment_perm) {
+        pos += length;
+        cuts.push_back(pos);
+    }
+    return cuts;  // 先頭0と末尾(全長)を含む
+}
+
+// 両酵素の切断位置を数直線上でマージし、隣接する切断点間の距離(断片長)を返す
+static std::vector<int> double_digest_fragments(const std::vector<int>& cuts_a,
+                                                const std::vector<int>& cuts_b) {
+    std::set<int> merged(cuts_a.begin(), cuts_a.end());
+    merged.insert(cuts_b.begin(), cuts_b.end());
+    std::vector<int> points(merged.begin(), merged.end()), fragments;
+    for (size_t i = 0; i + 1 < points.size(); i++)
+        fragments.push_back(points[i + 1] - points[i]);
+    return fragments;
+}
+
+// 酵素A単独・B単独・A+Bダイジェストの断片長集合から、矛盾しない
+// (酵素Aの切断位置, 酵素Bの切断位置)の候補を全て返す。
+// 候補が複数あれば、単一消化の情報だけでは地図が一意に定まらない。
+std::vector<std::pair<std::vector<int>, std::vector<int>>> solve_double_digest(
+    std::vector<int> fragments_a, std::vector<int> fragments_b,
+    std::vector<int> fragments_ab) {
+    int total = 0, total_b = 0, total_ab = 0;
+    for (int x : fragments_a) total += x;
+    for (int x : fragments_b) total_b += x;
+    for (int x : fragments_ab) total_ab += x;
+    if (total != total_b || total != total_ab) return {};  // 全長が合わなければ観測に矛盾
+
+    std::sort(fragments_ab.begin(), fragments_ab.end());
+    std::sort(fragments_a.begin(), fragments_a.end());
+    std::sort(fragments_b.begin(), fragments_b.end());
+    std::vector<std::pair<std::vector<int>, std::vector<int>>> solutions;
+    std::set<std::pair<std::vector<int>, std::vector<int>>> seen_pairs;
+
+    // 重複する断片長がある場合も、next_permutationは異なる並びだけを列挙する
+    do {
+        std::vector<int> cuts_a = cuts_from_fragments(fragments_a);
+        std::vector<int> perm_b = fragments_b;
+        do {
+            std::vector<int> cuts_b = cuts_from_fragments(perm_b);
+            std::vector<int> merged = double_digest_fragments(cuts_a, cuts_b);
+            std::sort(merged.begin(), merged.end());
+            if (merged != fragments_ab) continue;
+            std::vector<int> rev_a, rev_b;
+            for (int c : cuts_a) rev_a.push_back(total - c);
+            for (int c : cuts_b) rev_b.push_back(total - c);
+            std::sort(rev_a.begin(), rev_a.end());
+            std::sort(rev_b.begin(), rev_b.end());
+            // 反転(逆向きに読んだ地図)も既出なら重複としてスキップ
+            if (seen_pairs.count({cuts_a, cuts_b}) || seen_pairs.count({rev_a, rev_b})) continue;
+            seen_pairs.insert({cuts_a, cuts_b});
+            solutions.push_back({cuts_a, cuts_b});
+        } while (std::next_permutation(perm_b.begin(), perm_b.end()));
+    } while (std::next_permutation(fragments_a.begin(), fragments_a.end()));
+    return solutions;
+}
+```
+
+```rust
+use std::collections::{BTreeSet, HashSet};
+
+// 断片長の並びから、DNAの先頭(位置0)を基準にした切断位置の絶対座標を返す
+fn cuts_from_fragments(fragment_perm: &[i32]) -> Vec<i32> {
+    let mut cuts = vec![0];
+    let mut pos = 0;
+    for &length in fragment_perm {
+        pos += length;
+        cuts.push(pos);
+    }
+    cuts // 先頭0と末尾(全長)を含む
+}
+
+// 両酵素の切断位置を数直線上でマージし、隣接する切断点間の距離(断片長)を返す
+fn double_digest_fragments(cuts_a: &[i32], cuts_b: &[i32]) -> Vec<i32> {
+    let merged: BTreeSet<i32> = cuts_a.iter().chain(cuts_b).cloned().collect();
+    let points: Vec<i32> = merged.into_iter().collect();
+    points.windows(2).map(|w| w[1] - w[0]).collect()
+}
+
+// 次の辞書式順列に書き換える。重複する値がある場合も異なる並びだけを列挙できる
+fn next_permutation(v: &mut [i32]) -> bool {
+    let n = v.len();
+    if n < 2 {
+        return false;
+    }
+    let mut i = n - 2;
+    while v[i] >= v[i + 1] {
+        if i == 0 {
+            return false;
+        }
+        i -= 1;
+    }
+    let mut j = n - 1;
+    while v[j] <= v[i] {
+        j -= 1;
+    }
+    v.swap(i, j);
+    v[i + 1..].reverse();
+    true
+}
+
+// 酵素A単独・B単独・A+Bダイジェストの断片長集合から、矛盾しない
+// (酵素Aの切断位置, 酵素Bの切断位置)の候補を全て返す。
+// 候補が複数あれば、単一消化の情報だけでは地図が一意に定まらない。
+fn solve_double_digest(
+    fragments_a: &[i32],
+    fragments_b: &[i32],
+    fragments_ab: &[i32],
+) -> Vec<(Vec<i32>, Vec<i32>)> {
+    let total: i32 = fragments_a.iter().sum();
+    if total != fragments_b.iter().sum::<i32>() || total != fragments_ab.iter().sum::<i32>() {
+        return Vec::new(); // 全長が合わなければ観測データ自体に矛盾がある
+    }
+    let mut target_ab = fragments_ab.to_vec();
+    target_ab.sort();
+    let mut perm_a = fragments_a.to_vec();
+    perm_a.sort();
+    let mut sorted_b = fragments_b.to_vec();
+    sorted_b.sort();
+
+    let mut solutions = Vec::new();
+    let mut seen_pairs: HashSet<(Vec<i32>, Vec<i32>)> = HashSet::new();
+    loop {
+        let cuts_a = cuts_from_fragments(&perm_a);
+        let mut perm_b = sorted_b.clone();
+        loop {
+            let cuts_b = cuts_from_fragments(&perm_b);
+            let mut merged = double_digest_fragments(&cuts_a, &cuts_b);
+            merged.sort();
+            if merged == target_ab {
+                let mut rev_a: Vec<i32> = cuts_a.iter().map(|c| total - c).collect();
+                let mut rev_b: Vec<i32> = cuts_b.iter().map(|c| total - c).collect();
+                rev_a.sort();
+                rev_b.sort();
+                // 反転(逆向きに読んだ地図)も既出なら重複としてスキップ
+                if !seen_pairs.contains(&(cuts_a.clone(), cuts_b.clone()))
+                    && !seen_pairs.contains(&(rev_a, rev_b))
+                {
+                    seen_pairs.insert((cuts_a.clone(), cuts_b.clone()));
+                    solutions.push((cuts_a.clone(), cuts_b));
+                }
+            }
+            if !next_permutation(&mut perm_b) {
+                break;
+            }
+        }
+        if !next_permutation(&mut perm_a) {
+            break;
+        }
+    }
+    solutions
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+// 断片長の並びから、DNAの先頭(位置0)を基準にした切断位置の絶対座標を返す
+static List<int> CutsFromFragments(List<int> fragmentPerm)
+{
+    var cuts = new List<int> { 0 };
+    int pos = 0;
+    foreach (int length in fragmentPerm)
+    {
+        pos += length;
+        cuts.Add(pos);
+    }
+    return cuts; // 先頭0と末尾(全長)を含む
+}
+
+// 両酵素の切断位置を数直線上でマージし、隣接する切断点間の距離(断片長)を返す
+static List<int> DoubleDigestFragments(List<int> cutsA, List<int> cutsB)
+{
+    var merged = new SortedSet<int>(cutsA.Concat(cutsB)).ToList();
+    var fragments = new List<int>();
+    for (int i = 0; i + 1 < merged.Count; i++) fragments.Add(merged[i + 1] - merged[i]);
+    return fragments;
+}
+
+// 次の辞書式順列に書き換える。重複する値がある場合も異なる並びだけを列挙できる
+static bool NextPermutation(List<int> v)
+{
+    int i = v.Count - 2;
+    while (i >= 0 && v[i] >= v[i + 1]) i--;
+    if (i < 0) return false;
+    int j = v.Count - 1;
+    while (v[j] <= v[i]) j--;
+    (v[i], v[j]) = (v[j], v[i]);
+    v.Reverse(i + 1, v.Count - i - 1);
+    return true;
+}
+
+// 酵素A単独・B単独・A+Bダイジェストの断片長集合から、矛盾しない
+// (酵素Aの切断位置, 酵素Bの切断位置)の候補を全て返す。
+// 候補が複数あれば、単一消化の情報だけでは地図が一意に定まらない。
+static List<(List<int>, List<int>)> SolveDoubleDigest(
+    List<int> fragmentsA, List<int> fragmentsB, List<int> fragmentsAB)
+{
+    int total = fragmentsA.Sum();
+    if (total != fragmentsB.Sum() || total != fragmentsAB.Sum())
+        return new List<(List<int>, List<int>)>(); // 全長が合わなければ観測に矛盾
+
+    var targetAB = fragmentsAB.OrderBy(x => x).ToList();
+    var permA = fragmentsA.OrderBy(x => x).ToList();
+    var sortedB = fragmentsB.OrderBy(x => x).ToList();
+    var solutions = new List<(List<int>, List<int>)>();
+    var seen = new HashSet<string>();
+
+    do
+    {
+        var cutsA = CutsFromFragments(permA);
+        var permB = new List<int>(sortedB);
+        do
+        {
+            var cutsB = CutsFromFragments(permB);
+            var merged = DoubleDigestFragments(cutsA, cutsB).OrderBy(x => x).ToList();
+            if (!merged.SequenceEqual(targetAB)) continue;
+            string forward = string.Join(",", cutsA) + "|" + string.Join(",", cutsB);
+            var revA = cutsA.Select(c => total - c).OrderBy(x => x);
+            var revB = cutsB.Select(c => total - c).OrderBy(x => x);
+            string reversed = string.Join(",", revA) + "|" + string.Join(",", revB);
+            // 反転(逆向きに読んだ地図)も既出なら重複としてスキップ
+            if (seen.Contains(forward) || seen.Contains(reversed)) continue;
+            seen.Add(forward);
+            solutions.Add((cutsA, cutsB));
+        } while (NextPermutation(permB));
+    } while (NextPermutation(permA));
+    return solutions;
+}
+```

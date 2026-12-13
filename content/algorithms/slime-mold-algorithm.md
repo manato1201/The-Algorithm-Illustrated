@@ -180,3 +180,303 @@ function slimeMouldAlgorithm(
   return { best, val: bestVal };
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <functional>
+#include <utility>
+#include <vector>
+
+// 固定シードで再現できる小さな自前の乱数(線形合同法)
+struct Rng {
+    uint32_t s;
+    explicit Rng(uint32_t seed) : s(seed) {}
+    double next() {
+        s = 1664525u * s + 1013904223u;
+        return s / 4294967296.0;
+    }
+    double uniform(double lo, double hi) { return lo + next() * (hi - lo); }
+    int randrange(int n) { return static_cast<int>(next() * n); }
+};
+
+double sphere(const std::vector<double>& x) {
+    double sum = 0.0;
+    for (double xi : x) sum += xi * xi;
+    return sum;
+}
+
+std::pair<std::vector<double>, double> slime_mould_algorithm(
+    const std::function<double(const std::vector<double>&)>& objective,
+    int dim, std::pair<double, double> bounds, int n_agents = 25,
+    int iterations = 200, double z = 0.03, uint32_t seed = 0) {
+    Rng rng(seed);
+    double lo = bounds.first, hi = bounds.second;
+    std::vector<std::vector<double>> positions(n_agents, std::vector<double>(dim));
+    for (auto& p : positions)
+        for (double& v : p) v = rng.uniform(lo, hi);
+    std::vector<double> fitness(n_agents);
+    for (int i = 0; i < n_agents; i++) fitness[i] = objective(positions[i]);
+
+    int best_idx = static_cast<int>(
+        std::min_element(fitness.begin(), fitness.end()) - fitness.begin());
+    std::vector<double> best = positions[best_idx];
+    double best_val = fitness[best_idx];
+
+    for (int t = 0; t < iterations; t++) {
+        std::vector<int> order(n_agents);
+        for (int i = 0; i < n_agents; i++) order[i] = i;
+        std::stable_sort(order.begin(), order.end(),
+                         [&](int a, int b) { return fitness[a] < fitness[b]; });
+        double worst_val = fitness[order.back()];
+        // 順位に応じた重み: 良い個体ほど大きく、ランダムな符号で揺らぎを持たせる
+        std::vector<double> weights(n_agents, 0.0);
+        double denom = (best_val - worst_val) != 0.0 ? best_val - worst_val : 1e-12;
+        for (int idx : order) {
+            double sign = rng.next() < 0.5 ? 1.0 : -1.0;
+            double score = (best_val - fitness[idx]) / denom;
+            weights[idx] = 1 + sign * rng.next() * std::log10(score + 1);
+        }
+
+        double a = std::atanh(std::max(-0.999999, std::min(0.999999,
+                                     1.0 - static_cast<double>(t + 1) / iterations)));
+        double vb_scale = a;
+        double vc = 1.0 - static_cast<double>(t + 1) / iterations;
+
+        for (int i = 0; i < n_agents; i++) {
+            if (rng.next() < z) {
+                // ランダムな再配置: 未知の領域を探る
+                for (double& v : positions[i]) v = rng.uniform(lo, hi);
+            } else {
+                double p = std::tanh(std::abs(fitness[i] - best_val));
+                double r = rng.uniform(-1, 1);
+                if (std::abs(r) < p) {
+                    int ia = rng.randrange(n_agents);
+                    int ib = rng.randrange(n_agents);
+                    double vb = rng.uniform(-vb_scale, vb_scale);
+                    std::vector<double> next_pos(dim);
+                    for (int d = 0; d < dim; d++)
+                        next_pos[d] = best[d] + vb * (weights[i] * positions[ia][d] -
+                                                      positions[ib][d]);
+                    positions[i] = next_pos;
+                } else {
+                    for (double& v : positions[i]) v *= vc;
+                }
+            }
+
+            for (double& v : positions[i]) v = std::max(lo, std::min(hi, v));
+            fitness[i] = objective(positions[i]);
+            if (fitness[i] < best_val) {
+                best_val = fitness[i];
+                best = positions[i];
+            }
+        }
+    }
+
+    return {best, best_val};
+}
+```
+
+```rust
+// 固定シードで再現できる小さな自前の乱数(線形合同法)
+struct Rng {
+    s: u32,
+}
+
+impl Rng {
+    fn new(seed: u32) -> Self {
+        Rng { s: seed }
+    }
+    fn next(&mut self) -> f64 {
+        self.s = self.s.wrapping_mul(1664525).wrapping_add(1013904223);
+        self.s as f64 / 4294967296.0
+    }
+    fn uniform(&mut self, lo: f64, hi: f64) -> f64 {
+        lo + self.next() * (hi - lo)
+    }
+    fn randrange(&mut self, n: usize) -> usize {
+        (self.next() * n as f64) as usize
+    }
+}
+
+fn sphere(x: &[f64]) -> f64 {
+    x.iter().map(|xi| xi * xi).sum()
+}
+
+fn slime_mould_algorithm<F: Fn(&[f64]) -> f64>(
+    objective: F,
+    dim: usize,
+    bounds: (f64, f64),
+    n_agents: usize,
+    iterations: usize,
+    z: f64,
+    seed: u32,
+) -> (Vec<f64>, f64) {
+    let mut rng = Rng::new(seed);
+    let (lo, hi) = bounds;
+    let mut positions: Vec<Vec<f64>> = (0..n_agents)
+        .map(|_| (0..dim).map(|_| rng.uniform(lo, hi)).collect())
+        .collect();
+    let mut fitness: Vec<f64> = positions.iter().map(|x| objective(x)).collect();
+
+    let best_idx = (0..n_agents)
+        .min_by(|&a, &b| fitness[a].partial_cmp(&fitness[b]).unwrap())
+        .unwrap();
+    let mut best = positions[best_idx].clone();
+    let mut best_val = fitness[best_idx];
+
+    for t in 0..iterations {
+        let mut order: Vec<usize> = (0..n_agents).collect();
+        order.sort_by(|&a, &b| fitness[a].partial_cmp(&fitness[b]).unwrap());
+        let worst_val = fitness[*order.last().unwrap()];
+        // 順位に応じた重み: 良い個体ほど大きく、ランダムな符号で揺らぎを持たせる
+        let mut weights = vec![0.0; n_agents];
+        let denom = if best_val - worst_val != 0.0 {
+            best_val - worst_val
+        } else {
+            1e-12
+        };
+        for &idx in &order {
+            let sign = if rng.next() < 0.5 { 1.0 } else { -1.0 };
+            let score = (best_val - fitness[idx]) / denom;
+            weights[idx] = 1.0 + sign * rng.next() * (score + 1.0).log10();
+        }
+
+        let a = (1.0 - (t + 1) as f64 / iterations as f64)
+            .clamp(-0.999999, 0.999999)
+            .atanh();
+        let vb_scale = a;
+        let vc = 1.0 - (t + 1) as f64 / iterations as f64;
+
+        for i in 0..n_agents {
+            if rng.next() < z {
+                // ランダムな再配置: 未知の領域を探る
+                positions[i] = (0..dim).map(|_| rng.uniform(lo, hi)).collect();
+            } else {
+                let p = (fitness[i] - best_val).abs().tanh();
+                let r = rng.uniform(-1.0, 1.0);
+                if r.abs() < p {
+                    let ia = rng.randrange(n_agents);
+                    let ib = rng.randrange(n_agents);
+                    let vb = rng.uniform(-vb_scale, vb_scale);
+                    positions[i] = (0..dim)
+                        .map(|d| best[d] + vb * (weights[i] * positions[ia][d] - positions[ib][d]))
+                        .collect();
+                } else {
+                    for v in positions[i].iter_mut() {
+                        *v *= vc;
+                    }
+                }
+            }
+
+            for v in positions[i].iter_mut() {
+                *v = v.clamp(lo, hi);
+            }
+            fitness[i] = objective(&positions[i]);
+            if fitness[i] < best_val {
+                best_val = fitness[i];
+                best = positions[i].clone();
+            }
+        }
+    }
+
+    (best, best_val)
+}
+```
+
+```csharp
+using System;
+using System.Linq;
+
+// 固定シードで再現できる小さな自前の乱数(線形合同法)
+class Rng
+{
+    private uint _s;
+    public Rng(int seed) { _s = (uint)seed; }
+    public double Next()
+    {
+        unchecked { _s = 1664525u * _s + 1013904223u; }
+        return _s / 4294967296.0;
+    }
+    public double Uniform(double lo, double hi) => lo + Next() * (hi - lo);
+    public int RandRange(int n) => (int)(Next() * n);
+}
+
+static double Sphere(double[] x) => x.Sum(xi => xi * xi);
+
+static (double[] best, double val) SlimeMouldAlgorithm(
+    Func<double[], double> objective, int dim, (double lo, double hi) bounds,
+    int nAgents = 25, int iterations = 200, double z = 0.03, int seed = 0)
+{
+    var rng = new Rng(seed);
+    var (lo, hi) = bounds;
+    var positions = Enumerable.Range(0, nAgents)
+        .Select(_ => Enumerable.Range(0, dim).Select(_ => rng.Uniform(lo, hi)).ToArray())
+        .ToArray();
+    var fitness = positions.Select(objective).ToArray();
+
+    int bestIdx = Enumerable.Range(0, nAgents).OrderBy(i => fitness[i]).First();
+    var best = (double[])positions[bestIdx].Clone();
+    double bestVal = fitness[bestIdx];
+
+    for (int t = 0; t < iterations; t++)
+    {
+        var order = Enumerable.Range(0, nAgents).OrderBy(i => fitness[i]).ToArray();
+        double worstVal = fitness[order[^1]];
+        // 順位に応じた重み: 良い個体ほど大きく、ランダムな符号で揺らぎを持たせる
+        var weights = new double[nAgents];
+        double denom = bestVal - worstVal != 0 ? bestVal - worstVal : 1e-12;
+        foreach (int idx in order)
+        {
+            double sign = rng.Next() < 0.5 ? 1 : -1;
+            double score = (bestVal - fitness[idx]) / denom;
+            weights[idx] = 1 + sign * rng.Next() * Math.Log10(score + 1);
+        }
+
+        double a = Math.Atanh(Math.Max(-0.999999,
+            Math.Min(0.999999, 1.0 - (t + 1.0) / iterations)));
+        double vbScale = a;
+        double vc = 1.0 - (t + 1.0) / iterations;
+
+        for (int i = 0; i < nAgents; i++)
+        {
+            if (rng.Next() < z)
+            {
+                // ランダムな再配置: 未知の領域を探る
+                positions[i] = Enumerable.Range(0, dim)
+                    .Select(_ => rng.Uniform(lo, hi)).ToArray();
+            }
+            else
+            {
+                double p = Math.Tanh(Math.Abs(fitness[i] - bestVal));
+                double r = rng.Uniform(-1, 1);
+                if (Math.Abs(r) < p)
+                {
+                    int ia = rng.RandRange(nAgents);
+                    int ib = rng.RandRange(nAgents);
+                    double vb = rng.Uniform(-vbScale, vbScale);
+                    positions[i] = Enumerable.Range(0, dim)
+                        .Select(d => best[d] + vb * (weights[i] * positions[ia][d]
+                                                      - positions[ib][d]))
+                        .ToArray();
+                }
+                else
+                {
+                    positions[i] = positions[i].Select(v => v * vc).ToArray();
+                }
+            }
+
+            positions[i] = positions[i].Select(v => Math.Max(lo, Math.Min(hi, v))).ToArray();
+            fitness[i] = objective(positions[i]);
+            if (fitness[i] < bestVal)
+            {
+                bestVal = fitness[i];
+                best = (double[])positions[i].Clone();
+            }
+        }
+    }
+
+    return (best, bestVal);
+}
+```

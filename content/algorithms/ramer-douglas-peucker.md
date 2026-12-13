@@ -110,3 +110,108 @@ const line: Pt[] = [
 ];
 console.log(rdp(line, 1.0));
 ```
+
+```cpp
+#include <cmath>
+#include <utility>
+#include <vector>
+
+using Point = std::pair<double, double>;
+
+double perpendicularDistance(const Point& p, const Point& a, const Point& b) {
+    double dx = b.first - a.first, dy = b.second - a.second;
+    double length = std::hypot(dx, dy);
+    if (length == 0) return std::hypot(p.first - a.first, p.second - a.second);
+    return std::abs(dy * (p.first - a.first) - dx * (p.second - a.second)) / length;
+}
+
+std::vector<Point> rdp(const std::vector<Point>& points, double epsilon) {
+    if (points.size() < 3) return points;
+    Point a = points.front(), b = points.back();
+    double dmax = 0.0;
+    int index = 0;
+    for (int i = 1; i + 1 < static_cast<int>(points.size()); i++) {
+        double d = perpendicularDistance(points[i], a, b);
+        if (d > dmax) {
+            dmax = d;
+            index = i;
+        }
+    }
+    if (dmax <= epsilon) return {a, b};
+    std::vector<Point> left = rdp({points.begin(), points.begin() + index + 1}, epsilon);
+    std::vector<Point> right = rdp({points.begin() + index, points.end()}, epsilon);
+    left.pop_back();  // 分割点の重複を除く
+    left.insert(left.end(), right.begin(), right.end());
+    return left;
+}
+```
+
+```rust
+type Point = (f64, f64);
+
+fn perpendicular_distance(p: Point, a: Point, b: Point) -> f64 {
+    let (dx, dy) = (b.0 - a.0, b.1 - a.1);
+    let length = dx.hypot(dy);
+    if length == 0.0 {
+        return (p.0 - a.0).hypot(p.1 - a.1);
+    }
+    (dy * (p.0 - a.0) - dx * (p.1 - a.1)).abs() / length
+}
+
+fn rdp(points: &[Point], epsilon: f64) -> Vec<Point> {
+    if points.len() < 3 {
+        return points.to_vec();
+    }
+    let (a, b) = (points[0], points[points.len() - 1]);
+    let (mut dmax, mut index) = (0.0, 0);
+    for i in 1..points.len() - 1 {
+        let d = perpendicular_distance(points[i], a, b);
+        if d > dmax {
+            dmax = d;
+            index = i;
+        }
+    }
+    if dmax <= epsilon {
+        return vec![a, b];
+    }
+    let mut left = rdp(&points[..=index], epsilon);
+    let right = rdp(&points[index..], epsilon);
+    left.pop(); // 分割点の重複を除く
+    left.extend(right);
+    left
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+using Point = (double X, double Y);
+
+static double PerpendicularDistance(Point p, Point a, Point b)
+{
+    double dx = b.X - a.X, dy = b.Y - a.Y;
+    double length = Math.Sqrt(dx * dx + dy * dy);
+    if (length == 0) return Math.Sqrt((p.X - a.X) * (p.X - a.X) + (p.Y - a.Y) * (p.Y - a.Y));
+    return Math.Abs(dy * (p.X - a.X) - dx * (p.Y - a.Y)) / length;
+}
+
+static List<Point> Rdp(List<Point> points, double epsilon)
+{
+    if (points.Count < 3) return new List<Point>(points);
+    Point a = points[0], b = points[^1];
+    double dmax = 0.0;
+    int index = 0;
+    for (int i = 1; i < points.Count - 1; i++)
+    {
+        double d = PerpendicularDistance(points[i], a, b);
+        if (d > dmax) { dmax = d; index = i; }
+    }
+    if (dmax <= epsilon) return new List<Point> { a, b };
+    var left = Rdp(points.GetRange(0, index + 1), epsilon);
+    var right = Rdp(points.GetRange(index, points.Count - index), epsilon);
+    left.RemoveAt(left.Count - 1);  // 分割点の重複を除く
+    left.AddRange(right);
+    return left;
+}
+```

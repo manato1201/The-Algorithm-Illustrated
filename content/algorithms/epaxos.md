@@ -156,3 +156,208 @@ cluster.propose({ id: 3, key: "account:alice" }); // id=1と競合、id=1より�
 
 console.log(cluster.executionOrder()); // 例: [1, 2, 3] や [2, 1, 3] (1は3より前)
 ```
+
+```cpp
+#include <functional>
+#include <map>
+#include <set>
+#include <string>
+#include <vector>
+
+struct Command {
+    int id;
+    std::string key;  // 触れるデータのキー。同じキーに触れるコマンド同士は競合する
+};
+
+class EPaxosCluster {
+public:
+    int n_replicas;
+    std::map<int, Command> commands;
+    std::map<int, std::set<int>> deps;  // コマンドID -> 依存するコマンドIDの集合
+
+    explicit EPaxosCluster(int nReplicas) : n_replicas(nReplicas) {}
+
+    // PreAccept: 競合するコマンドを依存関係として記録し、コマンドを登録する。
+    // 高速パス・低速パスの区別は、応答が割れるかどうかの詳細に相当するため、
+    // 本実装では簡略化し「登録時点で分かる競合」を依存関係として確定させる。
+    std::set<int> propose(const Command& cmd) {
+        std::set<int> found = conflictsWith(cmd);
+        commands[cmd.id] = cmd;
+        deps[cmd.id] = found;
+        return found;
+    }
+
+    // 依存関係グラフをトポロジカルソートし、安全な実行順序を求める。
+    // 循環依存(強連結成分)がある場合はコマンドIDの昇順でまとめて処理する。
+    std::vector<int> execution_order() const {
+        std::set<int> visited;
+        std::vector<int> order;
+        std::function<void(int, std::set<int>)> visit = [&](int cid, std::set<int> stack) {
+            if (visited.count(cid)) return;
+            visited.insert(cid);
+            auto it = deps.find(cid);
+            if (it != deps.end()) {
+                for (int dep : it->second) {  // std::setなのでID昇順
+                    if (!stack.count(dep)) {  // 循環依存は無視して処理を進める
+                        std::set<int> next = stack;
+                        next.insert(cid);
+                        visit(dep, next);
+                    }
+                }
+            }
+            order.push_back(cid);
+        };
+        for (const auto& [cid, cmd] : commands) visit(cid, {});  // ID昇順
+        return order;
+    }
+
+private:
+    // 既に登録済みのコマンドのうち、同じキーに触れる(競合する)ものを探す。
+    std::set<int> conflictsWith(const Command& cmd) const {
+        std::set<int> result;
+        for (const auto& [cid, c] : commands) {
+            if (c.key == cmd.key) result.insert(cid);
+        }
+        return result;
+    }
+};
+```
+
+```rust
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Clone)]
+pub struct Command {
+    pub id: i64,
+    /// 触れるデータのキー。同じキーに触れるコマンド同士は競合する
+    pub key: String,
+}
+
+pub struct EpaxosCluster {
+    pub n_replicas: usize,
+    pub commands: BTreeMap<i64, Command>,
+    /// コマンドID -> 依存するコマンドIDの集合
+    pub deps: BTreeMap<i64, BTreeSet<i64>>,
+}
+
+impl EpaxosCluster {
+    pub fn new(n_replicas: usize) -> Self {
+        EpaxosCluster { n_replicas, commands: BTreeMap::new(), deps: BTreeMap::new() }
+    }
+
+    /// 既に登録済みのコマンドのうち、同じキーに触れる(競合する)ものを探す。
+    fn conflicts_with(&self, cmd: &Command) -> BTreeSet<i64> {
+        self.commands
+            .iter()
+            .filter(|(_, c)| c.key == cmd.key)
+            .map(|(cid, _)| *cid)
+            .collect()
+    }
+
+    /// PreAccept: 競合するコマンドを依存関係として記録し、コマンドを登録する。
+    /// 高速パス・低速パスの区別は、応答が割れるかどうかの詳細に相当するため、
+    /// 本実装では簡略化し「登録時点で分かる競合」を依存関係として確定させる。
+    pub fn propose(&mut self, cmd: Command) -> BTreeSet<i64> {
+        let deps = self.conflicts_with(&cmd);
+        self.deps.insert(cmd.id, deps.clone());
+        self.commands.insert(cmd.id, cmd);
+        deps
+    }
+
+    /// 依存関係グラフをトポロジカルソートし、安全な実行順序を求める。
+    /// 循環依存(強連結成分)がある場合はコマンドIDの昇順でまとめて処理する。
+    pub fn execution_order(&self) -> Vec<i64> {
+        fn visit(
+            cluster: &EpaxosCluster,
+            cid: i64,
+            stack: &BTreeSet<i64>,
+            visited: &mut BTreeSet<i64>,
+            order: &mut Vec<i64>,
+        ) {
+            if visited.contains(&cid) {
+                return;
+            }
+            visited.insert(cid);
+            if let Some(deps) = cluster.deps.get(&cid) {
+                for dep in deps {
+                    // BTreeSetなのでID昇順。循環依存は無視して処理を進める
+                    if !stack.contains(dep) {
+                        let mut next = stack.clone();
+                        next.insert(cid);
+                        visit(cluster, *dep, &next, visited, order);
+                    }
+                }
+            }
+            order.push(cid);
+        }
+
+        let mut visited = BTreeSet::new();
+        let mut order = Vec::new();
+        for cid in self.commands.keys() {
+            visit(self, *cid, &BTreeSet::new(), &mut visited, &mut order);
+        }
+        order
+    }
+}
+```
+
+```csharp
+using System.Collections.Generic;
+using System.Linq;
+
+class Command
+{
+    public int Id { get; }
+    public string Key { get; } // 触れるデータのキー。同じキーに触れるコマンド同士は競合する
+    public Command(int id, string key) { Id = id; Key = key; }
+}
+
+class EpaxosCluster
+{
+    public int NReplicas { get; }
+    public SortedDictionary<int, Command> Commands { get; } = new();
+    public SortedDictionary<int, SortedSet<int>> Deps { get; } = new(); // コマンドID -> 依存先の集合
+
+    public EpaxosCluster(int nReplicas) => NReplicas = nReplicas;
+
+    // 既に登録済みのコマンドのうち、同じキーに触れる(競合する)ものを探す。
+    private SortedSet<int> ConflictsWith(Command cmd) =>
+        new(Commands.Where(kv => kv.Value.Key == cmd.Key).Select(kv => kv.Key));
+
+    // PreAccept: 競合するコマンドを依存関係として記録し、コマンドを登録する。
+    // 高速パス・低速パスの区別は、応答が割れるかどうかの詳細に相当するため、
+    // 本実装では簡略化し「登録時点で分かる競合」を依存関係として確定させる。
+    public SortedSet<int> Propose(Command cmd)
+    {
+        var deps = ConflictsWith(cmd);
+        Commands[cmd.Id] = cmd;
+        Deps[cmd.Id] = deps;
+        return deps;
+    }
+
+    // 依存関係グラフをトポロジカルソートし、安全な実行順序を求める。
+    // 循環依存(強連結成分)がある場合はコマンドIDの昇順でまとめて処理する。
+    public List<int> ExecutionOrder()
+    {
+        var visited = new HashSet<int>();
+        var order = new List<int>();
+
+        void Visit(int cid, HashSet<int> stack)
+        {
+            if (!visited.Add(cid)) return;
+            if (Deps.TryGetValue(cid, out var deps))
+            {
+                foreach (int dep in deps) // SortedSetなのでID昇順
+                {
+                    if (!stack.Contains(dep)) // 循環依存は無視して処理を進める
+                        Visit(dep, new HashSet<int>(stack) { cid });
+                }
+            }
+            order.Add(cid);
+        }
+
+        foreach (int cid in Commands.Keys) Visit(cid, new HashSet<int>());
+        return order;
+    }
+}
+```

@@ -112,3 +112,155 @@ function computeLambdaGradients(docs: RankedDoc[]): Map<number, number> {
   return lambdas;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <vector>
+
+struct RankedDoc {
+    int doc_id;
+    int relevance;  // 正解ラベル(関連度、大きいほど関連性が高い)
+    double score;   // 現在のモデルによる予測スコア
+};
+
+double dcg_at_position(int relevance, int position) {
+    return (std::pow(2.0, relevance) - 1.0) / std::log2(position + 2);
+}
+
+// 簡易版: 各文書ペアについてΔNDCGで重み付けしたλ勾配を計算する
+std::map<int, double> compute_lambda_gradients(const std::vector<RankedDoc>& docs) {
+    std::vector<RankedDoc> ranked = docs;
+    std::stable_sort(ranked.begin(), ranked.end(),
+                     [](const RankedDoc& a, const RankedDoc& b) { return a.score > b.score; });
+    std::vector<RankedDoc> ideal = docs;
+    std::stable_sort(ideal.begin(), ideal.end(),
+                     [](const RankedDoc& a, const RankedDoc& b) { return a.relevance > b.relevance; });
+    double ideal_dcg = 0.0;
+    for (int i = 0; i < static_cast<int>(ideal.size()); ++i)
+        ideal_dcg += dcg_at_position(ideal[i].relevance, i);
+    if (ideal_dcg == 0.0) ideal_dcg = 1e-10;
+
+    std::map<int, double> lambdas;
+    for (const auto& d : docs) lambdas[d.doc_id] = 0.0;
+    for (int i = 0; i < static_cast<int>(ranked.size()); ++i) {
+        for (int j = 0; j < static_cast<int>(ranked.size()); ++j) {
+            const auto& di = ranked[i];
+            const auto& dj = ranked[j];
+            if (di.relevance <= dj.relevance) continue;
+            // ペア(i, j)を入れ替えたときのNDCGの変化量
+            double delta_dcg = std::abs(
+                (dcg_at_position(di.relevance, i) + dcg_at_position(dj.relevance, j))
+                - (dcg_at_position(di.relevance, j) + dcg_at_position(dj.relevance, i)));
+            double delta_ndcg = delta_dcg / ideal_dcg;
+            double rho = 1.0 / (1.0 + std::exp(di.score - dj.score));
+            double lam = rho * delta_ndcg;
+            lambdas[di.doc_id] -= lam;
+            lambdas[dj.doc_id] += lam;
+        }
+    }
+    return lambdas;
+}
+```
+
+```rust
+use std::cmp::Ordering;
+use std::collections::BTreeMap;
+
+#[derive(Clone, Copy)]
+struct RankedDoc {
+    doc_id: i32,
+    relevance: i32, // 正解ラベル(関連度、大きいほど関連性が高い)
+    score: f64,     // 現在のモデルによる予測スコア
+}
+
+fn dcg_at_position(relevance: i32, position: usize) -> f64 {
+    (2f64.powi(relevance) - 1.0) / ((position + 2) as f64).log2()
+}
+
+// 簡易版: 各文書ペアについてΔNDCGで重み付けしたλ勾配を計算する
+fn compute_lambda_gradients(docs: &[RankedDoc]) -> BTreeMap<i32, f64> {
+    let mut ranked: Vec<RankedDoc> = docs.to_vec();
+    ranked.sort_by(|a, b| b.score.partial_cmp(&a.score).unwrap_or(Ordering::Equal));
+    let mut ideal: Vec<RankedDoc> = docs.to_vec();
+    ideal.sort_by(|a, b| b.relevance.cmp(&a.relevance));
+    let mut ideal_dcg: f64 = ideal
+        .iter()
+        .enumerate()
+        .map(|(i, d)| dcg_at_position(d.relevance, i))
+        .sum();
+    if ideal_dcg == 0.0 {
+        ideal_dcg = 1e-10;
+    }
+
+    let mut lambdas: BTreeMap<i32, f64> = docs.iter().map(|d| (d.doc_id, 0.0)).collect();
+    for (i, di) in ranked.iter().enumerate() {
+        for (j, dj) in ranked.iter().enumerate() {
+            if di.relevance <= dj.relevance {
+                continue;
+            }
+            // ペア(i, j)を入れ替えたときのNDCGの変化量
+            let delta_dcg = ((dcg_at_position(di.relevance, i)
+                + dcg_at_position(dj.relevance, j))
+                - (dcg_at_position(di.relevance, j)
+                    + dcg_at_position(dj.relevance, i)))
+                .abs();
+            let delta_ndcg = delta_dcg / ideal_dcg;
+            let rho = 1.0 / (1.0 + (di.score - dj.score).exp());
+            let lam = rho * delta_ndcg;
+            *lambdas.get_mut(&di.doc_id).unwrap() -= lam;
+            *lambdas.get_mut(&dj.doc_id).unwrap() += lam;
+        }
+    }
+    lambdas
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+class RankedDoc
+{
+    public int DocId;
+    public int Relevance; // 正解ラベル(関連度、大きいほど関連性が高い)
+    public double Score;  // 現在のモデルによる予測スコア
+}
+
+static double DcgAtPosition(int relevance, int position)
+{
+    return (Math.Pow(2, relevance) - 1) / Math.Log2(position + 2);
+}
+
+// 簡易版: 各文書ペアについてΔNDCGで重み付けしたλ勾配を計算する
+static Dictionary<int, double> ComputeLambdaGradients(List<RankedDoc> docs)
+{
+    var ranked = docs.OrderByDescending(d => d.Score).ToList();
+    var ideal = docs.OrderByDescending(d => d.Relevance).ToList();
+    double idealDcg = ideal.Select((d, i) => DcgAtPosition(d.Relevance, i)).Sum();
+    if (idealDcg == 0) idealDcg = 1e-10;
+
+    var lambdas = docs.ToDictionary(d => d.DocId, d => 0.0);
+    for (int i = 0; i < ranked.Count; i++)
+    {
+        for (int j = 0; j < ranked.Count; j++)
+        {
+            var di = ranked[i];
+            var dj = ranked[j];
+            if (di.Relevance <= dj.Relevance) continue;
+            // ペア(i, j)を入れ替えたときのNDCGの変化量
+            double deltaDcg = Math.Abs(
+                DcgAtPosition(di.Relevance, i) + DcgAtPosition(dj.Relevance, j)
+                - (DcgAtPosition(di.Relevance, j) + DcgAtPosition(dj.Relevance, i)));
+            double deltaNdcg = deltaDcg / idealDcg;
+            double rho = 1.0 / (1.0 + Math.Exp(di.Score - dj.Score));
+            double lam = rho * deltaNdcg;
+            lambdas[di.DocId] -= lam;
+            lambdas[dj.DocId] += lam;
+        }
+    }
+    return lambdas;
+}
+```

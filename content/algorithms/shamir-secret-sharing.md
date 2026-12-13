@@ -116,3 +116,217 @@ const shares = split(123456789n, 3, 5);
 console.log(recover(shares.slice(0, 3)) === 123456789n); // true
 console.log(recover(shares.slice(0, 2)) === 123456789n); // false
 ```
+
+```cpp
+#include <cstdint>
+#include <stdexcept>
+#include <utility>
+#include <vector>
+
+static const uint64_t P = (1ULL << 61) - 1;  // メルセンヌ素数
+
+// P未満同士の積は122ビットに収まるので、__int128でそのまま余りを取れる
+static uint64_t mul_mod(uint64_t a, uint64_t b) {
+    return static_cast<uint64_t>((unsigned __int128)a * b % P);
+}
+
+static uint64_t pow_mod(uint64_t base, uint64_t exp) {
+    uint64_t result = 1;
+    base %= P;
+    while (exp > 0) {
+        if (exp & 1) result = mul_mod(result, base);
+        base = mul_mod(base, base);
+        exp >>= 1;
+    }
+    return result;
+}
+
+std::vector<std::pair<uint64_t, uint64_t>> split(uint64_t secret, int k, int n) {
+    // 再現性のため固定シードの自前乱数(splitmix64)を使う。
+    // 実際に秘密を守る用途では、暗号学的な乱数に置き換えること。
+    uint64_t state = 0x9E3779B97F4A7C15ULL;
+    auto next_random = [&state]() {
+        state += 0x9E3779B97F4A7C15ULL;
+        uint64_t z = state;
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+        return z ^ (z >> 31);
+    };
+    std::vector<uint64_t> coeffs = {secret % P};
+    for (int i = 1; i < k; i++) coeffs.push_back(next_random() & P);  // Pは61ビットのマスク
+
+    auto f = [&coeffs](uint64_t x) {
+        uint64_t y = 0;
+        for (size_t i = 0; i < coeffs.size(); i++) {
+            y = (y + mul_mod(coeffs[i], pow_mod(x, i))) % P;
+        }
+        return y;
+    };
+    std::vector<std::pair<uint64_t, uint64_t>> shares;
+    for (int x = 1; x <= n; x++) shares.push_back({static_cast<uint64_t>(x), f(x)});
+    return shares;
+}
+
+uint64_t recover(const std::vector<std::pair<uint64_t, uint64_t>>& shares) {
+    // ラグランジュ補間で x=0 での値を求める
+    uint64_t secret = 0;
+    for (size_t i = 0; i < shares.size(); i++) {
+        uint64_t xi = shares[i].first % P, yi = shares[i].second % P;
+        uint64_t num = 1, den = 1;
+        for (size_t j = 0; j < shares.size(); j++) {
+            if (i == j) continue;
+            uint64_t xj = shares[j].first % P;
+            num = mul_mod(num, (P - xj) % P);
+            den = mul_mod(den, (xi + P - xj) % P);
+        }
+        if (den == 0) throw std::invalid_argument("x座標が重複している");
+        // Pは素数なので、逆元はフェルマーの小定理で求める
+        secret = (secret + mul_mod(yi, mul_mod(num, pow_mod(den, P - 2)))) % P;
+    }
+    return secret;
+}
+```
+
+```rust
+const P: u64 = (1 << 61) - 1; // メルセンヌ素数
+
+// P未満同士の積は122ビットに収まるので、u128でそのまま余りを取れる
+fn mul_mod(a: u64, b: u64) -> u64 {
+    ((a as u128 * b as u128) % P as u128) as u64
+}
+
+fn pow_mod(base: u64, mut exp: u64) -> u64 {
+    let mut result = 1u64;
+    let mut base = base % P;
+    while exp > 0 {
+        if exp & 1 == 1 {
+            result = mul_mod(result, base);
+        }
+        base = mul_mod(base, base);
+        exp >>= 1;
+    }
+    result
+}
+
+fn split(secret: u64, k: usize, n: usize) -> Vec<(u64, u64)> {
+    // 再現性のため固定シードの自前乱数(splitmix64)を使う。
+    // 実際に秘密を守る用途では、暗号学的な乱数に置き換えること。
+    let mut state: u64 = 0x9E3779B97F4A7C15;
+    let mut next_random = move || {
+        state = state.wrapping_add(0x9E3779B97F4A7C15);
+        let mut z = state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58476D1CE4E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D049BB133111EB);
+        z ^ (z >> 31)
+    };
+    let mut coeffs = vec![secret % P];
+    for _ in 1..k {
+        coeffs.push(next_random() & P); // Pは61ビットのマスク
+    }
+
+    let f = |x: u64| {
+        coeffs
+            .iter()
+            .enumerate()
+            .fold(0u64, |y, (i, &c)| (y + mul_mod(c, pow_mod(x, i as u64))) % P)
+    };
+    (1..=n as u64).map(|x| (x, f(x))).collect()
+}
+
+fn recover(shares: &[(u64, u64)]) -> u64 {
+    // ラグランジュ補間で x=0 での値を求める
+    let mut secret = 0u64;
+    for (i, &(xi, yi)) in shares.iter().enumerate() {
+        let (xi, yi) = (xi % P, yi % P);
+        let (mut num, mut den) = (1u64, 1u64);
+        for (j, &(xj, _)) in shares.iter().enumerate() {
+            if i == j {
+                continue;
+            }
+            let xj = xj % P;
+            num = mul_mod(num, (P - xj) % P);
+            den = mul_mod(den, (xi + P - xj) % P);
+        }
+        assert!(den != 0, "x座標が重複している");
+        // Pは素数なので、逆元はフェルマーの小定理で求める
+        secret = (secret + mul_mod(yi, mul_mod(num, pow_mod(den, P - 2)))) % P;
+    }
+    secret
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+private const ulong P = (1UL << 61) - 1;  // メルセンヌ素数
+
+// P未満同士の積は122ビットに収まるので、UInt128でそのまま余りを取れる
+static ulong MulMod(ulong a, ulong b) => (ulong)((UInt128)a * b % P);
+
+static ulong PowMod(ulong baseValue, ulong exp)
+{
+    ulong result = 1;
+    baseValue %= P;
+    while (exp > 0)
+    {
+        if ((exp & 1) == 1) result = MulMod(result, baseValue);
+        baseValue = MulMod(baseValue, baseValue);
+        exp >>= 1;
+    }
+    return result;
+}
+
+static List<(ulong x, ulong y)> Split(ulong secret, int k, int n)
+{
+    // 再現性のため固定シードの自前乱数(splitmix64)を使う。
+    // 実際に秘密を守る用途では、暗号学的な乱数に置き換えること。
+    ulong state = 0x9E3779B97F4A7C15UL;
+    ulong NextRandom()
+    {
+        unchecked
+        {
+            state += 0x9E3779B97F4A7C15UL;
+            ulong z = state;
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+            z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+            return z ^ (z >> 31);
+        }
+    }
+    var coeffs = new List<ulong> { secret % P };
+    for (int i = 1; i < k; i++) coeffs.Add(NextRandom() & P);  // Pは61ビットのマスク
+
+    ulong F(ulong x)
+    {
+        ulong y = 0;
+        for (int i = 0; i < coeffs.Count; i++)
+            y = (y + MulMod(coeffs[i], PowMod(x, (ulong)i))) % P;
+        return y;
+    }
+    var shares = new List<(ulong, ulong)>();
+    for (int x = 1; x <= n; x++) shares.Add(((ulong)x, F((ulong)x)));
+    return shares;
+}
+
+static ulong Recover(List<(ulong x, ulong y)> shares)
+{
+    // ラグランジュ補間で x=0 での値を求める
+    ulong secret = 0;
+    for (int i = 0; i < shares.Count; i++)
+    {
+        ulong xi = shares[i].x % P, yi = shares[i].y % P;
+        ulong num = 1, den = 1;
+        for (int j = 0; j < shares.Count; j++)
+        {
+            if (i == j) continue;
+            ulong xj = shares[j].x % P;
+            num = MulMod(num, (P - xj) % P);
+            den = MulMod(den, (xi + P - xj) % P);
+        }
+        if (den == 0) throw new ArgumentException("x座標が重複している");
+        // Pは素数なので、逆元はフェルマーの小定理で求める
+        secret = (secret + MulMod(yi, MulMod(num, PowMod(den, P - 2)))) % P;
+    }
+    return secret;
+}
+```

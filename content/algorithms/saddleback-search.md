@@ -77,3 +77,88 @@ function saddlebackSearch(matrix: number[][], target: number): [number, number] 
   return null;
 }
 ```
+
+```cpp
+#include <optional>
+#include <utility>
+#include <vector>
+
+// 各行・各列がソート済みの2次元配列からtargetを探す。右上の角から開始する
+std::optional<std::pair<int, int>> saddleback_search(
+    const std::vector<std::vector<int>>& matrix, int target) {
+    if (matrix.empty() || matrix[0].empty()) return std::nullopt;
+
+    int row = 0;
+    int col = static_cast<int>(matrix[0].size()) - 1;  // 右上の角からスタート
+
+    while (row < static_cast<int>(matrix.size()) && col >= 0) {
+        int current = matrix[row][col];
+        if (current == target) {
+            return std::make_pair(row, col);
+        } else if (current > target) {
+            col--;  // 列全体が大きすぎるので左へ
+        } else {
+            row++;  // 行全体が小さすぎるので下へ
+        }
+    }
+    return std::nullopt;
+}
+```
+
+```rust
+// 各行・各列がソート済みの2次元配列からtargetを探す。右上の角から開始する
+fn saddleback_search(matrix: &[Vec<i32>], target: i32) -> Option<(usize, usize)> {
+    if matrix.is_empty() || matrix[0].is_empty() {
+        return None;
+    }
+
+    let mut row = 0usize;
+    let mut col = matrix[0].len() - 1; // 右上の角からスタート
+
+    loop {
+        let current = matrix[row][col];
+        if current == target {
+            return Some((row, col));
+        } else if current > target {
+            if col == 0 {
+                return None; // 列全体が大きすぎるので左へ。左端を過ぎたら終了
+            }
+            col -= 1;
+        } else {
+            row += 1; // 行全体が小さすぎるので下へ
+            if row >= matrix.len() {
+                return None;
+            }
+        }
+    }
+}
+```
+
+```csharp
+// 各行・各列がソート済みの2次元配列からtargetを探す。右上の角から開始する
+static (int, int)? SaddlebackSearch(int[][] matrix, int target)
+{
+    if (matrix.Length == 0 || matrix[0].Length == 0) return null;
+
+    int row = 0;
+    int col = matrix[0].Length - 1; // 右上の角からスタート
+
+    while (row < matrix.Length && col >= 0)
+    {
+        int current = matrix[row][col];
+        if (current == target)
+        {
+            return (row, col);
+        }
+        else if (current > target)
+        {
+            col--; // 列全体が大きすぎるので左へ
+        }
+        else
+        {
+            row++; // 行全体が小さすぎるので下へ
+        }
+    }
+    return null;
+}
+```

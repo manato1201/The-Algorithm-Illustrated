@@ -92,3 +92,121 @@ class OrderService {
 new OrderService(new ConsoleLogger()).place("book"); // [LOG] 注文を受け付け: book
 new OrderService().place("book"); // 何も出力されない
 ```
+
+```cpp
+#include <iostream>
+#include <memory>
+#include <string>
+#include <utility>
+
+class Logger {
+public:
+    virtual ~Logger() = default;
+    virtual void log(const std::string& message) = 0;
+};
+
+class ConsoleLogger : public Logger {
+public:
+    void log(const std::string& message) override {
+        std::cout << "[LOG] " << message << "\n";
+    }
+};
+
+class NullLogger : public Logger {
+public:
+    void log(const std::string&) override {
+        // 何もしない
+    }
+};
+
+class OrderService {
+public:
+    explicit OrderService(std::shared_ptr<Logger> logger = nullptr)
+        // nullptr の代わりに Null Object
+        : logger_(logger ? std::move(logger) : std::make_shared<NullLogger>()) {}
+
+    void place(const std::string& item) {
+        logger_->log("注文を受け付け: " + item);  // null チェックが要らない
+    }
+
+private:
+    std::shared_ptr<Logger> logger_;
+};
+```
+
+```rust
+trait Logger {
+    fn log(&self, message: &str);
+}
+
+struct ConsoleLogger;
+
+impl Logger for ConsoleLogger {
+    fn log(&self, message: &str) {
+        println!("[LOG] {}", message);
+    }
+}
+
+struct NullLogger;
+
+impl Logger for NullLogger {
+    fn log(&self, _message: &str) {
+        // 何もしない
+    }
+}
+
+struct OrderService {
+    logger: Box<dyn Logger>,
+}
+
+impl OrderService {
+    fn new(logger: Option<Box<dyn Logger>>) -> Self {
+        OrderService {
+            // None の代わりに Null Object
+            logger: logger.unwrap_or_else(|| Box::new(NullLogger)),
+        }
+    }
+
+    fn place(&self, item: &str) {
+        // null チェックが要らない
+        self.logger.log(&format!("注文を受け付け: {}", item));
+    }
+}
+```
+
+```csharp
+using System;
+
+interface ILogger
+{
+    void Log(string message);
+}
+
+class ConsoleLogger : ILogger
+{
+    public void Log(string message) => Console.WriteLine($"[LOG] {message}");
+}
+
+class NullLogger : ILogger
+{
+    public void Log(string message)
+    {
+        // 何もしない
+    }
+}
+
+class OrderService
+{
+    private readonly ILogger _logger;
+
+    public OrderService(ILogger? logger = null)
+    {
+        _logger = logger ?? new NullLogger(); // null の代わりに Null Object
+    }
+
+    public void Place(string item)
+    {
+        _logger.Log($"注文を受け付け: {item}"); // null チェックが要らない
+    }
+}
+```

@@ -137,3 +137,157 @@ const trafficLightDist = [
 ];
 console.log(isCorrelatedEquilibrium(trafficLightDist, payoffRow, payoffCol)); // true
 ```
+
+```cpp
+#include <vector>
+
+using Matrix = std::vector<std::vector<double>>;
+
+// joint_dist[i][j] = 行動(i, j)が推奨される確率。誘因両立性(逸脱して得しないこと)を検証する
+bool is_correlated_equilibrium(const Matrix& joint_dist, const Matrix& payoff_row,
+                               const Matrix& payoff_col) {
+    int n = static_cast<int>(joint_dist.size());
+
+    // 行プレイヤーの検証: 推奨された行動iから行動i'に逸脱して得をしないか
+    for (int i = 0; i < n; i++) {
+        double prob_i = 0.0;
+        for (int j = 0; j < n; j++) prob_i += joint_dist[i][j];
+        if (prob_i == 0) continue;
+        for (int i_prime = 0; i_prime < n; i_prime++) {
+            if (i_prime == i) continue;
+            double current = 0.0, deviate = 0.0;
+            for (int j = 0; j < n; j++) {
+                current += joint_dist[i][j] * payoff_row[i][j];
+                deviate += joint_dist[i][j] * payoff_row[i_prime][j];
+            }
+            if (deviate > current + 1e-9) return false;
+        }
+    }
+
+    // 列プレイヤーも同様に検証(役割を転置して同じロジックを適用)
+    for (int j = 0; j < n; j++) {
+        double prob_j = 0.0;
+        for (int i = 0; i < n; i++) prob_j += joint_dist[i][j];
+        if (prob_j == 0) continue;
+        for (int j_prime = 0; j_prime < n; j_prime++) {
+            if (j_prime == j) continue;
+            double current = 0.0, deviate = 0.0;
+            for (int i = 0; i < n; i++) {
+                current += joint_dist[i][j] * payoff_col[i][j];
+                deviate += joint_dist[i][j] * payoff_col[i][j_prime];
+            }
+            if (deviate > current + 1e-9) return false;
+        }
+    }
+    return true;
+}
+```
+
+```rust
+// joint_dist[i][j] = 行動(i, j)が推奨される確率。誘因両立性(逸脱して得しないこと)を検証する
+fn is_correlated_equilibrium(
+    joint_dist: &[Vec<f64>],
+    payoff_row: &[Vec<f64>],
+    payoff_col: &[Vec<f64>],
+) -> bool {
+    let n = joint_dist.len();
+
+    // 行プレイヤーの検証: 推奨された行動iから行動i'に逸脱して得をしないか
+    for i in 0..n {
+        let prob_i: f64 = joint_dist[i].iter().sum();
+        if prob_i == 0.0 {
+            continue;
+        }
+        for i_prime in 0..n {
+            if i_prime == i {
+                continue;
+            }
+            let mut current = 0.0;
+            let mut deviate = 0.0;
+            for j in 0..n {
+                current += joint_dist[i][j] * payoff_row[i][j];
+                deviate += joint_dist[i][j] * payoff_row[i_prime][j];
+            }
+            if deviate > current + 1e-9 {
+                return false;
+            }
+        }
+    }
+
+    // 列プレイヤーも同様に検証(役割を転置して同じロジックを適用)
+    for j in 0..n {
+        let prob_j: f64 = (0..n).map(|i| joint_dist[i][j]).sum();
+        if prob_j == 0.0 {
+            continue;
+        }
+        for j_prime in 0..n {
+            if j_prime == j {
+                continue;
+            }
+            let mut current = 0.0;
+            let mut deviate = 0.0;
+            for i in 0..n {
+                current += joint_dist[i][j] * payoff_col[i][j];
+                deviate += joint_dist[i][j] * payoff_col[i][j_prime];
+            }
+            if deviate > current + 1e-9 {
+                return false;
+            }
+        }
+    }
+    true
+}
+```
+
+```csharp
+using System;
+
+static class CorrelatedEquilibrium
+{
+    // jointDist[i, j] = 行動(i, j)が推奨される確率。誘因両立性(逸脱して得しないこと)を検証する
+    public static bool IsCorrelatedEquilibrium(
+        double[,] jointDist, double[,] payoffRow, double[,] payoffCol)
+    {
+        int n = jointDist.GetLength(0);
+
+        // 行プレイヤーの検証: 推奨された行動iから行動i'に逸脱して得をしないか
+        for (int i = 0; i < n; i++)
+        {
+            double probI = 0;
+            for (int j = 0; j < n; j++) probI += jointDist[i, j];
+            if (probI == 0) continue;
+            for (int iPrime = 0; iPrime < n; iPrime++)
+            {
+                if (iPrime == i) continue;
+                double current = 0, deviate = 0;
+                for (int j = 0; j < n; j++)
+                {
+                    current += jointDist[i, j] * payoffRow[i, j];
+                    deviate += jointDist[i, j] * payoffRow[iPrime, j];
+                }
+                if (deviate > current + 1e-9) return false;
+            }
+        }
+
+        // 列プレイヤーも同様に検証(役割を転置して同じロジックを適用)
+        for (int j = 0; j < n; j++)
+        {
+            double probJ = 0;
+            for (int i = 0; i < n; i++) probJ += jointDist[i, j];
+            if (probJ == 0) continue;
+            for (int jPrime = 0; jPrime < n; jPrime++)
+            {
+                if (jPrime == j) continue;
+                double current = 0, deviate = 0;
+                for (int i = 0; i < n; i++)
+                {
+                    current += jointDist[i, j] * payoffCol[i, j];
+                    deviate += jointDist[i, j] * payoffCol[i, jPrime];
+                }
+                if (deviate > current + 1e-9) return false;
+            }
+        }
+        return true;
+    }
+}
+```

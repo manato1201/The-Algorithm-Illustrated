@@ -359,3 +359,345 @@ function parse(tokens: string[], action: Map<string, Action>, gotoTable: Map<str
   }
 }
 ```
+
+```cpp
+#include <map>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <tuple>
+#include <vector>
+// 文法 S' -> S, S -> C C, C -> c C | d(SLR(1)では扱えない古典的な例)
+inline const std::vector<std::pair<std::string, std::vector<std::string>>> PRODUCTIONS = {
+    {"S'", {"S"}}, {"S", {"C", "C"}},  // 0: 拡張開始規則, 1
+    {"C", {"c", "C"}}, {"C", {"d"}}};  // 2, 3
+inline const std::set<std::string> NONTERMINALS = {"S'", "S", "C"};
+bool isTerminal(const std::string& sym) { return !NONTERMINALS.count(sym); }
+// 非終端記号ごとのFIRST集合を計算する(このデモ文法にε生成規則はない)
+std::map<std::string, std::set<std::string>> computeFirstSets() {
+    std::map<std::string, std::set<std::string>> first;
+    for (const auto& nt : NONTERMINALS) first[nt] = {};
+    bool changed = true;
+    while (changed) { changed = false;
+        for (const auto& [lhs, rhs] : PRODUCTIONS) {
+            const std::string& sym = rhs[0];
+            if (isTerminal(sym)) {
+                if (first[lhs].insert(sym).second) changed = true;
+            } else {
+                size_t before = first[lhs].size();
+                first[lhs].insert(first[sym].begin(), first[sym].end());
+                if (first[lhs].size() != before) changed = true; } } }
+    return first; }
+inline const auto FIRST = computeFirstSets();
+std::set<std::string> firstOfSymbol(const std::string& sym) {
+    return isTerminal(sym) ? std::set<std::string>{sym} : FIRST.at(sym); }
+std::string symbolAtDot(int p, int d) {  // 空文字ならドットが末尾
+    const auto& rhs = PRODUCTIONS[p].second;
+    return d < (int)rhs.size() ? rhs[d] : ""; }
+using Item = std::tuple<int, int, std::string>;  // (生成規則番号, ドット位置, 先読み記号)
+using ItemSet = std::set<Item>;
+// LR(1)アイテム集合をクロージャ拡張する。先読み記号もFIRST集合から計算して伝播させる
+ItemSet closure(ItemSet items) {
+    bool changed = true;
+    while (changed) {
+        changed = false;
+        for (const auto& [p, d, la] : ItemSet(items)) {
+            std::string sym = symbolAtDot(p, d);
+            if (!sym.empty() && !isTerminal(sym)) {
+                const auto& rhs = PRODUCTIONS[p].second;
+                auto lookaheads = d + 1 < (int)rhs.size()
+                                      ? firstOfSymbol(rhs[d + 1])
+                                      : std::set<std::string>{la};
+                for (int j = 0; j < (int)PRODUCTIONS.size(); j++)
+                    if (PRODUCTIONS[j].first == sym)
+                        for (const auto& b : lookaheads)
+                            if (items.insert({j, 0, b}).second) changed = true; } } }
+    return items; }
+ItemSet gotoState(const ItemSet& items, const std::string& symbol) {
+    ItemSet moved; for (const auto& [p, d, la] : items)
+        if (symbolAtDot(p, d) == symbol) moved.insert({p, d + 1, la});
+    return moved.empty() ? ItemSet{} : closure(moved); }
+// 正準LR(1)項集合族を構築する。戻り値: (states, transitions)
+std::pair<std::vector<ItemSet>, std::map<std::pair<int, std::string>, int>> buildAutomaton() {
+    std::vector<ItemSet> states = {closure({{0, 0, "$"}})};
+    std::map<std::pair<int, std::string>, int> transitions; bool changed = true;
+    while (changed) {
+        changed = false;
+        for (size_t i = 0; i < states.size(); i++) {
+            std::set<std::string> symbols;
+            for (const auto& [p, d, la] : states[i]) {
+                std::string sym = symbolAtDot(p, d);
+                if (!sym.empty()) symbols.insert(sym); }
+            for (const auto& sym : symbols) {
+                ItemSet target = gotoState(states[i], sym);
+                if (target.empty()) continue;
+                int j = -1;
+                for (size_t k = 0; k < states.size(); k++)
+                    if (states[k] == target) j = (int)k;
+                if (j < 0) { states.push_back(target); j = (int)states.size() - 1; changed = true; }
+                transitions[{(int)i, sym}] = j; } } }
+    return {states, transitions}; }
+struct Action { std::string kind; int value = 0;  // kind: shift/reduce/accept
+    bool operator==(const Action& o) const { return kind == o.kind && value == o.value; } };
+// ACTION表(シフト/還元/受理)とGOTO表を構築する。先読み記号ごとに還元を判断する点がLR(0)との違い
+std::pair<std::map<std::pair<int, std::string>, Action>,
+          std::map<std::pair<int, std::string>, int>>
+buildTables(const std::vector<ItemSet>& states,
+            const std::map<std::pair<int, std::string>, int>& transitions) {
+    std::map<std::pair<int, std::string>, Action> action;
+    std::map<std::pair<int, std::string>, int> gotoTable;
+    for (const auto& [key, j] : transitions) {
+        if (isTerminal(key.second)) action[key] = {"shift", j}; else gotoTable[key] = j; }
+    for (size_t i = 0; i < states.size(); i++)
+        for (const auto& [p, d, la] : states[i]) {
+            if (d != (int)PRODUCTIONS[p].second.size()) continue;
+            if (p == 0) {
+                action[{(int)i, "$"}] = {"accept", 0};
+            } else {
+                auto key = std::make_pair((int)i, la);
+                Action reduce{"reduce", p};
+                auto it = action.find(key);
+                if (it != action.end() && !(it->second == reduce))
+                    throw std::runtime_error("競合: 状態" + std::to_string(i) + ", 先読み" + la);
+                action[key] = reduce; } }
+    return {action, gotoTable}; }
+// スタックベースのLR(1)シフト・還元構文解析。受理すればtrue
+bool parse(std::vector<std::string> tokens,
+           const std::map<std::pair<int, std::string>, Action>& action,
+           const std::map<std::pair<int, std::string>, int>& gotoTable) {
+    std::vector<int> stack = {0}; size_t pos = 0; tokens.push_back("$");
+    while (true) {
+        auto it = action.find({stack.back(), tokens[pos]});
+        if (it == action.end()) return false;
+        const Action& act = it->second;
+        if (act.kind == "accept") return true;
+        if (act.kind == "shift") { stack.push_back(act.value); pos++; } else {
+            const auto& [lhs, rhs] = PRODUCTIONS[act.value];
+            for (size_t k = 0; k < rhs.size(); k++) stack.pop_back();
+            auto gt = gotoTable.find({stack.back(), lhs});
+            if (gt == gotoTable.end()) return false;
+            stack.push_back(gt->second); } } }
+```
+
+```rust
+use std::collections::{BTreeSet, HashMap, HashSet};
+// 文法 S' -> S, S -> C C, C -> c C | d(SLR(1)では扱えない古典的な例)
+fn productions() -> Vec<(&'static str, Vec<&'static str>)> {
+    vec![("S'", vec!["S"]), ("S", vec!["C", "C"]),
+         ("C", vec!["c", "C"]), ("C", vec!["d"])] } // 0は拡張開始規則
+fn is_terminal(sym: &str) -> bool { !matches!(sym, "S'" | "S" | "C") }
+// 非終端記号ごとのFIRST集合を計算する(このデモ文法にε生成規則はない)
+fn compute_first_sets() -> HashMap<&'static str, HashSet<&'static str>> {
+    let mut first: HashMap<&str, HashSet<&str>> =
+        ["S'", "S", "C"].into_iter().map(|nt| (nt, HashSet::new())).collect();
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for (lhs, rhs) in productions() {
+            let sym = rhs[0];
+            if is_terminal(sym) {
+                changed = first.get_mut(lhs).unwrap().insert(sym) || changed;
+            } else {
+                for s in first[sym].clone() {
+                    changed = first.get_mut(lhs).unwrap().insert(s) || changed; } } } }
+    first }
+fn first_of_symbol(sym: &'static str,
+    first: &HashMap<&'static str, HashSet<&'static str>>) -> HashSet<&'static str> {
+    if is_terminal(sym) { [sym].into_iter().collect() } else { first[sym].clone() } }
+fn symbol_at_dot(p: usize, d: usize) -> Option<&'static str> {
+    productions()[p].1.get(d).copied() }
+type Item = (usize, usize, &'static str); // (生成規則番号, ドット位置, 先読み記号)
+// LR(1)アイテム集合をクロージャ拡張する。先読み記号もFIRST集合から計算して伝播させる
+fn closure(mut items: BTreeSet<Item>,
+    first: &HashMap<&'static str, HashSet<&'static str>>) -> BTreeSet<Item> {
+    let prods = productions();
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for (p, d, la) in items.clone() {
+            if let Some(sym) = symbol_at_dot(p, d) {
+                if !is_terminal(sym) {
+                    let rhs = &prods[p].1;
+                    let lookaheads = if d + 1 < rhs.len() {
+                        first_of_symbol(rhs[d + 1], first)
+                    } else { [la].into_iter().collect() };
+                    for (j, (lhs, _)) in prods.iter().enumerate() {
+                        if *lhs == sym {
+                            for b in &lookaheads {
+                                changed = items.insert((j, 0, b)) || changed; } } } } } } }
+    items }
+fn goto_state(items: &BTreeSet<Item>, symbol: &str,
+    first: &HashMap<&'static str, HashSet<&'static str>>) -> BTreeSet<Item> {
+    let moved: BTreeSet<Item> = items.iter()
+        .filter(|(p, d, _)| symbol_at_dot(*p, *d) == Some(symbol))
+        .map(|(p, d, la)| (*p, d + 1, *la)).collect();
+    if moved.is_empty() { BTreeSet::new() } else { closure(moved, first) } }
+// 正準LR(1)項集合族を構築する。戻り値: (states, transitions)
+fn build_automaton() -> (Vec<BTreeSet<Item>>, HashMap<(usize, &'static str), usize>) {
+    let first = compute_first_sets();
+    let mut states = vec![closure([(0, 0, "$")].into_iter().collect(), &first)];
+    let mut transitions = HashMap::new();
+    let mut changed = true;
+    while changed {
+        changed = false;
+        for i in 0..states.len() {
+            let symbols: BTreeSet<&str> = states[i].iter()
+                .filter_map(|(p, d, _)| symbol_at_dot(*p, *d)).collect();
+            for sym in symbols {
+                let target = goto_state(&states[i], sym, &first);
+                if target.is_empty() { continue; }
+                let j = match states.iter().position(|s| *s == target) {
+                    Some(j) => j,
+                    None => { states.push(target); changed = true; states.len() - 1 } };
+                transitions.insert((i, sym), j); } } }
+    (states, transitions) }
+#[derive(Clone, PartialEq)]
+enum Action { Shift(usize), Reduce(usize), Accept }
+// ACTION表(シフト/還元/受理)とGOTO表を構築する。先読み記号ごとに還元を判断する点がLR(0)との違い
+fn build_tables(states: &[BTreeSet<Item>],
+    transitions: &HashMap<(usize, &'static str), usize>)
+    -> Result<(HashMap<(usize, &'static str), Action>,
+               HashMap<(usize, &'static str), usize>), String> {
+    let prods = productions();
+    let mut action = HashMap::new(); let mut goto_table = HashMap::new();
+    for (key, j) in transitions {
+        if is_terminal(key.1) { action.insert(*key, Action::Shift(*j)); }
+        else { goto_table.insert(*key, *j); } }
+    for (i, state) in states.iter().enumerate() {
+        for (p, d, la) in state {
+            if *d != prods[*p].1.len() { continue; }
+            if *p == 0 { action.insert((i, "$"), Action::Accept); } else {
+                let key = (i, *la);
+                if let Some(existing) = action.get(&key) {
+                    if *existing != Action::Reduce(*p) {
+                        return Err(format!("競合: 状態{i}, 先読み{la}")); } }
+                action.insert(key, Action::Reduce(*p)); } } }
+    Ok((action, goto_table)) }
+// スタックベースのLR(1)シフト・還元構文解析。受理すればtrue
+fn parse(tokens: &[&'static str], action: &HashMap<(usize, &'static str), Action>,
+    goto_table: &HashMap<(usize, &'static str), usize>) -> bool {
+    let prods = productions();
+    let mut stack = vec![0usize]; let mut pos = 0;
+    let mut input: Vec<&str> = tokens.to_vec(); input.push("$");
+    loop {
+        let act = match action.get(&(*stack.last().unwrap(), input[pos])) {
+            Some(act) => act.clone(), None => return false, };
+        match act {
+            Action::Accept => return true,
+            Action::Shift(j) => { stack.push(j); pos += 1; }
+            Action::Reduce(p) => {
+                let (lhs, rhs) = &prods[p];
+                for _ in rhs { stack.pop(); }
+                match goto_table.get(&(*stack.last().unwrap(), lhs)) {
+                    Some(j) => stack.push(*j), None => return false, } } } } }
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+record Action(string Kind, int Value = 0); // "shift" | "reduce" | "accept"
+static class Lr1 {
+    // 文法 S' -> S, S -> C C, C -> c C | d(SLR(1)では扱えない古典的な例)
+    public static readonly (string Lhs, string[] Rhs)[] Productions = {
+        ("S'", new[] { "S" }), ("S", new[] { "C", "C" }), // 0: 拡張開始規則, 1
+        ("C", new[] { "c", "C" }), ("C", new[] { "d" }) };  // 2, 3
+    private static readonly HashSet<string> Nonterminals = new() { "S'", "S", "C" };
+    public static bool IsTerminal(string sym) => !Nonterminals.Contains(sym);
+    // 非終端記号ごとのFIRST集合を計算する(このデモ文法にε生成規則はない)
+    public static Dictionary<string, HashSet<string>> ComputeFirstSets() {
+        var first = Nonterminals.ToDictionary(nt => nt, _ => new HashSet<string>()); bool changed = true;
+        while (changed) { changed = false;
+            foreach (var (lhs, rhs) in Productions) {
+                var sym = rhs[0];
+                if (IsTerminal(sym)) {
+                    if (first[lhs].Add(sym)) changed = true; } else {
+                    int before = first[lhs].Count;
+                    first[lhs].UnionWith(first[sym]);
+                    if (first[lhs].Count != before) changed = true; } } }
+        return first; }
+    private static readonly Dictionary<string, HashSet<string>> First = ComputeFirstSets();
+    private static HashSet<string> FirstOfSymbol(string sym) =>
+        IsTerminal(sym) ? new HashSet<string> { sym } : First[sym];
+    private static string? SymbolAtDot(int p, int d) =>
+        d < Productions[p].Rhs.Length ? Productions[p].Rhs[d] : null;
+    // アイテムは (生成規則番号, ドット位置, 先読み記号)
+    // LR(1)アイテム集合をクロージャ拡張する。先読み記号もFIRST集合から計算して伝播させる
+    public static HashSet<(int, int, string)> Closure(HashSet<(int, int, string)> items) {
+        items = new HashSet<(int, int, string)>(items); bool changed = true;
+        while (changed) {
+            changed = false;
+            foreach (var (p, d, la) in items.ToList()) {
+                var sym = SymbolAtDot(p, d);
+                if (sym is null || IsTerminal(sym)) continue;
+                var rhs = Productions[p].Rhs;
+                var lookaheads = d + 1 < rhs.Length
+                    ? FirstOfSymbol(rhs[d + 1])
+                    : new HashSet<string> { la };
+                for (int j = 0; j < Productions.Length; j++)
+                    if (Productions[j].Lhs == sym)
+                        foreach (var b in lookaheads)
+                            if (items.Add((j, 0, b))) changed = true; } }
+        return items; }
+    public static HashSet<(int, int, string)> Goto(
+        HashSet<(int, int, string)> items, string symbol) {
+        var moved = items.Where(it => SymbolAtDot(it.Item1, it.Item2) == symbol)
+                         .Select(it => (it.Item1, it.Item2 + 1, it.Item3))
+                         .ToHashSet();
+        return moved.Count == 0 ? moved : Closure(moved); }
+    // 正準LR(1)項集合族を構築する
+    public static (List<HashSet<(int, int, string)>>, Dictionary<(int, string), int>)
+        BuildAutomaton() {
+        var states = new List<HashSet<(int, int, string)>>
+            { Closure(new HashSet<(int, int, string)> { (0, 0, "$") }) };
+        var transitions = new Dictionary<(int, string), int>();
+        bool changed = true;
+        while (changed) {
+            changed = false;
+            for (int i = 0; i < states.Count; i++) {
+                var symbols = states[i]
+                    .Select(it => SymbolAtDot(it.Item1, it.Item2))
+                    .Where(s => s is not null).Select(s => s!).ToHashSet();
+                foreach (var sym in symbols.OrderBy(s => s, StringComparer.Ordinal)) {
+                    var target = Goto(states[i], sym);
+                    if (target.Count == 0) continue;
+                    int j = states.FindIndex(s => s.SetEquals(target));
+                    if (j < 0) {
+                        states.Add(target);
+                        j = states.Count - 1;
+                        changed = true; }
+                    transitions[(i, sym)] = j; } } }
+        return (states, transitions); }
+    // ACTION表(シフト/還元/受理)とGOTO表を構築する。先読み記号ごとに還元を判断する点がLR(0)との違い
+    public static (Dictionary<(int, string), Action>, Dictionary<(int, string), int>)
+        BuildTables(List<HashSet<(int, int, string)>> states,
+                    Dictionary<(int, string), int> transitions) {
+        var action = new Dictionary<(int, string), Action>(); var gotoTable = new Dictionary<(int, string), int>();
+        foreach (var (key, j) in transitions) {
+            if (IsTerminal(key.Item2)) action[key] = new Action("shift", j);
+            else gotoTable[key] = j; }
+        for (int i = 0; i < states.Count; i++)
+            foreach (var (p, d, la) in states[i]) {
+                if (d != Productions[p].Rhs.Length) continue;
+                if (p == 0) action[(i, "$")] = new Action("accept"); else {
+                    var key = (i, la);
+                    var reduce = new Action("reduce", p);
+                    if (action.TryGetValue(key, out var existing) && existing != reduce)
+                        throw new Exception($"競合: 状態{i}, 先読み{la}");
+                    action[key] = reduce; } }
+        return (action, gotoTable); }
+    // スタックベースのLR(1)シフト・還元構文解析。受理すればtrue
+    public static bool Parse(List<string> tokens,
+        Dictionary<(int, string), Action> action,
+        Dictionary<(int, string), int> gotoTable) {
+        var stack = new List<int> { 0 }; int pos = 0;
+        var input = new List<string>(tokens) { "$" };
+        while (true) {
+            if (!action.TryGetValue((stack[^1], input[pos]), out var act)) return false;
+            if (act.Kind == "accept") return true;
+            if (act.Kind == "shift") { stack.Add(act.Value); pos++; } else {
+                var (lhs, rhs) = Productions[act.Value];
+                for (int k = 0; k < rhs.Length; k++) stack.RemoveAt(stack.Count - 1);
+                if (!gotoTable.TryGetValue((stack[^1], lhs), out var j)) return false;
+                stack.Add(j); } } } }
+```

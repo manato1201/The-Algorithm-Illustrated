@@ -157,3 +157,226 @@ function diamondSquare(sizePower: number, roughness = 0.5, seed = 0): number[][]
   return grid;
 }
 ```
+
+```cpp
+#include <cmath>
+#include <cstdint>
+#include <vector>
+
+// 固定シードで再現できる小さな自前乱数(線形合同法)
+struct Rng {
+    uint32_t state;
+    explicit Rng(uint32_t seed) : state(seed) {}
+    double uniform(double lo, double hi) {
+        state = state * 1664525u + 1013904223u;
+        double t = state / 4294967296.0;
+        return lo + t * (hi - lo);
+    }
+};
+
+// size_power: グリッドは(2^size_power + 1)四方になる。roughnessが大きいほど起伏が滑らかになる
+std::vector<std::vector<double>> diamond_square(int size_power, double roughness = 0.5,
+                                                uint32_t seed = 0) {
+    int size = (1 << size_power) + 1;
+    std::vector<std::vector<double>> grid(size, std::vector<double>(size, 0.0));
+    Rng rng(seed);
+
+    grid[0][0] = rng.uniform(-1, 1);
+    grid[0][size - 1] = rng.uniform(-1, 1);
+    grid[size - 1][0] = rng.uniform(-1, 1);
+    grid[size - 1][size - 1] = rng.uniform(-1, 1);
+
+    int step = size - 1;
+    double scale = 1.0;
+    while (step > 1) {
+        int half = step / 2;
+
+        // スクエアステップ: 各正方形の中心を四隅の平均+乱数オフセットで確定する
+        for (int y = half; y < size; y += step)
+            for (int x = half; x < size; x += step) {
+                double avg = (grid[y - half][x - half] + grid[y - half][x + half] +
+                              grid[y + half][x - half] + grid[y + half][x + half]) /
+                             4.0;
+                grid[y][x] = avg + rng.uniform(-1, 1) * scale;
+            }
+
+        // ダイヤモンドステップ: 各ひし形の中心を周囲(境界では利用可能な近傍のみ)の平均+乱数オフセットで確定する
+        for (int y = 0; y < size; y += half) {
+            int x_offset = ((y / half + 1) % 2) * half;
+            for (int x = x_offset; x < size; x += step) {
+                double total = 0.0;
+                int count = 0;
+                const int dirs[4][2] = {{-half, 0}, {half, 0}, {0, -half}, {0, half}};
+                for (auto [dy, dx] : dirs) {
+                    int ny = y + dy, nx = x + dx;
+                    if (0 <= ny && ny < size && 0 <= nx && nx < size) {
+                        total += grid[ny][nx];
+                        count++;
+                    }
+                }
+                grid[y][x] = total / count + rng.uniform(-1, 1) * scale;
+            }
+        }
+
+        step = half;
+        scale *= std::pow(2.0, -roughness);
+    }
+    return grid;
+}
+```
+
+```rust
+// 固定シードで再現できる小さな自前乱数(線形合同法)
+struct Rng {
+    state: u32,
+}
+
+impl Rng {
+    fn new(seed: u32) -> Self {
+        Rng { state: seed }
+    }
+    fn uniform(&mut self, lo: f64, hi: f64) -> f64 {
+        self.state = self.state.wrapping_mul(1664525).wrapping_add(1013904223);
+        let t = self.state as f64 / 4294967296.0;
+        lo + t * (hi - lo)
+    }
+}
+
+// size_power: グリッドは(2^size_power + 1)四方になる。roughnessが大きいほど起伏が滑らかになる
+fn diamond_square(size_power: u32, roughness: f64, seed: u32) -> Vec<Vec<f64>> {
+    let size = (1usize << size_power) + 1;
+    let mut grid = vec![vec![0.0; size]; size];
+    let mut rng = Rng::new(seed);
+
+    grid[0][0] = rng.uniform(-1.0, 1.0);
+    grid[0][size - 1] = rng.uniform(-1.0, 1.0);
+    grid[size - 1][0] = rng.uniform(-1.0, 1.0);
+    grid[size - 1][size - 1] = rng.uniform(-1.0, 1.0);
+
+    let mut step = size - 1;
+    let mut scale = 1.0;
+    while step > 1 {
+        let half = step / 2;
+
+        // スクエアステップ: 各正方形の中心を四隅の平均+乱数オフセットで確定する
+        let mut y = half;
+        while y < size {
+            let mut x = half;
+            while x < size {
+                let avg = (grid[y - half][x - half]
+                    + grid[y - half][x + half]
+                    + grid[y + half][x - half]
+                    + grid[y + half][x + half])
+                    / 4.0;
+                grid[y][x] = avg + rng.uniform(-1.0, 1.0) * scale;
+                x += step;
+            }
+            y += step;
+        }
+
+        // ダイヤモンドステップ: 各ひし形の中心を周囲(境界では利用可能な近傍のみ)の平均+乱数オフセットで確定する
+        let mut y = 0;
+        while y < size {
+            let x_offset = ((y / half + 1) % 2) * half;
+            let mut x = x_offset;
+            while x < size {
+                let mut total = 0.0;
+                let mut count = 0;
+                for (dy, dx) in [(-(half as isize), 0), (half as isize, 0),
+                                 (0, -(half as isize)), (0, half as isize)] {
+                    let ny = y as isize + dy;
+                    let nx = x as isize + dx;
+                    if ny >= 0 && (ny as usize) < size && nx >= 0 && (nx as usize) < size {
+                        total += grid[ny as usize][nx as usize];
+                        count += 1;
+                    }
+                }
+                grid[y][x] = total / count as f64 + rng.uniform(-1.0, 1.0) * scale;
+                x += step;
+            }
+            y += half;
+        }
+
+        step = half;
+        scale *= 2f64.powf(-roughness);
+    }
+    grid
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// 固定シードで再現できる小さな自前乱数(線形合同法)
+class Rng
+{
+    private uint _state;
+    public Rng(uint seed) { _state = seed; }
+    public double Uniform(double lo, double hi)
+    {
+        unchecked { _state = _state * 1664525u + 1013904223u; }
+        double t = _state / 4294967296.0;
+        return lo + t * (hi - lo);
+    }
+}
+
+static class DiamondSquareTerrain
+{
+    // sizePower: グリッドは(2^sizePower + 1)四方になる。roughnessが大きいほど起伏が滑らかになる
+    public static List<List<double>> DiamondSquare(
+        int sizePower, double roughness = 0.5, uint seed = 0)
+    {
+        int size = (1 << sizePower) + 1;
+        var grid = new List<List<double>>();
+        for (int i = 0; i < size; i++) grid.Add(new List<double>(new double[size]));
+        var rng = new Rng(seed);
+
+        grid[0][0] = rng.Uniform(-1, 1);
+        grid[0][size - 1] = rng.Uniform(-1, 1);
+        grid[size - 1][0] = rng.Uniform(-1, 1);
+        grid[size - 1][size - 1] = rng.Uniform(-1, 1);
+
+        int step = size - 1;
+        double scale = 1.0;
+        while (step > 1)
+        {
+            int half = step / 2;
+
+            // スクエアステップ: 各正方形の中心を四隅の平均+乱数オフセットで確定する
+            for (int y = half; y < size; y += step)
+                for (int x = half; x < size; x += step)
+                {
+                    double avg = (grid[y - half][x - half] + grid[y - half][x + half]
+                                + grid[y + half][x - half] + grid[y + half][x + half]) / 4.0;
+                    grid[y][x] = avg + rng.Uniform(-1, 1) * scale;
+                }
+
+            // ダイヤモンドステップ: 各ひし形の中心を周囲(境界では利用可能な近傍のみ)の平均+乱数オフセットで確定する
+            for (int y = 0; y < size; y += half)
+            {
+                int xOffset = ((y / half + 1) % 2) * half;
+                for (int x = xOffset; x < size; x += step)
+                {
+                    double total = 0;
+                    int count = 0;
+                    foreach (var (dy, dx) in new[] { (-half, 0), (half, 0), (0, -half), (0, half) })
+                    {
+                        int ny = y + dy, nx = x + dx;
+                        if (0 <= ny && ny < size && 0 <= nx && nx < size)
+                        {
+                            total += grid[ny][nx];
+                            count++;
+                        }
+                    }
+                    grid[y][x] = total / count + rng.Uniform(-1, 1) * scale;
+                }
+            }
+
+            step = half;
+            scale *= Math.Pow(2, -roughness);
+        }
+        return grid;
+    }
+}
+```

@@ -117,3 +117,150 @@ class Phaser {
   }
 }
 ```
+
+```cpp
+#include <cmath>
+#include <vector>
+
+class AllpassStage {
+public:
+    double process(double x, double a) {
+        double y = -a * x + x_prev_ + a * y_prev_;
+        x_prev_ = x;
+        y_prev_ = y;
+        return y;
+    }
+private:
+    double x_prev_ = 0.0;
+    double y_prev_ = 0.0;
+};
+
+class Phaser {
+public:
+    Phaser(int sample_rate, int n_stages = 6, double rate_hz = 0.5,
+           double depth = 0.8, double wet_mix = 0.5)
+        : sample_rate_(sample_rate), stages_(n_stages), rate_hz_(rate_hz),
+          depth_(depth), wet_mix_(wet_mix) {}
+
+    std::vector<double> process(const std::vector<double>& x) {
+        std::vector<double> out;
+        double phase_inc = 2 * 3.14159265358979323846 * rate_hz_ / sample_rate_;
+        for (double xn : x) {
+            double lfo = (std::sin(phase_) + 1.0) / 2.0;
+            double a = depth_ * (0.1 + 0.8 * lfo);
+            double signal = xn;
+            for (auto& stage : stages_) signal = stage.process(signal, a);
+            out.push_back(xn + wet_mix_ * signal);
+            phase_ += phase_inc;
+            if (phase_ > 2 * 3.14159265358979323846) phase_ -= 2 * 3.14159265358979323846;
+        }
+        return out;
+    }
+private:
+    int sample_rate_;
+    std::vector<AllpassStage> stages_;
+    double rate_hz_, depth_, wet_mix_;
+    double phase_ = 0.0;
+};
+```
+
+```rust
+use std::f64::consts::PI;
+
+struct AllpassStage {
+    x_prev: f64,
+    y_prev: f64,
+}
+
+impl AllpassStage {
+    fn new() -> Self { AllpassStage { x_prev: 0.0, y_prev: 0.0 } }
+    fn process(&mut self, x: f64, a: f64) -> f64 {
+        let y = -a * x + self.x_prev + a * self.y_prev;
+        self.x_prev = x;
+        self.y_prev = y;
+        y
+    }
+}
+
+struct Phaser {
+    sample_rate: i32,
+    stages: Vec<AllpassStage>,
+    rate_hz: f64,
+    depth: f64,
+    wet_mix: f64,
+    phase: f64,
+}
+
+impl Phaser {
+    fn new(sample_rate: i32, n_stages: usize, rate_hz: f64, depth: f64, wet_mix: f64) -> Self {
+        Phaser { sample_rate, stages: (0..n_stages).map(|_| AllpassStage::new()).collect(),
+                 rate_hz, depth, wet_mix, phase: 0.0 }
+    }
+    fn process(&mut self, x: &[f64]) -> Vec<f64> {
+        let mut out = Vec::new();
+        let phase_inc = 2.0 * PI * self.rate_hz / self.sample_rate as f64;
+        for &xn in x {
+            let lfo = (self.phase.sin() + 1.0) / 2.0;
+            let a = self.depth * (0.1 + 0.8 * lfo);
+            let mut signal = xn;
+            for stage in &mut self.stages { signal = stage.process(signal, a); }
+            out.push(xn + self.wet_mix * signal);
+            self.phase += phase_inc;
+            if self.phase > 2.0 * PI { self.phase -= 2.0 * PI; }
+        }
+        out
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+class AllpassStage
+{
+    private double _xPrev = 0.0;
+    private double _yPrev = 0.0;
+
+    public double Process(double x, double a)
+    {
+        double y = -a * x + _xPrev + a * _yPrev;
+        _xPrev = x;
+        _yPrev = y;
+        return y;
+    }
+}
+
+class Phaser
+{
+    private readonly int _sampleRate;
+    private readonly List<AllpassStage> _stages = new();
+    private readonly double _rateHz, _depth, _wetMix;
+    private double _phase = 0.0;
+
+    public Phaser(int sampleRate, int nStages = 6, double rateHz = 0.5,
+                  double depth = 0.8, double wetMix = 0.5)
+    {
+        _sampleRate = sampleRate;
+        for (int i = 0; i < nStages; i++) _stages.Add(new AllpassStage());
+        _rateHz = rateHz; _depth = depth; _wetMix = wetMix;
+    }
+
+    public List<double> Process(List<double> x)
+    {
+        var outList = new List<double>();
+        double phaseInc = 2 * Math.PI * _rateHz / _sampleRate;
+        foreach (double xn in x)
+        {
+            double lfo = (Math.Sin(_phase) + 1.0) / 2.0;
+            double a = _depth * (0.1 + 0.8 * lfo);
+            double signal = xn;
+            foreach (var stage in _stages) signal = stage.Process(signal, a);
+            outList.Add(xn + _wetMix * signal);
+            _phase += phaseInc;
+            if (_phase > 2 * Math.PI) _phase -= 2 * Math.PI;
+        }
+        return outList;
+    }
+}
+```

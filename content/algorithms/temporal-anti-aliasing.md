@@ -174,3 +174,255 @@ function temporalAccumulate(
   return output;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <limits>
+#include <utility>
+#include <vector>
+
+using Rgb = std::array<double, 3>;
+using Frame = std::vector<std::vector<Rgb>>;
+using MotionVectors = std::vector<std::vector<std::array<double, 2>>>;
+
+// 低食い違い量列(ハルトン数列)でジッターオフセットを生成する
+double halton(int index, int base) {
+    double result = 0.0, f = 1.0;
+    int i = index;
+    while (i > 0) {
+        f /= base;
+        result += f * (i % base);
+        i /= base;
+    }
+    return result;
+}
+
+std::array<double, 2> jitter_offset(int frame_index, int sample_count = 8) {
+    int idx = (frame_index % sample_count) + 1;
+    return {halton(idx, 2) - 0.5, halton(idx, 3) - 0.5};
+}
+
+// モーションベクトル分だけ遡り、前フレームの色を取得する
+Rgb reproject(const std::pair<int, int>& current_pixel,
+              const std::array<double, 2>& motion_vector, const Frame& history_buffer) {
+    int h = static_cast<int>(history_buffer.size());
+    int w = static_cast<int>(history_buffer[0].size());
+    double src_x = current_pixel.first - motion_vector[0];
+    double src_y = current_pixel.second - motion_vector[1];
+    int x0 = std::min(std::max(static_cast<int>(std::floor(src_x)), 0), w - 1);
+    int y0 = std::min(std::max(static_cast<int>(std::floor(src_y)), 0), h - 1);
+    return history_buffer[y0][x0];
+}
+
+// 近傍3x3ピクセルの色範囲でヒストリの色をクランプし、ゴーストを抑制する
+Rgb neighborhood_clamp(const Rgb& color, const Frame& current_frame, int x, int y) {
+    int h = static_cast<int>(current_frame.size());
+    int w = static_cast<int>(current_frame[0].size());
+    Rgb mins = {std::numeric_limits<double>::infinity(),
+                std::numeric_limits<double>::infinity(),
+                std::numeric_limits<double>::infinity()};
+    Rgb maxs = {-std::numeric_limits<double>::infinity(),
+                -std::numeric_limits<double>::infinity(),
+                -std::numeric_limits<double>::infinity()};
+    for (int dy = -1; dy <= 1; dy++) {
+        for (int dx = -1; dx <= 1; dx++) {
+            int ny = std::min(std::max(y + dy, 0), h - 1);
+            int nx = std::min(std::max(x + dx, 0), w - 1);
+            const Rgb& px = current_frame[ny][nx];
+            for (int c = 0; c < 3; c++) {
+                mins[c] = std::min(mins[c], px[c]);
+                maxs[c] = std::max(maxs[c], px[c]);
+            }
+        }
+    }
+    Rgb result;
+    for (int c = 0; c < 3; c++) result[c] = std::min(std::max(color[c], mins[c]), maxs[c]);
+    return result;
+}
+
+Frame temporal_accumulate(const Frame& current_frame, const Frame& history_buffer,
+                          const MotionVectors& motion_vectors, double blend_weight = 0.1) {
+    int h = static_cast<int>(current_frame.size());
+    int w = static_cast<int>(current_frame[0].size());
+    Frame output(h, std::vector<Rgb>(w));
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            Rgb history_color = reproject({x, y}, motion_vectors[y][x], history_buffer);
+            Rgb clamped_history = neighborhood_clamp(history_color, current_frame, x, y);
+            const Rgb& current_color = current_frame[y][x];
+            for (int c = 0; c < 3; c++)
+                output[y][x][c] =
+                    clamped_history[c] * (1 - blend_weight) + current_color[c] * blend_weight;
+        }
+    }
+    return output;
+}
+```
+
+```rust
+type Vec2 = [f64; 2];
+type Rgb = [f64; 3];
+type Frame = Vec<Vec<Rgb>>;
+type MotionVectors = Vec<Vec<Vec2>>;
+
+// 低食い違い量列(ハルトン数列)でジッターオフセットを生成する
+fn halton(index: usize, base: usize) -> f64 {
+    let (mut result, mut f) = (0.0, 1.0);
+    let mut i = index;
+    while i > 0 {
+        f /= base as f64;
+        result += f * (i % base) as f64;
+        i /= base;
+    }
+    result
+}
+
+fn jitter_offset(frame_index: usize, sample_count: usize) -> Vec2 {
+    let idx = (frame_index % sample_count) + 1;
+    [halton(idx, 2) - 0.5, halton(idx, 3) - 0.5]
+}
+
+// モーションベクトル分だけ遡り、前フレームの色を取得する
+fn reproject(current_pixel: (usize, usize), motion_vector: Vec2, history_buffer: &Frame) -> Rgb {
+    let (h, w) = (history_buffer.len(), history_buffer[0].len());
+    let src_x = current_pixel.0 as f64 - motion_vector[0];
+    let src_y = current_pixel.1 as f64 - motion_vector[1];
+    let x0 = (src_x.floor() as i64).clamp(0, w as i64 - 1) as usize;
+    let y0 = (src_y.floor() as i64).clamp(0, h as i64 - 1) as usize;
+    history_buffer[y0][x0]
+}
+
+// 近傍3x3ピクセルの色範囲でヒストリの色をクランプし、ゴーストを抑制する
+fn neighborhood_clamp(color: Rgb, current_frame: &Frame, x: usize, y: usize) -> Rgb {
+    let (h, w) = (current_frame.len(), current_frame[0].len());
+    let mut mins = [f64::INFINITY; 3];
+    let mut maxs = [f64::NEG_INFINITY; 3];
+    for dy in -1i64..=1 {
+        for dx in -1i64..=1 {
+            let ny = (y as i64 + dy).clamp(0, h as i64 - 1) as usize;
+            let nx = (x as i64 + dx).clamp(0, w as i64 - 1) as usize;
+            let px = current_frame[ny][nx];
+            for c in 0..3 {
+                mins[c] = mins[c].min(px[c]);
+                maxs[c] = maxs[c].max(px[c]);
+            }
+        }
+    }
+    [
+        color[0].clamp(mins[0], maxs[0]),
+        color[1].clamp(mins[1], maxs[1]),
+        color[2].clamp(mins[2], maxs[2]),
+    ]
+}
+
+fn temporal_accumulate(
+    current_frame: &Frame,
+    history_buffer: &Frame,
+    motion_vectors: &MotionVectors,
+    blend_weight: f64,
+) -> Frame {
+    let (h, w) = (current_frame.len(), current_frame[0].len());
+    let mut output: Frame = vec![vec![[0.0; 3]; w]; h];
+    for y in 0..h {
+        for x in 0..w {
+            let history_color = reproject((x, y), motion_vectors[y][x], history_buffer);
+            let clamped_history = neighborhood_clamp(history_color, current_frame, x, y);
+            let current_color = current_frame[y][x];
+            for c in 0..3 {
+                output[y][x][c] =
+                    clamped_history[c] * (1.0 - blend_weight) + current_color[c] * blend_weight;
+            }
+        }
+    }
+    output
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// 低食い違い量列(ハルトン数列)でジッターオフセットを生成する
+static double Halton(int index, int baseValue)
+{
+    double result = 0.0, f = 1.0;
+    int i = index;
+    while (i > 0)
+    {
+        f /= baseValue;
+        result += f * (i % baseValue);
+        i /= baseValue;
+    }
+    return result;
+}
+
+static double[] JitterOffset(int frameIndex, int sampleCount = 8)
+{
+    int idx = (frameIndex % sampleCount) + 1;
+    return new[] { Halton(idx, 2) - 0.5, Halton(idx, 3) - 0.5 };
+}
+
+// モーションベクトル分だけ遡り、前フレームの色を取得する
+static double[] Reproject((int, int) currentPixel, double[] motionVector,
+                          List<List<double[]>> historyBuffer)
+{
+    int h = historyBuffer.Count, w = historyBuffer[0].Count;
+    double srcX = currentPixel.Item1 - motionVector[0];
+    double srcY = currentPixel.Item2 - motionVector[1];
+    int x0 = Math.Min(Math.Max((int)Math.Floor(srcX), 0), w - 1);
+    int y0 = Math.Min(Math.Max((int)Math.Floor(srcY), 0), h - 1);
+    return historyBuffer[y0][x0];
+}
+
+// 近傍3x3ピクセルの色範囲でヒストリの色をクランプし、ゴーストを抑制する
+static double[] NeighborhoodClamp(double[] color, List<List<double[]>> currentFrame, int x, int y)
+{
+    int h = currentFrame.Count, w = currentFrame[0].Count;
+    var mins = new[] { double.PositiveInfinity, double.PositiveInfinity, double.PositiveInfinity };
+    var maxs = new[] { double.NegativeInfinity, double.NegativeInfinity, double.NegativeInfinity };
+    for (int dy = -1; dy <= 1; dy++)
+    {
+        for (int dx = -1; dx <= 1; dx++)
+        {
+            int ny = Math.Min(Math.Max(y + dy, 0), h - 1);
+            int nx = Math.Min(Math.Max(x + dx, 0), w - 1);
+            var px = currentFrame[ny][nx];
+            for (int c = 0; c < 3; c++)
+            {
+                mins[c] = Math.Min(mins[c], px[c]);
+                maxs[c] = Math.Max(maxs[c], px[c]);
+            }
+        }
+    }
+    var result = new double[3];
+    for (int c = 0; c < 3; c++) result[c] = Math.Min(Math.Max(color[c], mins[c]), maxs[c]);
+    return result;
+}
+
+static List<List<double[]>> TemporalAccumulate(List<List<double[]>> currentFrame,
+                                               List<List<double[]>> historyBuffer,
+                                               List<List<double[]>> motionVectors,
+                                               double blendWeight = 0.1)
+{
+    int h = currentFrame.Count, w = currentFrame[0].Count;
+    var output = new List<List<double[]>>();
+    for (int y = 0; y < h; y++)
+    {
+        var row = new List<double[]>();
+        for (int x = 0; x < w; x++)
+        {
+            var historyColor = Reproject((x, y), motionVectors[y][x], historyBuffer);
+            var clampedHistory = NeighborhoodClamp(historyColor, currentFrame, x, y);
+            var currentColor = currentFrame[y][x];
+            var pixel = new double[3];
+            for (int c = 0; c < 3; c++)
+                pixel[c] = clampedHistory[c] * (1 - blendWeight) + currentColor[c] * blendWeight;
+            row.Add(pixel);
+        }
+        output.Add(row);
+    }
+    return output;
+}
+```

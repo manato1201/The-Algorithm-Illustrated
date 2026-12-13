@@ -172,3 +172,217 @@ function backtrack(
   return script;
 }
 ```
+
+```cpp
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace {
+
+std::vector<std::pair<std::string, std::string>> backtrack(
+    const std::vector<std::string>& a, const std::vector<std::string>& b,
+    const std::vector<std::map<int, int>>& trace, int d) {
+    auto get = [](const std::map<int, int>& v, int k, int fallback) {
+        auto it = v.find(k);
+        return it == v.end() ? fallback : it->second;
+    };
+    int x = (int)a.size(), y = (int)b.size();
+    std::vector<std::pair<std::string, std::string>> script;
+    for (int depth = d; depth >= 0; --depth) {
+        const auto& v = trace[depth];
+        int k = x - y;
+        int prev_k = (k == -depth || (k != depth && get(v, k - 1, -1) < get(v, k + 1, -1)))
+                         ? k + 1
+                         : k - 1;
+        int prev_x = get(v, prev_k, 0);
+        int prev_y = prev_x - prev_k;
+        while (x > prev_x && y > prev_y) {
+            script.push_back({"equal", a[x - 1]});
+            --x;
+            --y;
+        }
+        if (depth > 0) {
+            if (x == prev_x) script.push_back({"insert", b[y - 1]});
+            else script.push_back({"delete", a[x - 1]});
+        }
+        x = prev_x;
+        y = prev_y;
+    }
+    return {script.rbegin(), script.rend()};
+}
+
+}  // namespace
+
+std::vector<std::pair<std::string, std::string>> myers_diff(
+    const std::vector<std::string>& a, const std::vector<std::string>& b) {
+    int n = (int)a.size(), m = (int)b.size();
+    int max_d = n + m;
+    std::map<int, int> v{{1, 0}};
+    std::vector<std::map<int, int>> trace;
+    auto get = [&v](int k, int fallback) {
+        auto it = v.find(k);
+        return it == v.end() ? fallback : it->second;
+    };
+    for (int d = 0; d <= max_d; ++d) {
+        trace.push_back(v);
+        for (int k = -d; k <= d; k += 2) {
+            int x;
+            if (k == -d || (k != d && get(k - 1, -1) < get(k + 1, -1))) {
+                x = get(k + 1, 0);       // 下へ進む = b の要素を挿入
+            } else {
+                x = get(k - 1, 0) + 1;   // 右へ進む = a の要素を削除
+            }
+            int y = x - k;
+            while (x < n && y < m && a[x] == b[y]) {  // 対角線をたどる = 一致
+                ++x;
+                ++y;
+            }
+            v[k] = x;
+            if (x >= n && y >= m) return backtrack(a, b, trace, d);
+        }
+    }
+    return {};
+}
+```
+
+```rust
+use std::collections::HashMap;
+
+fn myers_diff(a: &[String], b: &[String]) -> Vec<(String, String)> {
+    let (n, m) = (a.len() as i32, b.len() as i32);
+    let max_d = n + m;
+    let mut v: HashMap<i32, i32> = HashMap::from([(1, 0)]);
+    let mut trace: Vec<HashMap<i32, i32>> = Vec::new();
+
+    for d in 0..=max_d {
+        trace.push(v.clone());
+        let mut k = -d;
+        while k <= d {
+            let get = |key: i32, fallback: i32| *v.get(&key).unwrap_or(&fallback);
+            let mut x = if k == -d || (k != d && get(k - 1, -1) < get(k + 1, -1)) {
+                get(k + 1, 0) // 下へ進む = b の要素を挿入
+            } else {
+                get(k - 1, 0) + 1 // 右へ進む = a の要素を削除
+            };
+            let mut y = x - k;
+            while x < n && y < m && a[x as usize] == b[y as usize] {
+                // 対角線をたどる = 一致
+                x += 1;
+                y += 1;
+            }
+            v.insert(k, x);
+            if x >= n && y >= m {
+                return backtrack(a, b, &trace, d);
+            }
+            k += 2;
+        }
+    }
+    Vec::new()
+}
+
+fn backtrack(
+    a: &[String],
+    b: &[String],
+    trace: &[HashMap<i32, i32>],
+    d: i32,
+) -> Vec<(String, String)> {
+    let (mut x, mut y) = (a.len() as i32, b.len() as i32);
+    let mut script: Vec<(String, String)> = Vec::new();
+    for depth in (0..=d).rev() {
+        let v = &trace[depth as usize];
+        let get = |key: i32, fallback: i32| *v.get(&key).unwrap_or(&fallback);
+        let k = x - y;
+        let prev_k = if k == -depth || (k != depth && get(k - 1, -1) < get(k + 1, -1)) {
+            k + 1
+        } else {
+            k - 1
+        };
+        let prev_x = get(prev_k, 0);
+        let prev_y = prev_x - prev_k;
+        while x > prev_x && y > prev_y {
+            script.push(("equal".to_string(), a[(x - 1) as usize].clone()));
+            x -= 1;
+            y -= 1;
+        }
+        if depth > 0 {
+            if x == prev_x {
+                script.push(("insert".to_string(), b[(y - 1) as usize].clone()));
+            } else {
+                script.push(("delete".to_string(), a[(x - 1) as usize].clone()));
+            }
+        }
+        x = prev_x;
+        y = prev_y;
+    }
+    script.reverse();
+    script
+}
+```
+
+```csharp
+static List<(string Op, string Value)> MyersDiff(List<string> a, List<string> b)
+{
+    int n = a.Count, m = b.Count;
+    int maxD = n + m;
+    var v = new Dictionary<int, int> { [1] = 0 };
+    var trace = new List<Dictionary<int, int>>();
+    int Get(int k, int fallback) => v.TryGetValue(k, out var x) ? x : fallback;
+
+    for (int d = 0; d <= maxD; d++)
+    {
+        trace.Add(new Dictionary<int, int>(v));
+        for (int k = -d; k <= d; k += 2)
+        {
+            int x;
+            if (k == -d || (k != d && Get(k - 1, -1) < Get(k + 1, -1)))
+                x = Get(k + 1, 0);     // 下へ進む = b の要素を挿入
+            else
+                x = Get(k - 1, 0) + 1; // 右へ進む = a の要素を削除
+            int y = x - k;
+            while (x < n && y < m && a[x] == b[y]) // 対角線をたどる = 一致
+            {
+                x++;
+                y++;
+            }
+            v[k] = x;
+            if (x >= n && y >= m) return Backtrack(a, b, trace, d);
+        }
+    }
+    return new List<(string, string)>();
+}
+
+static List<(string Op, string Value)> Backtrack(
+    List<string> a, List<string> b, List<Dictionary<int, int>> trace, int d)
+{
+    int x = a.Count, y = b.Count;
+    var script = new List<(string, string)>();
+    for (int depth = d; depth >= 0; depth--)
+    {
+        var v = trace[depth];
+        int Get(int k, int fallback) => v.TryGetValue(k, out var t) ? t : fallback;
+        int k = x - y;
+        int prevK = k == -depth || (k != depth && Get(k - 1, -1) < Get(k + 1, -1))
+            ? k + 1
+            : k - 1;
+        int prevX = Get(prevK, 0);
+        int prevY = prevX - prevK;
+        while (x > prevX && y > prevY)
+        {
+            script.Add(("equal", a[x - 1]));
+            x--;
+            y--;
+        }
+        if (depth > 0)
+        {
+            if (x == prevX) script.Add(("insert", b[y - 1]));
+            else script.Add(("delete", a[x - 1]));
+        }
+        x = prevX;
+        y = prevY;
+    }
+    script.Reverse();
+    return script;
+}
+```

@@ -108,3 +108,197 @@ function selectMostProvingChild(node: PnNode): PnNode {
   return node.children.reduce((best, c) => (c.disproof < best.disproof ? c : best));
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <limits>
+#include <memory>
+#include <numeric>
+#include <optional>
+#include <vector>
+
+constexpr double INFINITY_VALUE = std::numeric_limits<double>::infinity();
+
+struct PnNode {
+    bool isOrNode;  // true: OR(自分の手番), false: AND(相手の手番)
+    std::vector<std::shared_ptr<PnNode>> children;
+    double proof = 1;
+    double disproof = 1;
+    bool expanded = false;
+    std::optional<bool> isLeafResult;  // 末端での勝敗が確定済みならtrue/false
+};
+
+void updateNumbers(PnNode& node) {
+    if (node.children.empty()) {
+        if (node.isLeafResult == true) {
+            node.proof = 0;
+            node.disproof = INFINITY_VALUE;
+        } else if (node.isLeafResult == false) {
+            node.proof = INFINITY_VALUE;
+            node.disproof = 0;
+        }
+        return;
+    }
+    if (node.isOrNode) {
+        node.proof = std::min_element(node.children.begin(), node.children.end(),
+                                      [](const auto& a, const auto& b) {
+                                          return a->proof < b->proof;
+                                      })
+                         ->get()
+                         ->proof;
+        node.disproof = std::accumulate(
+            node.children.begin(), node.children.end(), 0.0,
+            [](double sum, const auto& c) { return sum + c->disproof; });
+    } else {
+        node.proof = std::accumulate(node.children.begin(), node.children.end(), 0.0,
+                                     [](double sum, const auto& c) { return sum + c->proof; });
+        node.disproof = std::min_element(node.children.begin(), node.children.end(),
+                                         [](const auto& a, const auto& b) {
+                                             return a->disproof < b->disproof;
+                                         })
+                            ->get()
+                            ->disproof;
+    }
+}
+
+// OR節点は証明数最小、AND節点は反証数最小の子をたどる
+std::shared_ptr<PnNode> selectMostProvingChild(const PnNode& node) {
+    if (node.isOrNode) {
+        return *std::min_element(node.children.begin(), node.children.end(),
+                                 [](const auto& a, const auto& b) { return a->proof < b->proof; });
+    }
+    return *std::min_element(
+        node.children.begin(), node.children.end(),
+        [](const auto& a, const auto& b) { return a->disproof < b->disproof; });
+}
+```
+
+```rust
+const INFINITY: f64 = f64::INFINITY;
+
+struct PnNode {
+    is_or_node: bool, // true: OR(自分の手番), false: AND(相手の手番)
+    children: Vec<PnNode>,
+    proof: f64,
+    disproof: f64,
+    expanded: bool,
+    is_leaf_result: Option<bool>, // 末端での勝敗が確定済みならSome(true/false)
+}
+
+impl PnNode {
+    fn new(is_or_node: bool) -> Self {
+        PnNode {
+            is_or_node,
+            children: Vec::new(),
+            proof: 1.0,
+            disproof: 1.0,
+            expanded: false,
+            is_leaf_result: None,
+        }
+    }
+}
+
+fn update_numbers(node: &mut PnNode) {
+    if node.children.is_empty() {
+        match node.is_leaf_result {
+            Some(true) => {
+                node.proof = 0.0;
+                node.disproof = INFINITY;
+            }
+            Some(false) => {
+                node.proof = INFINITY;
+                node.disproof = 0.0;
+            }
+            None => {}
+        }
+        return;
+    }
+    if node.is_or_node {
+        node.proof = node
+            .children
+            .iter()
+            .map(|c| c.proof)
+            .fold(INFINITY, f64::min);
+        node.disproof = node.children.iter().map(|c| c.disproof).sum();
+    } else {
+        node.proof = node.children.iter().map(|c| c.proof).sum();
+        node.disproof = node
+            .children
+            .iter()
+            .map(|c| c.disproof)
+            .fold(INFINITY, f64::min);
+    }
+}
+
+// OR節点は証明数最小、AND節点は反証数最小の子をたどる
+fn select_most_proving_child(node: &PnNode) -> &PnNode {
+    if node.is_or_node {
+        node.children
+            .iter()
+            .min_by(|a, b| a.proof.partial_cmp(&b.proof).unwrap())
+            .unwrap()
+    } else {
+        node.children
+            .iter()
+            .min_by(|a, b| a.disproof.partial_cmp(&b.disproof).unwrap())
+            .unwrap()
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+class PnNode
+{
+    public bool IsOrNode { get; set; } // true: OR(自分の手番), false: AND(相手の手番)
+    public List<PnNode> Children { get; set; } = new();
+    public double Proof { get; set; } = 1;
+    public double Disproof { get; set; } = 1;
+    public bool Expanded { get; set; }
+    public bool? IsLeafResult { get; set; } // 末端での勝敗が確定済みならtrue/false
+}
+
+static class ProofNumberSearch
+{
+    public const double Infinity = double.PositiveInfinity;
+
+    public static void UpdateNumbers(PnNode node)
+    {
+        if (node.Children.Count == 0)
+        {
+            if (node.IsLeafResult == true)
+            {
+                node.Proof = 0;
+                node.Disproof = Infinity;
+            }
+            else if (node.IsLeafResult == false)
+            {
+                node.Proof = Infinity;
+                node.Disproof = 0;
+            }
+            return;
+        }
+        if (node.IsOrNode)
+        {
+            node.Proof = node.Children.Min(c => c.Proof);
+            node.Disproof = node.Children.Sum(c => c.Disproof);
+        }
+        else
+        {
+            node.Proof = node.Children.Sum(c => c.Proof);
+            node.Disproof = node.Children.Min(c => c.Disproof);
+        }
+    }
+
+    // OR節点は証明数最小、AND節点は反証数最小の子をたどる
+    public static PnNode SelectMostProvingChild(PnNode node)
+    {
+        if (node.IsOrNode)
+            return node.Children.OrderBy(c => c.Proof).First();
+        return node.Children.OrderBy(c => c.Disproof).First();
+    }
+}
+```

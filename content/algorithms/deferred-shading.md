@@ -166,3 +166,291 @@ function lightingPass(gbuffer: Map<string, GBufferPixel>, lights: Light[]): Map<
   return result;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <map>
+#include <optional>
+#include <utility>
+#include <vector>
+
+using Vec3 = std::array<double, 3>;
+
+struct GBufferPixel {
+    Vec3 albedo;     // (r, g, b)
+    Vec3 normal;     // 正規化済み (x, y, z)
+    Vec3 world_pos;  // (x, y, z)
+    double specular = 0.5;
+};
+
+// 光線が当たった面の属性。specularを省略すると0.5
+struct RayHit {
+    Vec3 albedo;
+    Vec3 normal;
+    Vec3 position;
+    double specular = 0.5;
+};
+
+struct Light {
+    Vec3 position;
+    Vec3 color;
+    double radius;
+};
+
+// ジオメトリパス: 各画面座標に最も近いオブジェクトの属性をGバッファへ書き出す
+std::map<std::pair<int, int>, GBufferPixel> write_gbuffer(
+    const std::map<std::pair<int, int>, std::optional<RayHit>>& camera_rays) {
+    std::map<std::pair<int, int>, GBufferPixel> gbuffer;
+    for (const auto& [pixel_coord, ray_hit] : camera_rays) {
+        if (!ray_hit) continue;
+        gbuffer[pixel_coord] = {ray_hit->albedo, ray_hit->normal, ray_hit->position,
+                                ray_hit->specular};
+    }
+    return gbuffer;
+}
+
+double dot3(Vec3 a, Vec3 b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+
+Vec3 normalize3(Vec3 v) {
+    double length = std::sqrt(dot3(v, v));
+    if (length == 0.0) length = 1e-9;
+    return {v[0] / length, v[1] / length, v[2] / length};
+}
+
+Vec3 shade_point_light(const GBufferPixel& pixel, Vec3 light_pos, Vec3 light_color,
+                       double light_radius) {
+    Vec3 to_light = {light_pos[0] - pixel.world_pos[0], light_pos[1] - pixel.world_pos[1],
+                     light_pos[2] - pixel.world_pos[2]};
+    double distance = std::sqrt(dot3(to_light, to_light));
+    if (distance > light_radius) return {0.0, 0.0, 0.0};  // 影響範囲外なので計算をスキップ
+    Vec3 light_dir = normalize3(to_light);
+    double ndotl = std::max(0.0, dot3(pixel.normal, light_dir));
+    double attenuation = std::pow(std::max(0.0, 1.0 - distance / light_radius), 2);
+    return {pixel.albedo[0] * light_color[0] * ndotl * attenuation,
+            pixel.albedo[1] * light_color[1] * ndotl * attenuation,
+            pixel.albedo[2] * light_color[2] * ndotl * attenuation};
+}
+
+// ライティングパス: Gバッファと光源リストから、各ピクセルの最終色を画面空間で計算する
+std::map<std::pair<int, int>, Vec3> lighting_pass(
+    const std::map<std::pair<int, int>, GBufferPixel>& gbuffer,
+    const std::vector<Light>& lights) {
+    std::map<std::pair<int, int>, Vec3> result;
+    for (const auto& [pixel_coord, pixel] : gbuffer) {
+        Vec3 accumulated = {0.0, 0.0, 0.0};
+        for (const Light& light : lights) {
+            Vec3 contribution =
+                shade_point_light(pixel, light.position, light.color, light.radius);
+            for (int i = 0; i < 3; i++) accumulated[i] += contribution[i];
+        }
+        result[pixel_coord] = accumulated;
+    }
+    return result;
+}
+```
+
+```rust
+use std::collections::BTreeMap;
+
+type Vec3 = [f64; 3];
+
+struct GBufferPixel {
+    albedo: Vec3,    // (r, g, b)
+    normal: Vec3,    // 正規化済み (x, y, z)
+    world_pos: Vec3, // (x, y, z)
+    specular: f64,
+}
+
+// 光線が当たった面の属性。specularの既定値は0.5
+struct RayHit {
+    albedo: Vec3,
+    normal: Vec3,
+    position: Vec3,
+    specular: f64,
+}
+
+struct Light {
+    position: Vec3,
+    color: Vec3,
+    radius: f64,
+}
+
+// ジオメトリパス: 各画面座標に最も近いオブジェクトの属性をGバッファへ書き出す
+fn write_gbuffer(
+    camera_rays: &BTreeMap<(i32, i32), Option<RayHit>>,
+) -> BTreeMap<(i32, i32), GBufferPixel> {
+    let mut gbuffer = BTreeMap::new();
+    for (pixel_coord, ray_hit) in camera_rays {
+        if let Some(hit) = ray_hit {
+            gbuffer.insert(
+                *pixel_coord,
+                GBufferPixel {
+                    albedo: hit.albedo,
+                    normal: hit.normal,
+                    world_pos: hit.position,
+                    specular: hit.specular,
+                },
+            );
+        }
+    }
+    gbuffer
+}
+
+fn dot3(a: Vec3, b: Vec3) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn normalize3(v: Vec3) -> Vec3 {
+    let mut length = dot3(v, v).sqrt();
+    if length == 0.0 {
+        length = 1e-9;
+    }
+    [v[0] / length, v[1] / length, v[2] / length]
+}
+
+fn shade_point_light(
+    pixel: &GBufferPixel,
+    light_pos: Vec3,
+    light_color: Vec3,
+    light_radius: f64,
+) -> Vec3 {
+    let to_light = [
+        light_pos[0] - pixel.world_pos[0],
+        light_pos[1] - pixel.world_pos[1],
+        light_pos[2] - pixel.world_pos[2],
+    ];
+    let distance = dot3(to_light, to_light).sqrt();
+    if distance > light_radius {
+        return [0.0, 0.0, 0.0]; // 影響範囲外なので計算をスキップ
+    }
+    let light_dir = normalize3(to_light);
+    let ndotl = dot3(pixel.normal, light_dir).max(0.0);
+    let attenuation = (1.0 - distance / light_radius).max(0.0).powi(2);
+    [
+        pixel.albedo[0] * light_color[0] * ndotl * attenuation,
+        pixel.albedo[1] * light_color[1] * ndotl * attenuation,
+        pixel.albedo[2] * light_color[2] * ndotl * attenuation,
+    ]
+}
+
+// ライティングパス: Gバッファと光源リストから、各ピクセルの最終色を画面空間で計算する
+fn lighting_pass(
+    gbuffer: &BTreeMap<(i32, i32), GBufferPixel>,
+    lights: &[Light],
+) -> BTreeMap<(i32, i32), Vec3> {
+    let mut result = BTreeMap::new();
+    for (pixel_coord, pixel) in gbuffer {
+        let mut accumulated = [0.0, 0.0, 0.0];
+        for light in lights {
+            let contribution =
+                shade_point_light(pixel, light.position, light.color, light.radius);
+            for i in 0..3 {
+                accumulated[i] += contribution[i];
+            }
+        }
+        result.insert(*pixel_coord, accumulated);
+    }
+    result
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+class GBufferPixel
+{
+    public (double, double, double) Albedo;   // (r, g, b)
+    public (double, double, double) Normal;   // 正規化済み (x, y, z)
+    public (double, double, double) WorldPos; // (x, y, z)
+    public double Specular = 0.5;
+}
+
+// 光線が当たった面の属性。Specularを省略すると0.5
+class RayHit
+{
+    public (double, double, double) Albedo;
+    public (double, double, double) Normal;
+    public (double, double, double) Position;
+    public double Specular = 0.5;
+}
+
+class Light
+{
+    public (double, double, double) Position;
+    public (double, double, double) Color;
+    public double Radius;
+}
+
+static class DeferredShading
+{
+    // ジオメトリパス: 各画面座標に最も近いオブジェクトの属性をGバッファへ書き出す
+    public static Dictionary<(int, int), GBufferPixel> WriteGBuffer(
+        Dictionary<(int, int), RayHit?> cameraRays)
+    {
+        var gbuffer = new Dictionary<(int, int), GBufferPixel>();
+        foreach (var (pixelCoord, rayHit) in cameraRays)
+        {
+            if (rayHit == null) continue;
+            gbuffer[pixelCoord] = new GBufferPixel
+            {
+                Albedo = rayHit.Albedo,
+                Normal = rayHit.Normal,
+                WorldPos = rayHit.Position,
+                Specular = rayHit.Specular,
+            };
+        }
+        return gbuffer;
+    }
+
+    public static double Dot3(
+        (double, double, double) a, (double, double, double) b) =>
+        a.Item1 * b.Item1 + a.Item2 * b.Item2 + a.Item3 * b.Item3;
+
+    public static (double, double, double) Normalize3((double, double, double) v)
+    {
+        double length = Math.Sqrt(Dot3(v, v));
+        if (length == 0) length = 1e-9;
+        return (v.Item1 / length, v.Item2 / length, v.Item3 / length);
+    }
+
+    public static (double, double, double) ShadePointLight(
+        GBufferPixel pixel, (double, double, double) lightPos,
+        (double, double, double) lightColor, double lightRadius)
+    {
+        var toLight = (lightPos.Item1 - pixel.WorldPos.Item1,
+                       lightPos.Item2 - pixel.WorldPos.Item2,
+                       lightPos.Item3 - pixel.WorldPos.Item3);
+        double distance = Math.Sqrt(Dot3(toLight, toLight));
+        if (distance > lightRadius) return (0.0, 0.0, 0.0); // 影響範囲外なので計算をスキップ
+        var lightDir = Normalize3(toLight);
+        double ndotl = Math.Max(0.0, Dot3(pixel.Normal, lightDir));
+        double attenuation = Math.Pow(Math.Max(0.0, 1.0 - distance / lightRadius), 2);
+        return (pixel.Albedo.Item1 * lightColor.Item1 * ndotl * attenuation,
+                pixel.Albedo.Item2 * lightColor.Item2 * ndotl * attenuation,
+                pixel.Albedo.Item3 * lightColor.Item3 * ndotl * attenuation);
+    }
+
+    // ライティングパス: Gバッファと光源リストから、各ピクセルの最終色を画面空間で計算する
+    public static Dictionary<(int, int), (double, double, double)> LightingPass(
+        Dictionary<(int, int), GBufferPixel> gbuffer, List<Light> lights)
+    {
+        var result = new Dictionary<(int, int), (double, double, double)>();
+        foreach (var (pixelCoord, pixel) in gbuffer)
+        {
+            var accumulated = (0.0, 0.0, 0.0);
+            foreach (var light in lights)
+            {
+                var c = ShadePointLight(pixel, light.Position, light.Color, light.Radius);
+                accumulated = (accumulated.Item1 + c.Item1,
+                               accumulated.Item2 + c.Item2,
+                               accumulated.Item3 + c.Item3);
+            }
+            result[pixelCoord] = accumulated;
+        }
+        return result;
+    }
+}
+```

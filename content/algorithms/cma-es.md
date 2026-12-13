@@ -145,3 +145,366 @@ function cmaEs(
   return mean;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <functional>
+#include <numeric>
+#include <vector>
+
+// 固定シードの小さな乱数(線形合同法+Box-Muller法)
+struct Rng {
+    uint32_t state;
+    explicit Rng(uint32_t seed) : state(seed) {}
+    double next() {
+        state = state * 1664525u + 1013904223u;
+        return state / 4294967296.0;
+    }
+    double gaussian() {
+        double u1 = 1.0 - next();  // 0を避ける
+        double u2 = next();
+        return std::sqrt(-2.0 * std::log(u1)) * std::cos(2.0 * M_PI * u2);
+    }
+};
+
+// 対称行列の固有値分解(ヤコビ法)。戻り値は(固有値, 固有ベクトルを列に持つ行列)
+static std::pair<std::vector<double>, std::vector<std::vector<double>>> jacobi_eigh(
+    std::vector<std::vector<double>> a) {
+    int n = (int)a.size();
+    std::vector<std::vector<double>> v(n, std::vector<double>(n, 0.0));
+    for (int i = 0; i < n; i++) v[i][i] = 1.0;
+    for (int sweep = 0; sweep < 100; sweep++) {
+        double off = 0.0;
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < n; j++)
+                if (i != j) off += a[i][j] * a[i][j];
+        if (off < 1e-24) break;
+        for (int p = 0; p < n; p++) {
+            for (int q = p + 1; q < n; q++) {
+                if (std::abs(a[p][q]) < 1e-15) continue;
+                double phi = 0.5 * std::atan2(2.0 * a[p][q], a[p][p] - a[q][q]);
+                double c = std::cos(phi), s = std::sin(phi);
+                for (int i = 0; i < n; i++) {  // A <- A * J、V <- V * J
+                    double ap = a[i][p], aq = a[i][q];
+                    a[i][p] = c * ap + s * aq;
+                    a[i][q] = -s * ap + c * aq;
+                    double vp = v[i][p], vq = v[i][q];
+                    v[i][p] = c * vp + s * vq;
+                    v[i][q] = -s * vp + c * vq;
+                }
+                for (int j = 0; j < n; j++) {  // A <- J^T * A
+                    double ap = a[p][j], aq = a[q][j];
+                    a[p][j] = c * ap + s * aq;
+                    a[q][j] = -s * ap + c * aq;
+                }
+            }
+        }
+    }
+    std::vector<double> eigvals(n);
+    for (int i = 0; i < n; i++) eigvals[i] = a[i][i];
+    return {eigvals, v};
+}
+
+std::vector<double> cma_es(
+    const std::function<double(const std::vector<double>&)>& objective_fn,
+    int dim, std::vector<double> initial_mean = {}, double sigma = 1.0,
+    int lam = 20, int generations = 100, uint32_t seed = 1) {
+    Rng rng(seed);
+    std::vector<double> mean = initial_mean.empty()
+        ? std::vector<double>(dim, 0.0) : initial_mean;
+    std::vector<std::vector<double>> cov(dim, std::vector<double>(dim, 0.0));
+    for (int i = 0; i < dim; i++) cov[i][i] = 1.0;  // 共分散行列(初期値は等方的)
+    int mu = lam / 2;
+    std::vector<double> weights(mu);
+    double weight_sum = 0.0;
+    for (int i = 0; i < mu; i++) {
+        weights[i] = std::log(mu + 0.5) - std::log(i + 1.0);
+        weight_sum += weights[i];
+    }
+    for (double& w : weights) w /= weight_sum;  // 上位個体ほど大きい重みを持つ
+
+    for (int gen = 0; gen < generations; gen++) {
+        auto [eigvals, eigvecs] = jacobi_eigh(cov);
+        // B_D = 固有ベクトル * sqrt(固有値) で、C^(1/2)に相当する
+        std::vector<std::vector<double>> candidates;
+        for (int i = 0; i < lam; i++) {
+            std::vector<double> z(dim), cand = mean;
+            for (int k = 0; k < dim; k++) z[k] = rng.gaussian();
+            for (int d = 0; d < dim; d++)
+                for (int k = 0; k < dim; k++)
+                    cand[d] += sigma * z[k] * eigvecs[d][k] *
+                               std::sqrt(std::max(eigvals[k], 1e-20));
+            candidates.push_back(cand);  // C^(1/2)で回転・伸縮させる
+        }
+        std::vector<double> scores(lam);
+        for (int i = 0; i < lam; i++) scores[i] = objective_fn(candidates[i]);
+        std::vector<int> order(lam);
+        std::iota(order.begin(), order.end(), 0);
+        std::sort(order.begin(), order.end(),
+                  [&](int a, int b) { return scores[a] < scores[b]; });  // 最小化を仮定
+
+        std::vector<double> new_mean(dim, 0.0);
+        for (int i = 0; i < mu; i++)
+            for (int d = 0; d < dim; d++)
+                new_mean[d] += weights[i] * candidates[order[i]][d];
+        // 「成功した移動方向」に沿って共分散行列を伸ばす(簡略化したランクμ更新)
+        for (int i = 0; i < dim; i++) {
+            for (int j = 0; j < dim; j++) {
+                double spread = 0.0;
+                for (int e = 0; e < mu; e++) {
+                    double di = (candidates[order[e]][i] - mean[i]) / sigma;
+                    double dj = (candidates[order[e]][j] - mean[j]) / sigma;
+                    spread += weights[e] * di * dj;
+                }
+                cov[i][j] = 0.8 * cov[i][j] + 0.2 * spread;
+            }
+        }
+        mean = new_mean;  // 重み付き平均で次世代の中心を決める
+    }
+    return mean;
+}
+```
+
+```rust
+// 固定シードの小さな乱数(線形合同法+Box-Muller法)
+struct Rng {
+    state: u32,
+}
+
+impl Rng {
+    fn new(seed: u32) -> Self { Rng { state: seed } }
+    fn next(&mut self) -> f64 {
+        self.state = self.state.wrapping_mul(1664525).wrapping_add(1013904223);
+        self.state as f64 / 4294967296.0
+    }
+    fn gaussian(&mut self) -> f64 {
+        let u1 = 1.0 - self.next(); // 0を避ける
+        let u2 = self.next();
+        (-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos()
+    }
+}
+
+// 対称行列の固有値分解(ヤコビ法)。戻り値は(固有値, 固有ベクトルを列に持つ行列)
+fn jacobi_eigh(mut a: Vec<Vec<f64>>) -> (Vec<f64>, Vec<Vec<f64>>) {
+    let n = a.len();
+    let mut v = vec![vec![0.0; n]; n];
+    for i in 0..n { v[i][i] = 1.0; }
+    for _ in 0..100 {
+        let mut off = 0.0;
+        for i in 0..n {
+            for j in 0..n {
+                if i != j { off += a[i][j] * a[i][j]; }
+            }
+        }
+        if off < 1e-24 { break; }
+        for p in 0..n {
+            for q in (p + 1)..n {
+                if a[p][q].abs() < 1e-15 { continue; }
+                let phi = 0.5 * (2.0 * a[p][q]).atan2(a[p][p] - a[q][q]);
+                let (c, s) = (phi.cos(), phi.sin());
+                for i in 0..n {
+                    // A <- A * J、V <- V * J
+                    let (ap, aq) = (a[i][p], a[i][q]);
+                    a[i][p] = c * ap + s * aq;
+                    a[i][q] = -s * ap + c * aq;
+                    let (vp, vq) = (v[i][p], v[i][q]);
+                    v[i][p] = c * vp + s * vq;
+                    v[i][q] = -s * vp + c * vq;
+                }
+                for j in 0..n {
+                    // A <- J^T * A
+                    let (ap, aq) = (a[p][j], a[q][j]);
+                    a[p][j] = c * ap + s * aq;
+                    a[q][j] = -s * ap + c * aq;
+                }
+            }
+        }
+    }
+    ((0..n).map(|i| a[i][i]).collect(), v)
+}
+
+fn cma_es<F: Fn(&[f64]) -> f64>(
+    objective_fn: F,
+    dim: usize,
+    initial_mean: Option<Vec<f64>>,
+    sigma: f64,
+    lam: usize,
+    generations: usize,
+    seed: u32,
+) -> Vec<f64> {
+    let mut rng = Rng::new(seed);
+    let mut mean = initial_mean.unwrap_or_else(|| vec![0.0; dim]);
+    let mut cov = vec![vec![0.0; dim]; dim];
+    for i in 0..dim { cov[i][i] = 1.0; } // 共分散行列(初期値は等方的)
+    let mu = lam / 2;
+    let mut weights: Vec<f64> = (0..mu)
+        .map(|i| (mu as f64 + 0.5).ln() - (i as f64 + 1.0).ln())
+        .collect();
+    let weight_sum: f64 = weights.iter().sum();
+    for w in &mut weights { *w /= weight_sum; } // 上位個体ほど大きい重みを持つ
+
+    for _ in 0..generations {
+        let (eigvals, eigvecs) = jacobi_eigh(cov.clone());
+        // 固有ベクトル * sqrt(固有値) で、C^(1/2)に相当する変換を行う
+        let mut candidates: Vec<Vec<f64>> = Vec::new();
+        for _ in 0..lam {
+            let z: Vec<f64> = (0..dim).map(|_| rng.gaussian()).collect();
+            let mut cand = mean.clone();
+            for d in 0..dim {
+                for k in 0..dim {
+                    cand[d] += sigma * z[k] * eigvecs[d][k] * eigvals[k].max(1e-20).sqrt();
+                }
+            }
+            candidates.push(cand); // C^(1/2)で回転・伸縮させる
+        }
+        let scores: Vec<f64> = candidates.iter().map(|c| objective_fn(c)).collect();
+        let mut order: Vec<usize> = (0..lam).collect();
+        order.sort_by(|&a, &b| scores[a].partial_cmp(&scores[b]).unwrap()); // 最小化を仮定
+
+        let mut new_mean = vec![0.0; dim];
+        for i in 0..mu {
+            for d in 0..dim {
+                new_mean[d] += weights[i] * candidates[order[i]][d];
+            }
+        }
+        // 「成功した移動方向」に沿って共分散行列を伸ばす(簡略化したランクμ更新)
+        for i in 0..dim {
+            for j in 0..dim {
+                let mut spread = 0.0;
+                for e in 0..mu {
+                    let di = (candidates[order[e]][i] - mean[i]) / sigma;
+                    let dj = (candidates[order[e]][j] - mean[j]) / sigma;
+                    spread += weights[e] * di * dj;
+                }
+                cov[i][j] = 0.8 * cov[i][j] + 0.2 * spread;
+            }
+        }
+        mean = new_mean; // 重み付き平均で次世代の中心を決める
+    }
+    mean
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+// 固定シードの小さな乱数(線形合同法+Box-Muller法)
+class Rng
+{
+    private uint _state;
+    public Rng(uint seed) { _state = seed; }
+    public double Next()
+    {
+        _state = _state * 1664525u + 1013904223u;
+        return _state / 4294967296.0;
+    }
+    public double Gaussian()
+    {
+        double u1 = 1.0 - Next();  // 0を避ける
+        double u2 = Next();
+        return Math.Sqrt(-2.0 * Math.Log(u1)) * Math.Cos(2.0 * Math.PI * u2);
+    }
+}
+static class CmaEsExample
+{
+    // 対称行列の固有値分解(ヤコビ法)。固有ベクトルは列に持つ
+    static (double[], double[,]) JacobiEigh(double[,] input)
+    {
+        int n = input.GetLength(0);
+        var a = (double[,])input.Clone();
+        var v = new double[n, n];
+        for (int i = 0; i < n; i++) v[i, i] = 1.0;
+        for (int sweep = 0; sweep < 100; sweep++)
+        {
+            double off = 0.0;
+            for (int i = 0; i < n; i++)
+                for (int j = 0; j < n; j++)
+                    if (i != j) off += a[i, j] * a[i, j];
+            if (off < 1e-24) break;
+            for (int p = 0; p < n; p++)
+                for (int q = p + 1; q < n; q++)
+                {
+                    if (Math.Abs(a[p, q]) < 1e-15) continue;
+                    double phi = 0.5 * Math.Atan2(2.0 * a[p, q], a[p, p] - a[q, q]);
+                    double c = Math.Cos(phi), s = Math.Sin(phi);
+                    for (int i = 0; i < n; i++)  // A <- A * J、V <- V * J
+                    {
+                        double ap = a[i, p], aq = a[i, q];
+                        a[i, p] = c * ap + s * aq;
+                        a[i, q] = -s * ap + c * aq;
+                        double vp = v[i, p], vq = v[i, q];
+                        v[i, p] = c * vp + s * vq;
+                        v[i, q] = -s * vp + c * vq;
+                    }
+                    for (int j = 0; j < n; j++)  // A <- J^T * A
+                    {
+                        double ap = a[p, j], aq = a[q, j];
+                        a[p, j] = c * ap + s * aq;
+                        a[q, j] = -s * ap + c * aq;
+                    }
+                }
+        }
+        var eigvals = new double[n];
+        for (int i = 0; i < n; i++) eigvals[i] = a[i, i];
+        return (eigvals, v);
+    }
+    public static double[] CmaEs(
+        Func<double[], double> objectiveFn, int dim, double[]? initialMean = null,
+        double sigma = 1.0, int lam = 20, int generations = 100, uint seed = 1)
+    {
+        var rng = new Rng(seed);
+        var mean = initialMean ?? new double[dim];
+        var cov = new double[dim, dim];
+        for (int i = 0; i < dim; i++) cov[i, i] = 1.0;  // 共分散行列(初期値は等方的)
+        int mu = lam / 2;
+        var weights = new double[mu];
+        double weightSum = 0.0;
+        for (int i = 0; i < mu; i++)
+            weightSum += weights[i] = Math.Log(mu + 0.5) - Math.Log(i + 1.0);
+        for (int i = 0; i < mu; i++) weights[i] /= weightSum;  // 上位ほど大きい重み
+        for (int gen = 0; gen < generations; gen++)
+        {
+            var (eigvals, eigvecs) = JacobiEigh(cov);
+            // 固有ベクトル * sqrt(固有値) で、C^(1/2)に相当する変換を行う
+            var candidates = new List<double[]>();
+            for (int i = 0; i < lam; i++)
+            {
+                var z = new double[dim];
+                for (int k = 0; k < dim; k++) z[k] = rng.Gaussian();
+                var cand = (double[])mean.Clone();
+                for (int d = 0; d < dim; d++)
+                    for (int k = 0; k < dim; k++)
+                        cand[d] += sigma * z[k] * eigvecs[d, k] *
+                                   Math.Sqrt(Math.Max(eigvals[k], 1e-20));
+                candidates.Add(cand);  // C^(1/2)で回転・伸縮させる
+            }
+            var scores = new double[lam];
+            var order = new List<int>();
+            for (int i = 0; i < lam; i++) { scores[i] = objectiveFn(candidates[i]); order.Add(i); }
+            order.Sort((a, b) => scores[a].CompareTo(scores[b]));  // 最小化を仮定
+
+            var newMean = new double[dim];
+            for (int i = 0; i < mu; i++)
+                for (int d = 0; d < dim; d++)
+                    newMean[d] += weights[i] * candidates[order[i]][d];
+            // 「成功した移動方向」に沿って共分散行列を伸ばす(簡略化したランクμ更新)
+            for (int i = 0; i < dim; i++)
+                for (int j = 0; j < dim; j++)
+                {
+                    double spread = 0.0;
+                    for (int e = 0; e < mu; e++)
+                    {
+                        double di = (candidates[order[e]][i] - mean[i]) / sigma;
+                        double dj = (candidates[order[e]][j] - mean[j]) / sigma;
+                        spread += weights[e] * di * dj;
+                    }
+                    cov[i, j] = 0.8 * cov[i, j] + 0.2 * spread;
+                }
+            mean = newMean;  // 重み付き平均で次世代の中心を決める
+        }
+        return mean;
+    }
+}
+```

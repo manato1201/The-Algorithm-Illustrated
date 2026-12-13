@@ -141,3 +141,224 @@ function approximateNnSearch(
   return best;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <utility>
+#include <vector>
+
+struct KdNode {
+    int point;
+    int axis;
+    std::unique_ptr<KdNode> left;
+    std::unique_ptr<KdNode> right;
+};
+
+std::unique_ptr<KdNode> buildKdTree(
+    std::vector<int> points,
+    const std::vector<std::vector<double>>& vectors,
+    int depth = 0) {
+    if (points.empty()) return nullptr;
+    const int dim = static_cast<int>(vectors[0].size());
+    const int axis = depth % dim;
+    // 同値の順序をPython版に合わせるため安定ソートを使う
+    std::stable_sort(points.begin(), points.end(), [&](int a, int b) {
+        return vectors[a][axis] < vectors[b][axis];
+    });
+    const std::size_t mid = points.size() / 2;
+
+    auto node = std::make_unique<KdNode>(KdNode{points[mid], axis, nullptr, nullptr});
+    node->left = buildKdTree(
+        std::vector<int>(points.begin(), points.begin() + mid), vectors, depth + 1);
+    node->right = buildKdTree(
+        std::vector<int>(points.begin() + mid + 1, points.end()), vectors, depth + 1);
+    return node;
+}
+
+// 探索ノード数に上限を設け、打ち切ることで近似最近傍を高速に求める
+std::optional<std::pair<int, double>> approximateNnSearch(
+    const KdNode* root,
+    const std::vector<std::vector<double>>& vectors,
+    const std::vector<double>& query,
+    int maxVisits = 50) {
+    std::optional<std::pair<int, double>> best;
+    int visits = 0;
+
+    auto dist = [&](int p) {
+        double sum = 0.0;
+        for (std::size_t i = 0; i < query.size(); ++i) {
+            double diff = vectors[p][i] - query[i];
+            sum += diff * diff;
+        }
+        return std::sqrt(sum);
+    };
+
+    std::function<void(const KdNode*)> search = [&](const KdNode* node) {
+        if (node == nullptr || visits >= maxVisits) return;
+        ++visits;
+
+        double d = dist(node->point);
+        if (!best || d < best->second) best = std::make_pair(node->point, d);
+
+        double diff = query[node->axis] - vectors[node->point][node->axis];
+        const KdNode* nearSide = diff < 0 ? node->left.get() : node->right.get();
+        const KdNode* farSide = diff < 0 ? node->right.get() : node->left.get();
+        search(nearSide);
+        // 分割境界までの距離が現在の最良より近い場合のみ、反対側も探索する
+        if (!best || std::abs(diff) < best->second) search(farSide);
+    };
+
+    search(root);
+    return best;
+}
+```
+
+```rust
+struct KdNode {
+    point: usize,
+    axis: usize,
+    left: Option<Box<KdNode>>,
+    right: Option<Box<KdNode>>,
+}
+
+fn build_kd_tree(
+    points: &[usize],
+    vectors: &[Vec<f64>],
+    depth: usize,
+) -> Option<Box<KdNode>> {
+    if points.is_empty() {
+        return None;
+    }
+    let dim = vectors[0].len();
+    let axis = depth % dim;
+    let mut sorted = points.to_vec();
+    // sort_byは安定ソートなので、同値の順序がPython版とそろう
+    sorted.sort_by(|&a, &b| vectors[a][axis].partial_cmp(&vectors[b][axis]).unwrap());
+    let mid = sorted.len() / 2;
+
+    Some(Box::new(KdNode {
+        point: sorted[mid],
+        axis,
+        left: build_kd_tree(&sorted[..mid], vectors, depth + 1),
+        right: build_kd_tree(&sorted[mid + 1..], vectors, depth + 1),
+    }))
+}
+
+// 探索ノード数に上限を設け、打ち切ることで近似最近傍を高速に求める
+fn approximate_nn_search(
+    root: &KdNode,
+    vectors: &[Vec<f64>],
+    query: &[f64],
+    max_visits: usize,
+) -> Option<(usize, f64)> {
+    fn search(
+        node: Option<&KdNode>,
+        vectors: &[Vec<f64>],
+        query: &[f64],
+        max_visits: usize,
+        best: &mut Option<(usize, f64)>,
+        visits: &mut usize,
+    ) {
+        let node = match node {
+            Some(node) if *visits < max_visits => node,
+            _ => return,
+        };
+        *visits += 1;
+
+        let d = vectors[node.point]
+            .iter()
+            .zip(query)
+            .map(|(x, q)| (x - q) * (x - q))
+            .sum::<f64>()
+            .sqrt();
+        if best.is_none() || d < best.unwrap().1 {
+            *best = Some((node.point, d));
+        }
+
+        let diff = query[node.axis] - vectors[node.point][node.axis];
+        let (near, far) = if diff < 0.0 {
+            (node.left.as_deref(), node.right.as_deref())
+        } else {
+            (node.right.as_deref(), node.left.as_deref())
+        };
+        search(near, vectors, query, max_visits, best, visits);
+        // 分割境界までの距離が現在の最良より近い場合のみ、反対側も探索する
+        if best.is_none() || diff.abs() < best.unwrap().1 {
+            search(far, vectors, query, max_visits, best, visits);
+        }
+    }
+
+    let mut best = None;
+    let mut visits = 0;
+    search(Some(root), vectors, query, max_visits, &mut best, &mut visits);
+    best
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+class KdNode
+{
+    public int Point;
+    public int Axis;
+    public KdNode? Left;
+    public KdNode? Right;
+    public KdNode(int point, int axis) { Point = point; Axis = axis; }
+}
+
+static KdNode? BuildKdTree(
+    List<int> points, List<List<double>> vectors, int depth = 0)
+{
+    if (points.Count == 0) return null;
+    int dim = vectors[0].Count;
+    int axis = depth % dim;
+    // OrderByは安定ソートなので、同値の順序がPython版とそろう
+    var sorted = points.OrderBy(p => vectors[p][axis]).ToList();
+    int mid = sorted.Count / 2;
+
+    return new KdNode(sorted[mid], axis)
+    {
+        Left = BuildKdTree(sorted.Take(mid).ToList(), vectors, depth + 1),
+        Right = BuildKdTree(sorted.Skip(mid + 1).ToList(), vectors, depth + 1),
+    };
+}
+
+// 探索ノード数に上限を設け、打ち切ることで近似最近傍を高速に求める
+static (int, double)? ApproximateNnSearch(
+    KdNode root, List<List<double>> vectors, List<double> query,
+    int maxVisits = 50)
+{
+    (int, double)? best = null;
+    int visits = 0;
+
+    double Dist(int p) => Math.Sqrt(
+        vectors[p].Zip(query, (x, q) => (x - q) * (x - q)).Sum());
+
+    void Search(KdNode? node)
+    {
+        if (node == null || visits >= maxVisits) return;
+        visits++;
+
+        double d = Dist(node.Point);
+        if (best == null || d < best.Value.Item2) best = (node.Point, d);
+
+        double diff = query[node.Axis] - vectors[node.Point][node.Axis];
+        var (near, far) = diff < 0
+            ? (node.Left, node.Right)
+            : (node.Right, node.Left);
+        Search(near);
+        // 分割境界までの距離が現在の最良より近い場合のみ、反対側も探索する
+        if (best == null || Math.Abs(diff) < best.Value.Item2) Search(far);
+    }
+
+    Search(root);
+    return best;
+}
+```

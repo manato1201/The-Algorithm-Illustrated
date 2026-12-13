@@ -149,3 +149,183 @@ function matmulFixed(a: number[][], b: number[][]): Result {
   return { c, steps, reads };
 }
 ```
+
+```cpp
+#include <tuple>
+#include <vector>
+
+using Matrix = std::vector<std::vector<long long>>;
+// 戻り値は (積の行列, ステップ数, 読み出し回数)
+using MatmulResult = std::tuple<Matrix, long long, long long>;
+
+MatmulResult matmulSequential(const Matrix& a, const Matrix& b) {
+    int n = static_cast<int>(a.size());
+    Matrix c(n, std::vector<long long>(n, 0));
+    long long steps = 0, reads = 0;
+    for (int i = 0; i < n; i++)
+        for (int j = 0; j < n; j++)
+            for (int k = 0; k < n; k++) {
+                c[i][j] += a[i][k] * b[k][j];
+                steps += 1;  // 演算器1個: 1ステップに積1回
+                reads += 2;  // aとbの値を1つずつ読む
+            }
+    return {c, steps, reads};
+}
+
+MatmulResult matmulParallel(const Matrix& a, const Matrix& b) {
+    int n = static_cast<int>(a.size());
+    Matrix c(n, std::vector<long long>(n, 0));
+    long long steps = 0, reads = 0;
+    for (int k = 0; k < n; k++) {  // 1ステップで n*n 個の演算器が同時に動く
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < n; j++) {
+                c[i][j] += a[i][k] * b[k][j];
+                reads += 2;
+            }
+        steps += 1;
+    }
+    return {c, steps, reads};
+}
+
+MatmulResult matmulFixed(const Matrix& a, const Matrix& b) {
+    int n = static_cast<int>(a.size());
+    long long steps = 1;      // Bを回路に固定する準備
+    long long reads = 1LL * n * n;  // Bは一度だけ読む
+    Matrix c;
+    for (int i = 0; i < n; i++) {  // Aを1行ずつ流し込む
+        std::vector<long long> row(n, 0);
+        for (int j = 0; j < n; j++)
+            for (int k = 0; k < n; k++) row[j] += a[i][k] * b[k][j];
+        c.push_back(row);
+        steps += 1;
+        reads += n;  // Aの1行(n個)だけを読む
+    }
+    return {c, steps, reads};
+}
+
+// 3x3 の例: 逐次 (27ステップ, 読み出し54)、並列 (3ステップ, 読み出し54)、
+// 回路固定 (4ステップ, 読み出し18)
+```
+
+```rust
+// 戻り値は (積の行列, ステップ数, 読み出し回数)
+type Matrix = Vec<Vec<i64>>;
+
+fn matmul_sequential(a: &Matrix, b: &Matrix) -> (Matrix, i64, i64) {
+    let n = a.len();
+    let mut c = vec![vec![0; n]; n];
+    let (mut steps, mut reads) = (0, 0);
+    for i in 0..n {
+        for j in 0..n {
+            for k in 0..n {
+                c[i][j] += a[i][k] * b[k][j];
+                steps += 1; // 演算器1個: 1ステップに積1回
+                reads += 2; // aとbの値を1つずつ読む
+            }
+        }
+    }
+    (c, steps, reads)
+}
+
+fn matmul_parallel(a: &Matrix, b: &Matrix) -> (Matrix, i64, i64) {
+    let n = a.len();
+    let mut c = vec![vec![0; n]; n];
+    let (mut steps, mut reads) = (0, 0);
+    for k in 0..n {
+        // 1ステップで n*n 個の演算器が同時に動く
+        for i in 0..n {
+            for j in 0..n {
+                c[i][j] += a[i][k] * b[k][j];
+                reads += 2;
+            }
+        }
+        steps += 1;
+    }
+    (c, steps, reads)
+}
+
+fn matmul_fixed(a: &Matrix, b: &Matrix) -> (Matrix, i64, i64) {
+    let n = a.len();
+    let mut steps = 1; // Bを回路に固定する準備
+    let mut reads = (n * n) as i64; // Bは一度だけ読む
+    let mut c: Matrix = Vec::new();
+    for i in 0..n {
+        // Aを1行ずつ流し込む
+        let row: Vec<i64> = (0..n)
+            .map(|j| (0..n).map(|k| a[i][k] * b[k][j]).sum())
+            .collect();
+        c.push(row);
+        steps += 1;
+        reads += n as i64; // Aの1行(n個)だけを読む
+    }
+    (c, steps, reads)
+}
+
+// 3x3 の例: 逐次 (27ステップ, 読み出し54)、並列 (3ステップ, 読み出し54)、
+// 回路固定 (4ステップ, 読み出し18)
+```
+
+```csharp
+using System.Collections.Generic;
+
+// 戻り値は (積の行列, ステップ数, 読み出し回数)
+static (List<List<long>> c, long steps, long reads) MatmulSequential(
+    List<List<long>> a, List<List<long>> b)
+{
+    int n = a.Count;
+    var c = new List<List<long>>();
+    for (int i = 0; i < n; i++) c.Add(new List<long>(new long[n]));
+    long steps = 0, reads = 0;
+    for (int i = 0; i < n; i++)
+        for (int j = 0; j < n; j++)
+            for (int k = 0; k < n; k++)
+            {
+                c[i][j] += a[i][k] * b[k][j];
+                steps += 1; // 演算器1個: 1ステップに積1回
+                reads += 2; // aとbの値を1つずつ読む
+            }
+    return (c, steps, reads);
+}
+
+static (List<List<long>> c, long steps, long reads) MatmulParallel(
+    List<List<long>> a, List<List<long>> b)
+{
+    int n = a.Count;
+    var c = new List<List<long>>();
+    for (int i = 0; i < n; i++) c.Add(new List<long>(new long[n]));
+    long steps = 0, reads = 0;
+    for (int k = 0; k < n; k++) // 1ステップで n*n 個の演算器が同時に動く
+    {
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < n; j++)
+            {
+                c[i][j] += a[i][k] * b[k][j];
+                reads += 2;
+            }
+        steps += 1;
+    }
+    return (c, steps, reads);
+}
+
+static (List<List<long>> c, long steps, long reads) MatmulFixed(
+    List<List<long>> a, List<List<long>> b)
+{
+    int n = a.Count;
+    long steps = 1;          // Bを回路に固定する準備
+    long reads = (long)n * n; // Bは一度だけ読む
+    var c = new List<List<long>>();
+    for (int i = 0; i < n; i++) // Aを1行ずつ流し込む
+    {
+        var row = new List<long>(new long[n]);
+        for (int j = 0; j < n; j++)
+            for (int k = 0; k < n; k++) row[j] += a[i][k] * b[k][j];
+        c.Add(row);
+        steps += 1;
+        reads += n; // Aの1行(n個)だけを読む
+    }
+    return (c, steps, reads);
+}
+
+// 3x3 の例: 逐次 (27ステップ, 読み出し54)、並列 (3ステップ, 読み出し54)、
+// 回路固定 (4ステップ, 読み出し18)
+```

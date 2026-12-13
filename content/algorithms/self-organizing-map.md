@@ -148,3 +148,241 @@ console.log(
   quantizationError(data, trainSom(data)).toFixed(3),
 );
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <limits>
+#include <vector>
+
+// 固定シードの自前乱数(線形合同法)で再現できるようにする
+struct Rng {
+    uint32_t state;
+    explicit Rng(uint32_t seed) : state(seed) {}
+    double next() {
+        state = 1664525u * state + 1013904223u;
+        return state / 4294967296.0;
+    }
+    int below(int n) { return (int)(next() * n); }
+};
+
+using Weights = std::vector<std::vector<std::vector<double>>>;
+
+Weights trainSom(const std::vector<std::vector<double>>& data, int width = 5,
+                 int height = 5, int epochs = 3000, uint32_t seed = 0) {
+    Rng rng(seed);
+    int dim = (int)data[0].size();
+    Weights weights(height, std::vector<std::vector<double>>(
+                                width, std::vector<double>(dim)));
+    for (int r = 0; r < height; r++)
+        for (int q = 0; q < width; q++)
+            for (int i = 0; i < dim; i++) weights[r][q][i] = rng.next();
+    for (int t = 0; t < epochs; t++) {
+        double progress = (double)t / epochs;
+        double alpha = 0.5 * (1 - progress);  // 学習率
+        // 近傍の半径
+        double sigma = std::max(0.5, (std::max(width, height) / 2.0) * (1 - progress));
+        const auto& x = data[rng.below((int)data.size())];
+        int bestR = 0, bestQ = 0;
+        double bestDist = std::numeric_limits<double>::infinity();
+        for (int r = 0; r < height; r++)
+            for (int q = 0; q < width; q++) {
+                double dist = 0;
+                for (int i = 0; i < dim; i++) {
+                    double diff = weights[r][q][i] - x[i];
+                    dist += diff * diff;
+                }
+                if (dist < bestDist) { bestDist = dist; bestR = r; bestQ = q; }
+            }
+        for (int r = 0; r < height; r++)
+            for (int q = 0; q < width; q++) {
+                double d2 = (r - bestR) * (r - bestR) + (q - bestQ) * (q - bestQ);
+                double h = std::exp(-d2 / (2 * sigma * sigma));
+                for (int i = 0; i < dim; i++)
+                    weights[r][q][i] += alpha * h * (x[i] - weights[r][q][i]);
+            }
+    }
+    return weights;
+}
+
+double quantizationError(const std::vector<std::vector<double>>& data,
+                         const Weights& weights) {
+    double total = 0;
+    for (auto& x : data) {
+        double best = std::numeric_limits<double>::infinity();
+        for (auto& row : weights)
+            for (auto& w : row) {
+                double dist = 0;
+                for (size_t i = 0; i < x.size(); i++) {
+                    double diff = x[i] - w[i];
+                    dist += diff * diff;
+                }
+                best = std::min(best, std::sqrt(dist));
+            }
+        total += best;
+    }
+    return total / (double)data.size();
+}
+```
+
+```rust
+// 固定シードの自前乱数(線形合同法)で再現できるようにする
+struct Rng {
+    state: u32,
+}
+
+impl Rng {
+    fn new(seed: u32) -> Self { Rng { state: seed } }
+    fn next(&mut self) -> f64 {
+        self.state = self.state.wrapping_mul(1664525).wrapping_add(1013904223);
+        self.state as f64 / 4294967296.0
+    }
+    fn below(&mut self, n: usize) -> usize { (self.next() * n as f64) as usize }
+}
+
+fn train_som(
+    data: &[Vec<f64>], width: usize, height: usize, epochs: usize, seed: u32,
+) -> Vec<Vec<Vec<f64>>> {
+    let mut rng = Rng::new(seed);
+    let dim = data[0].len();
+    let mut weights: Vec<Vec<Vec<f64>>> = (0..height)
+        .map(|_| (0..width).map(|_| (0..dim).map(|_| rng.next()).collect()).collect())
+        .collect();
+    for t in 0..epochs {
+        let progress = t as f64 / epochs as f64;
+        let alpha = 0.5 * (1.0 - progress); // 学習率
+        // 近傍の半径
+        let sigma = (width.max(height) as f64 / 2.0 * (1.0 - progress)).max(0.5);
+        let x = &data[rng.below(data.len())];
+        let (mut best_r, mut best_q) = (0usize, 0usize);
+        let mut best_dist = f64::INFINITY;
+        for r in 0..height {
+            for q in 0..width {
+                let dist: f64 = (0..dim).map(|i| (weights[r][q][i] - x[i]).powi(2)).sum();
+                if dist < best_dist { best_dist = dist; best_r = r; best_q = q; }
+            }
+        }
+        for r in 0..height {
+            for q in 0..width {
+                let d2 = ((r as i32 - best_r as i32).pow(2)
+                    + (q as i32 - best_q as i32).pow(2)) as f64;
+                let h = (-d2 / (2.0 * sigma * sigma)).exp();
+                for i in 0..dim {
+                    weights[r][q][i] += alpha * h * (x[i] - weights[r][q][i]);
+                }
+            }
+        }
+    }
+    weights
+}
+
+fn quantization_error(data: &[Vec<f64>], weights: &[Vec<Vec<f64>>]) -> f64 {
+    let mut total = 0.0;
+    for x in data {
+        let mut best = f64::INFINITY;
+        for row in weights {
+            for w in row {
+                let dist: f64 = x.iter().zip(w).map(|(a, b)| (a - b).powi(2)).sum();
+                best = best.min(dist.sqrt());
+            }
+        }
+        total += best;
+    }
+    total / data.len() as f64
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+static class SelfOrganizingMap
+{
+    // 固定シードの自前乱数(線形合同法)で再現できるようにする
+    public class Rng
+    {
+        uint _state;
+        public Rng(uint seed) { _state = seed; }
+        public double Next()
+        {
+            _state = unchecked(1664525u * _state + 1013904223u);
+            return _state / 4294967296.0;
+        }
+        public int Below(int n) => (int)(Next() * n);
+    }
+
+    public static List<List<List<double>>> TrainSom(
+        List<List<double>> data, int width = 5, int height = 5,
+        int epochs = 3000, uint seed = 0)
+    {
+        var rng = new Rng(seed);
+        int dim = data[0].Count;
+        var weights = new List<List<List<double>>>();
+        for (int r = 0; r < height; r++)
+        {
+            var row = new List<List<double>>();
+            for (int q = 0; q < width; q++)
+            {
+                var w = new List<double>();
+                for (int i = 0; i < dim; i++) w.Add(rng.Next());
+                row.Add(w);
+            }
+            weights.Add(row);
+        }
+        for (int t = 0; t < epochs; t++)
+        {
+            double progress = (double)t / epochs;
+            double alpha = 0.5 * (1 - progress); // 学習率
+            // 近傍の半径
+            double sigma = Math.Max(0.5, (Math.Max(width, height) / 2.0) * (1 - progress));
+            var x = data[rng.Below(data.Count)];
+            int bestR = 0, bestQ = 0;
+            double bestDist = double.PositiveInfinity;
+            for (int r = 0; r < height; r++)
+                for (int q = 0; q < width; q++)
+                {
+                    double dist = 0;
+                    for (int i = 0; i < dim; i++)
+                    {
+                        double diff = weights[r][q][i] - x[i];
+                        dist += diff * diff;
+                    }
+                    if (dist < bestDist) { bestDist = dist; bestR = r; bestQ = q; }
+                }
+            for (int r = 0; r < height; r++)
+                for (int q = 0; q < width; q++)
+                {
+                    double d2 = (r - bestR) * (r - bestR) + (q - bestQ) * (q - bestQ);
+                    double h = Math.Exp(-d2 / (2 * sigma * sigma));
+                    for (int i = 0; i < dim; i++)
+                        weights[r][q][i] += alpha * h * (x[i] - weights[r][q][i]);
+                }
+        }
+        return weights;
+    }
+
+    public static double QuantizationError(
+        List<List<double>> data, List<List<List<double>>> weights)
+    {
+        double total = 0;
+        foreach (var x in data)
+        {
+            double best = double.PositiveInfinity;
+            foreach (var row in weights)
+                foreach (var w in row)
+                {
+                    double dist = 0;
+                    for (int i = 0; i < x.Count; i++)
+                    {
+                        double diff = x[i] - w[i];
+                        dist += diff * diff;
+                    }
+                    best = Math.Min(best, Math.Sqrt(dist));
+                }
+            total += best;
+        }
+        return total / data.Count;
+    }
+}
+```

@@ -129,3 +129,269 @@ function magnitudeDb(
   });
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <complex>
+#include <vector>
+
+const double PI = 3.14159265358979323846;
+
+std::vector<double> hann_window(int n) {
+    std::vector<double> w(n);
+    for (int i = 0; i < n; i++) w[i] = 0.5 - 0.5 * std::cos(2 * PI * i / (n - 1));
+    return w;
+}
+
+// 単純なO(n^2)のDFTで実数信号のrfft相当を計算する(実運用ではFFTに置き換える)
+std::vector<std::complex<double>> rfft(const std::vector<double>& frame) {
+    int n = static_cast<int>(frame.size());
+    std::vector<std::complex<double>> out(n / 2 + 1);
+    for (int k = 0; k <= n / 2; k++) {
+        std::complex<double> sum = 0.0;
+        for (int t = 0; t < n; t++) {
+            double angle = -2 * PI * k * t / n;
+            sum += frame[t] * std::complex<double>(std::cos(angle), std::sin(angle));
+        }
+        out[k] = sum;
+    }
+    return out;
+}
+
+// rfftの逆変換(irfft相当)
+std::vector<double> irfft(const std::vector<std::complex<double>>& spec, int n) {
+    std::vector<double> y(n);
+    for (int t = 0; t < n; t++) {
+        double sum = spec[0].real();
+        if (n % 2 == 0) sum += (t % 2 == 0 ? 1 : -1) * spec[n / 2].real();
+        int last = (n % 2 == 0) ? n / 2 - 1 : static_cast<int>(spec.size()) - 1;
+        for (int k = 1; k <= last; k++) {
+            double angle = 2 * PI * k * t / n;
+            sum += 2 * (spec[k] * std::complex<double>(std::cos(angle), std::sin(angle))).real();
+        }
+        y[t] = sum / n;
+    }
+    return y;
+}
+
+std::vector<std::vector<std::complex<double>>> stft(
+    const std::vector<double>& x, int win_size = 1024, int hop_size = 256) {
+    auto window = hann_window(win_size);
+    int n_frames = 1 + (static_cast<int>(x.size()) - win_size) / hop_size;
+    std::vector<std::vector<std::complex<double>>> spectrogram;
+    for (int m = 0; m < n_frames; m++) {
+        std::vector<double> frame(win_size);
+        for (int i = 0; i < win_size; i++) frame[i] = x[m * hop_size + i] * window[i];
+        spectrogram.push_back(rfft(frame));
+    }
+    return spectrogram;
+}
+
+std::vector<std::vector<double>> spectrogram_magnitude_db(
+    const std::vector<double>& x, int win_size = 1024, int hop_size = 256) {
+    auto spec = stft(x, win_size, hop_size);
+    std::vector<std::vector<double>> out;
+    for (auto& row : spec) {
+        std::vector<double> mag;
+        for (auto& v : row)
+            mag.push_back(20 * std::log10(std::max(std::abs(v), 1e-10)));
+        out.push_back(mag);
+    }
+    return out;
+}
+
+std::vector<double> istft(const std::vector<std::vector<std::complex<double>>>& spectrogram,
+                          int win_size = 1024, int hop_size = 256) {
+    auto window = hann_window(win_size);
+    int n_frames = static_cast<int>(spectrogram.size());
+    int out_len = win_size + hop_size * (n_frames - 1);
+    std::vector<double> y(out_len, 0.0), norm(out_len, 0.0);
+    for (int m = 0; m < n_frames; m++) {
+        auto frame = irfft(spectrogram[m], win_size);
+        for (int i = 0; i < win_size; i++) {
+            y[m * hop_size + i] += frame[i] * window[i];
+            norm[m * hop_size + i] += window[i] * window[i];
+        }
+    }
+    for (int i = 0; i < out_len; i++) {
+        if (norm[i] < 1e-8) norm[i] = 1.0;
+        y[i] /= norm[i];
+    }
+    return y;
+}
+```
+
+```rust
+use std::f64::consts::PI;
+
+fn hann_window(n: usize) -> Vec<f64> {
+    (0..n).map(|i| 0.5 - 0.5 * (2.0 * PI * i as f64 / (n - 1) as f64).cos()).collect()
+}
+
+// 単純なO(n^2)のDFTで実数信号のrfft相当を計算する。複素数は(実部, 虚部)
+fn rfft(frame: &[f64]) -> Vec<(f64, f64)> {
+    let n = frame.len();
+    (0..=n / 2).map(|k| {
+        let (mut re, mut im) = (0.0, 0.0);
+        for t in 0..n {
+            let angle = -2.0 * PI * k as f64 * t as f64 / n as f64;
+            re += frame[t] * angle.cos();
+            im += frame[t] * angle.sin();
+        }
+        (re, im)
+    }).collect()
+}
+
+// rfftの逆変換(irfft相当)
+fn irfft(spec: &[(f64, f64)], n: usize) -> Vec<f64> {
+    (0..n).map(|t| {
+        let mut sum = spec[0].0;
+        if n % 2 == 0 { sum += if t % 2 == 0 { spec[n / 2].0 } else { -spec[n / 2].0 }; }
+        let last = if n % 2 == 0 { n / 2 - 1 } else { spec.len() - 1 };
+        for k in 1..=last {
+            let angle = 2.0 * PI * k as f64 * t as f64 / n as f64;
+            sum += 2.0 * (spec[k].0 * angle.cos() - spec[k].1 * angle.sin());
+        }
+        sum / n as f64
+    }).collect()
+}
+
+fn stft(x: &[f64], win_size: usize, hop_size: usize) -> Vec<Vec<(f64, f64)>> {
+    let window = hann_window(win_size);
+    let n_frames = 1 + (x.len() - win_size) / hop_size;
+    (0..n_frames).map(|m| {
+        let frame: Vec<f64> = (0..win_size)
+            .map(|i| x[m * hop_size + i] * window[i]).collect();
+        rfft(&frame)
+    }).collect()
+}
+
+fn spectrogram_magnitude_db(x: &[f64], win_size: usize, hop_size: usize) -> Vec<Vec<f64>> {
+    stft(x, win_size, hop_size).iter().map(|row| {
+        row.iter().map(|(re, im)| {
+            20.0 * (re * re + im * im).sqrt().max(1e-10).log10()
+        }).collect()
+    }).collect()
+}
+
+fn istft(spectrogram: &[Vec<(f64, f64)>], win_size: usize, hop_size: usize) -> Vec<f64> {
+    let window = hann_window(win_size);
+    let out_len = win_size + hop_size * (spectrogram.len() - 1);
+    let (mut y, mut norm) = (vec![0.0; out_len], vec![0.0; out_len]);
+    for (m, row) in spectrogram.iter().enumerate() {
+        let frame = irfft(row, win_size);
+        for i in 0..win_size {
+            y[m * hop_size + i] += frame[i] * window[i];
+            norm[m * hop_size + i] += window[i] * window[i];
+        }
+    }
+    for i in 0..out_len {
+        if norm[i] < 1e-8 { norm[i] = 1.0; }
+        y[i] /= norm[i];
+    }
+    y
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Numerics;
+
+static List<double> HannWindow(int n)
+{
+    var w = new List<double>();
+    for (int i = 0; i < n; i++) w.Add(0.5 - 0.5 * Math.Cos(2 * Math.PI * i / (n - 1)));
+    return w;
+}
+
+// 単純なO(n^2)のDFTで実数信号のrfft相当を計算する(実運用ではFFTに置き換える)
+static List<Complex> Rfft(List<double> frame)
+{
+    int n = frame.Count;
+    var outList = new List<Complex>();
+    for (int k = 0; k <= n / 2; k++)
+    {
+        Complex sum = Complex.Zero;
+        for (int t = 0; t < n; t++)
+        {
+            double angle = -2 * Math.PI * k * t / n;
+            sum += frame[t] * new Complex(Math.Cos(angle), Math.Sin(angle));
+        }
+        outList.Add(sum);
+    }
+    return outList;
+}
+
+// rfftの逆変換(irfft相当)
+static List<double> Irfft(List<Complex> spec, int n)
+{
+    var y = new List<double>();
+    for (int t = 0; t < n; t++)
+    {
+        double sum = spec[0].Real;
+        if (n % 2 == 0) sum += (t % 2 == 0 ? 1 : -1) * spec[n / 2].Real;
+        int last = (n % 2 == 0) ? n / 2 - 1 : spec.Count - 1;
+        for (int k = 1; k <= last; k++)
+        {
+            double angle = 2 * Math.PI * k * t / n;
+            sum += 2 * (spec[k] * new Complex(Math.Cos(angle), Math.Sin(angle))).Real;
+        }
+        y.Add(sum / n);
+    }
+    return y;
+}
+
+static List<List<Complex>> Stft(List<double> x, int winSize = 1024, int hopSize = 256)
+{
+    var window = HannWindow(winSize);
+    int nFrames = 1 + (x.Count - winSize) / hopSize;
+    var spectrogram = new List<List<Complex>>();
+    for (int m = 0; m < nFrames; m++)
+    {
+        var frame = new List<double>();
+        for (int i = 0; i < winSize; i++) frame.Add(x[m * hopSize + i] * window[i]);
+        spectrogram.Add(Rfft(frame));
+    }
+    return spectrogram;
+}
+
+static List<List<double>> SpectrogramMagnitudeDb(
+    List<double> x, int winSize = 1024, int hopSize = 256)
+{
+    var spec = Stft(x, winSize, hopSize);
+    var outList = new List<List<double>>();
+    foreach (var row in spec)
+    {
+        var mag = new List<double>();
+        foreach (var v in row)
+            mag.Add(20 * Math.Log10(Math.Max(v.Magnitude, 1e-10)));
+        outList.Add(mag);
+    }
+    return outList;
+}
+
+static List<double> Istft(List<List<Complex>> spectrogram, int winSize = 1024, int hopSize = 256)
+{
+    var window = HannWindow(winSize);
+    int outLen = winSize + hopSize * (spectrogram.Count - 1);
+    var y = new List<double>(new double[outLen]);
+    var norm = new List<double>(new double[outLen]);
+    for (int m = 0; m < spectrogram.Count; m++)
+    {
+        var frame = Irfft(spectrogram[m], winSize);
+        for (int i = 0; i < winSize; i++)
+        {
+            y[m * hopSize + i] += frame[i] * window[i];
+            norm[m * hopSize + i] += window[i] * window[i];
+        }
+    }
+    for (int i = 0; i < outLen; i++)
+    {
+        if (norm[i] < 1e-8) norm[i] = 1.0;
+        y[i] /= norm[i];
+    }
+    return y;
+}
+```

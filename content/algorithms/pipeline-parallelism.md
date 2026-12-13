@@ -100,3 +100,167 @@ async function runPipeline<T>(
   return results;
 }
 ```
+
+```cpp
+#include <condition_variable>
+#include <functional>
+#include <mutex>
+#include <optional>
+#include <queue>
+#include <thread>
+#include <vector>
+
+namespace {
+
+// ステージ間をつなぐキュー。nullopt が終了を知らせる番兵
+struct Channel {
+    std::queue<std::optional<int>> q;
+    std::mutex m;
+    std::condition_variable cv;
+
+    void put(std::optional<int> item) {
+        {
+            std::lock_guard<std::mutex> lock(m);
+            q.push(item);
+        }
+        cv.notify_one();
+    }
+
+    std::optional<int> get() {
+        std::unique_lock<std::mutex> lock(m);
+        cv.wait(lock, [this] { return !q.empty(); });
+        auto item = q.front();
+        q.pop();
+        return item;
+    }
+};
+
+}  // namespace
+
+// 各ステージを専用スレッドに割り当て、データを順に流し込む
+std::vector<int> run_pipeline(const std::vector<int>& data,
+                              const std::vector<std::function<int(int)>>& stages) {
+    std::vector<Channel> queues(stages.size() + 1);
+    for (int item : data) queues[0].put(item);
+    queues[0].put(std::nullopt);  // 番兵
+
+    std::vector<std::thread> threads;
+    for (std::size_t i = 0; i < stages.size(); ++i) {
+        threads.emplace_back([&queues, &stages, i] {
+            while (true) {
+                auto item = queues[i].get();
+                if (!item.has_value()) {  // 番兵を次へ伝えて終了
+                    queues[i + 1].put(std::nullopt);
+                    return;
+                }
+                queues[i + 1].put(stages[i](*item));
+            }
+        });
+    }
+
+    std::vector<int> results;
+    while (true) {
+        auto item = queues.back().get();
+        if (!item.has_value()) break;
+        results.push_back(*item);
+    }
+    for (auto& t : threads) t.join();
+    return results;
+}
+```
+
+```rust
+use std::sync::mpsc;
+
+// 各ステージを専用スレッドに割り当て、データを順に流し込む
+// None が終了を知らせる番兵
+fn run_pipeline<F>(data: Vec<i64>, stages: Vec<F>) -> Vec<i64>
+where
+    F: Fn(i64) -> i64 + Send + 'static,
+{
+    let mut senders = Vec::new();
+    let mut receivers = Vec::new();
+    for _ in 0..=stages.len() {
+        let (tx, rx) = mpsc::channel::<Option<i64>>();
+        senders.push(tx);
+        receivers.push(rx);
+    }
+    for item in data {
+        senders[0].send(Some(item)).unwrap();
+    }
+    senders[0].send(None).unwrap(); // 番兵
+
+    let mut receivers = receivers.into_iter();
+    let mut input = receivers.next().unwrap();
+    let mut threads = Vec::new();
+    for (stage, output) in stages.into_iter().zip(senders.into_iter().skip(1)) {
+        let rx = input;
+        input = receivers.next().unwrap();
+        threads.push(std::thread::spawn(move || loop {
+            match rx.recv().unwrap() {
+                None => {
+                    // 番兵を次へ伝えて終了
+                    output.send(None).unwrap();
+                    return;
+                }
+                Some(item) => output.send(Some(stage(item))).unwrap(),
+            }
+        }));
+    }
+
+    let mut results = Vec::new();
+    while let Some(item) = input.recv().unwrap() {
+        results.push(item);
+    }
+    for t in threads {
+        t.join().unwrap();
+    }
+    results
+}
+```
+
+```csharp
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+
+// 各ステージを専用タスクに割り当て、データを順に流し込む
+// null が終了を知らせる番兵
+static List<int> RunPipeline(List<int> data, List<Func<int, int>> stages)
+{
+    var queues = new BlockingCollection<int?>[stages.Count + 1];
+    for (int i = 0; i < queues.Length; i++) queues[i] = new BlockingCollection<int?>();
+    foreach (int item in data) queues[0].Add(item);
+    queues[0].Add(null); // 番兵
+
+    var tasks = new Task[stages.Count];
+    for (int i = 0; i < stages.Count; i++)
+    {
+        int stage = i;
+        tasks[i] = Task.Run(() =>
+        {
+            while (true)
+            {
+                int? item = queues[stage].Take();
+                if (item is null) // 番兵を次へ伝えて終了
+                {
+                    queues[stage + 1].Add(null);
+                    return;
+                }
+                queues[stage + 1].Add(stages[stage](item.Value));
+            }
+        });
+    }
+
+    var results = new List<int>();
+    while (true)
+    {
+        int? item = queues[^1].Take();
+        if (item is null) break;
+        results.Add(item.Value);
+    }
+    Task.WaitAll(tasks);
+    return results;
+}
+```

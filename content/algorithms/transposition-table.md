@@ -117,3 +117,159 @@ function storeTT(
   transpositionTable.set(hashKey, { depth, value, bound, bestMove });
 }
 ```
+
+```cpp
+#include <cstdint>
+#include <optional>
+#include <unordered_map>
+#include <utility>
+
+enum class Bound {
+    Exact,
+    Lower,  // ベータカット由来、実際の値はこれ以上
+    Upper,  // アルファカット由来、実際の値はこれ以下
+};
+
+template <typename Move>
+struct TTEntry {
+    int depth;
+    double value;
+    Bound bound;
+    std::optional<Move> best_move;
+};
+
+template <typename Move>
+std::unordered_map<std::uint64_t, TTEntry<Move>>& transposition_table() {
+    static std::unordered_map<std::uint64_t, TTEntry<Move>> table;
+    return table;
+}
+
+// 深さが十分なエントリがあればカットオフ可能な評価値を返す。無ければ(nullopt, 記録済みの最善手)
+template <typename Move>
+std::pair<std::optional<double>, std::optional<Move>> probe_tt(
+    std::uint64_t hash_key, int depth, double alpha, double beta) {
+    const auto& table = transposition_table<Move>();
+    auto it = table.find(hash_key);
+    if (it == table.end()) return {std::nullopt, std::nullopt};
+    const TTEntry<Move>& entry = it->second;
+    if (entry.depth >= depth) {
+        if (entry.bound == Bound::Exact) return {entry.value, entry.best_move};
+        if (entry.bound == Bound::Lower && entry.value >= beta) {
+            return {entry.value, entry.best_move};
+        }
+        if (entry.bound == Bound::Upper && entry.value <= alpha) {
+            return {entry.value, entry.best_move};
+        }
+    }
+    return {std::nullopt, entry.best_move};
+}
+
+template <typename Move>
+void store_tt(std::uint64_t hash_key, int depth, double value, Bound bound,
+              std::optional<Move> best_move) {
+    transposition_table<Move>()[hash_key] = TTEntry<Move>{depth, value, bound, best_move};
+}
+```
+
+```rust
+use std::collections::HashMap;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Bound {
+    Exact,
+    Lower, // ベータカット由来、実際の値はこれ以上
+    Upper, // アルファカット由来、実際の値はこれ以下
+}
+
+struct TtEntry<M> {
+    depth: i32,
+    value: f64,
+    bound: Bound,
+    best_move: Option<M>,
+}
+
+struct TranspositionTable<M> {
+    entries: HashMap<u64, TtEntry<M>>,
+}
+
+impl<M: Clone> TranspositionTable<M> {
+    fn new() -> Self {
+        TranspositionTable { entries: HashMap::new() }
+    }
+
+    // 深さが十分なエントリがあればカットオフ可能な評価値を返す。無ければ(None, 記録済みの最善手)
+    fn probe(&self, hash_key: u64, depth: i32, alpha: f64, beta: f64) -> (Option<f64>, Option<M>) {
+        let entry = match self.entries.get(&hash_key) {
+            Some(entry) => entry,
+            None => return (None, None),
+        };
+        if entry.depth >= depth {
+            let cutoff = match entry.bound {
+                Bound::Exact => true,
+                Bound::Lower => entry.value >= beta,
+                Bound::Upper => entry.value <= alpha,
+            };
+            if cutoff {
+                return (Some(entry.value), entry.best_move.clone());
+            }
+        }
+        (None, entry.best_move.clone())
+    }
+
+    fn store(&mut self, hash_key: u64, depth: i32, value: f64, bound: Bound, best_move: Option<M>) {
+        self.entries.insert(hash_key, TtEntry { depth, value, bound, best_move });
+    }
+}
+```
+
+```csharp
+using System.Collections.Generic;
+
+enum Bound
+{
+    Exact,
+    Lower, // ベータカット由来、実際の値はこれ以上
+    Upper, // アルファカット由来、実際の値はこれ以下
+}
+
+class TranspositionTable<TMove> where TMove : class
+{
+    private struct TTEntry
+    {
+        public int Depth;
+        public double Value;
+        public Bound Bound;
+        public TMove? BestMove;
+    }
+
+    private readonly Dictionary<ulong, TTEntry> _table = new();
+
+    // 深さが十分なエントリがあればカットオフ可能な評価値を返す。無ければ(Value: null, 記録済みの最善手)
+    public (double? Value, TMove? BestMove) Probe(ulong hashKey, int depth, double alpha, double beta)
+    {
+        if (!_table.TryGetValue(hashKey, out var entry)) return (null, default);
+        if (entry.Depth >= depth)
+        {
+            bool cutoff = entry.Bound switch
+            {
+                Bound.Exact => true,
+                Bound.Lower => entry.Value >= beta,
+                _ => entry.Value <= alpha,
+            };
+            if (cutoff) return (entry.Value, entry.BestMove);
+        }
+        return (null, entry.BestMove);
+    }
+
+    public void Store(ulong hashKey, int depth, double value, Bound bound, TMove? bestMove)
+    {
+        _table[hashKey] = new TTEntry
+        {
+            Depth = depth,
+            Value = value,
+            Bound = bound,
+            BestMove = bestMove,
+        };
+    }
+}
+```

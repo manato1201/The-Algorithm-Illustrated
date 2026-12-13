@@ -171,3 +171,255 @@ function assignCoverPoints(
   return assignment;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <map>
+#include <utility>
+#include <vector>
+
+using Vec2 = std::pair<double, double>;
+
+struct CoverPoint {
+    Vec2 pos;
+    // 遮蔽物によって視線が遮られる方向(簡略化のため脅威位置のリストで表現)
+    std::vector<Vec2> blocks_los_from;
+};
+
+bool is_hidden_from(const CoverPoint& cover, Vec2 threat,
+                    double tolerance = 1.5) {
+    for (Vec2 t : cover.blocks_los_from)
+        if (std::hypot(threat.first - t.first, threat.second - t.second) < tolerance)
+            return true;
+    return false;
+}
+
+double score_cover_point(const CoverPoint& cover, Vec2 agent_pos,
+                         Vec2 threat_pos,
+                         const std::vector<Vec2>& claimed_positions,
+                         double w_hidden = 5.0, double w_distance = -0.5,
+                         double w_overlap = -3.0) {
+    double score = 0.0;
+    if (is_hidden_from(cover, threat_pos)) score += w_hidden;
+
+    double dist = std::hypot(cover.pos.first - agent_pos.first,
+                             cover.pos.second - agent_pos.second);
+    score += w_distance * dist;
+
+    for (Vec2 claimed : claimed_positions) {
+        double overlap_dist = std::hypot(cover.pos.first - claimed.first,
+                                         cover.pos.second - claimed.second);
+        if (overlap_dist < 4.0)
+            score += w_overlap * (1.0 - overlap_dist / 4.0);
+    }
+    return score;
+}
+
+std::map<int, CoverPoint> assign_cover_points(
+    const std::vector<Vec2>& agents,
+    const std::vector<CoverPoint>& candidates, Vec2 threat_pos) {
+    // スコアが高い順にエージェントへ貪欲にカバー地点を割り当てる
+    std::map<int, CoverPoint> assignment;
+    std::vector<Vec2> claimed;
+    std::vector<int> remaining;
+    for (int i = 0; i < static_cast<int>(agents.size()); i++)
+        remaining.push_back(i);
+
+    while (!remaining.empty()) {
+        int best_agent_idx = -1;
+        const CoverPoint* best_cover = nullptr;
+        double best_score = -std::numeric_limits<double>::infinity();
+        for (int i : remaining) {
+            for (const CoverPoint& cover : candidates) {
+                if (std::find(claimed.begin(), claimed.end(), cover.pos) !=
+                    claimed.end())
+                    continue;
+                double s = score_cover_point(cover, agents[i], threat_pos, claimed);
+                if (s > best_score) {
+                    best_score = s;
+                    best_agent_idx = i;
+                    best_cover = &cover;
+                }
+            }
+        }
+        if (best_cover == nullptr) break;
+        assignment[best_agent_idx] = *best_cover;
+        claimed.push_back(best_cover->pos);
+        remaining.erase(std::remove(remaining.begin(), remaining.end(),
+                                    best_agent_idx),
+                        remaining.end());
+    }
+    return assignment;
+}
+```
+
+```rust
+use std::collections::HashMap;
+
+type Vec2 = (f64, f64);
+
+#[derive(Clone)]
+struct CoverPoint {
+    pos: Vec2,
+    // 遮蔽物によって視線が遮られる方向(簡略化のため脅威位置のリストで表現)
+    blocks_los_from: Vec<Vec2>,
+}
+
+fn is_hidden_from(cover: &CoverPoint, threat: Vec2, tolerance: f64) -> bool {
+    cover.blocks_los_from.iter().any(|t| {
+        (threat.0 - t.0).hypot(threat.1 - t.1) < tolerance
+    })
+}
+
+fn score_cover_point(
+    cover: &CoverPoint,
+    agent_pos: Vec2,
+    threat_pos: Vec2,
+    claimed_positions: &[Vec2],
+    w_hidden: f64,
+    w_distance: f64,
+    w_overlap: f64,
+) -> f64 {
+    let mut score = 0.0;
+    if is_hidden_from(cover, threat_pos, 1.5) {
+        score += w_hidden;
+    }
+    let dist = (cover.pos.0 - agent_pos.0).hypot(cover.pos.1 - agent_pos.1);
+    score += w_distance * dist;
+    for claimed in claimed_positions {
+        let overlap_dist =
+            (cover.pos.0 - claimed.0).hypot(cover.pos.1 - claimed.1);
+        if overlap_dist < 4.0 {
+            score += w_overlap * (1.0 - overlap_dist / 4.0);
+        }
+    }
+    score
+}
+
+fn assign_cover_points(
+    agents: &[Vec2],
+    candidates: &[CoverPoint],
+    threat_pos: Vec2,
+) -> HashMap<usize, CoverPoint> {
+    // スコアが高い順にエージェントへ貪欲にカバー地点を割り当てる
+    let mut assignment = HashMap::new();
+    let mut claimed: Vec<Vec2> = Vec::new();
+    let mut remaining: Vec<usize> = (0..agents.len()).collect();
+
+    while !remaining.is_empty() {
+        let mut best_agent_idx = 0usize;
+        let mut best_cover: Option<&CoverPoint> = None;
+        let mut best_score = f64::NEG_INFINITY;
+        for &i in &remaining {
+            for cover in candidates {
+                if claimed.contains(&cover.pos) {
+                    continue;
+                }
+                let s = score_cover_point(
+                    cover, agents[i], threat_pos, &claimed, 5.0, -0.5, -3.0,
+                );
+                if s > best_score {
+                    best_score = s;
+                    best_agent_idx = i;
+                    best_cover = Some(cover);
+                }
+            }
+        }
+        let Some(best_cover) = best_cover else { break };
+        assignment.insert(best_agent_idx, best_cover.clone());
+        claimed.push(best_cover.pos);
+        remaining.retain(|&i| i != best_agent_idx);
+    }
+    assignment
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+class CoverPoint
+{
+    public (double x, double y) Pos { get; }
+    // 遮蔽物によって視線が遮られる方向(簡略化のため脅威位置のリストで表現)
+    public List<(double, double)> BlocksLosFrom { get; }
+
+    public CoverPoint((double, double) pos,
+                      List<(double, double)> blocksLosFrom)
+    {
+        Pos = pos;
+        BlocksLosFrom = blocksLosFrom;
+    }
+}
+
+static bool IsHiddenFrom(CoverPoint cover, (double x, double y) threat,
+                         double tolerance = 1.5)
+{
+    foreach (var (tx, ty) in cover.BlocksLosFrom)
+        if (Math.Sqrt((threat.x - tx) * (threat.x - tx) +
+                      (threat.y - ty) * (threat.y - ty)) < tolerance)
+            return true;
+    return false;
+}
+
+static double ScoreCoverPoint(
+    CoverPoint cover, (double x, double y) agentPos,
+    (double, double) threatPos, List<(double, double)> claimedPositions,
+    double wHidden = 5.0, double wDistance = -0.5, double wOverlap = -3.0)
+{
+    double score = 0.0;
+    if (IsHiddenFrom(cover, threatPos)) score += wHidden;
+
+    double dist = Math.Sqrt((cover.Pos.x - agentPos.x) * (cover.Pos.x - agentPos.x) +
+                            (cover.Pos.y - agentPos.y) * (cover.Pos.y - agentPos.y));
+    score += wDistance * dist;
+
+    foreach (var (cx, cy) in claimedPositions)
+    {
+        double overlapDist = Math.Sqrt((cover.Pos.x - cx) * (cover.Pos.x - cx) +
+                                       (cover.Pos.y - cy) * (cover.Pos.y - cy));
+        if (overlapDist < 4.0)
+            score += wOverlap * (1.0 - overlapDist / 4.0);
+    }
+    return score;
+}
+
+static Dictionary<int, CoverPoint> AssignCoverPoints(
+    List<(double, double)> agents, List<CoverPoint> candidates,
+    (double, double) threatPos)
+{
+    // スコアが高い順にエージェントへ貪欲にカバー地点を割り当てる
+    var assignment = new Dictionary<int, CoverPoint>();
+    var claimed = new List<(double, double)>();
+    var remaining = new List<int>();
+    for (int i = 0; i < agents.Count; i++) remaining.Add(i);
+
+    while (remaining.Count > 0)
+    {
+        int bestAgentIdx = -1;
+        CoverPoint? bestCover = null;
+        double bestScore = double.NegativeInfinity;
+        foreach (int i in remaining)
+        {
+            foreach (var cover in candidates)
+            {
+                if (claimed.Contains(cover.Pos)) continue;
+                double s = ScoreCoverPoint(cover, agents[i], threatPos, claimed);
+                if (s > bestScore)
+                {
+                    bestScore = s;
+                    bestAgentIdx = i;
+                    bestCover = cover;
+                }
+            }
+        }
+        if (bestCover == null) break;
+        assignment[bestAgentIdx] = bestCover;
+        claimed.Add(bestCover.Pos);
+        remaining.Remove(bestAgentIdx);
+    }
+    return assignment;
+}
+```

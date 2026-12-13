@@ -108,3 +108,125 @@ const h = new MinHull();
 for (const [m, c] of [[5, 0], [3, 4], [1, 10], [-2, 30]] as Line[]) h.add(m, c);
 console.log([0, 1, 2, 3, 4, 5, 6, 7].map((x) => h.query(x))); // [0, 5, 10, 13, 14, 15, 16, 16]
 ```
+
+```cpp
+#include <deque>
+#include <utility>
+
+// y = m*x + c の最小値を答える。傾きは降順に追加、問い合わせ x は昇順。
+class MinHull {
+public:
+    void add(long long m, long long c) {
+        std::pair<long long, long long> line{m, c};
+        while (lines_.size() >= 2 &&
+               bad(lines_[lines_.size() - 2], lines_.back(), line)) {
+            lines_.pop_back();
+        }
+        lines_.push_back(line);
+    }
+
+    long long query(long long x) {
+        while (lines_.size() >= 2 && value(lines_[1], x) <= value(lines_[0], x)) {
+            lines_.pop_front();
+        }
+        return value(lines_.front(), x);
+    }
+
+private:
+    using Line = std::pair<long long, long long>;  // (傾き, 切片)
+
+    static bool bad(const Line& l1, const Line& l2, const Line& l3) {
+        // l2 が l1・l3 の交点より上にあれば不要(積は __int128 で溢れを避ける)
+        __int128 left = (__int128)(l3.second - l1.second) * (l1.first - l2.first);
+        __int128 right = (__int128)(l2.second - l1.second) * (l1.first - l3.first);
+        return left <= right;
+    }
+
+    static long long value(const Line& line, long long x) {
+        return line.first * x + line.second;
+    }
+
+    std::deque<Line> lines_;
+};
+```
+
+```rust
+use std::collections::VecDeque;
+
+// y = m*x + c の最小値を答える。傾きは降順に追加、問い合わせ x は昇順。
+struct MinHull {
+    lines: VecDeque<(i64, i64)>, // (傾き, 切片)
+}
+
+impl MinHull {
+    fn new() -> Self {
+        MinHull { lines: VecDeque::new() }
+    }
+
+    fn bad(l1: (i64, i64), l2: (i64, i64), l3: (i64, i64)) -> bool {
+        // l2 が l1・l3 の交点より上にあれば不要(積は i128 で溢れを避ける)
+        (l3.1 as i128 - l1.1 as i128) * (l1.0 as i128 - l2.0 as i128)
+            <= (l2.1 as i128 - l1.1 as i128) * (l1.0 as i128 - l3.0 as i128)
+    }
+
+    fn value(line: (i64, i64), x: i64) -> i64 {
+        line.0 * x + line.1
+    }
+
+    fn add(&mut self, m: i64, c: i64) {
+        let line = (m, c);
+        while self.lines.len() >= 2
+            && Self::bad(self.lines[self.lines.len() - 2], self.lines[self.lines.len() - 1], line)
+        {
+            self.lines.pop_back();
+        }
+        self.lines.push_back(line);
+    }
+
+    fn query(&mut self, x: i64) -> i64 {
+        while self.lines.len() >= 2
+            && Self::value(self.lines[1], x) <= Self::value(self.lines[0], x)
+        {
+            self.lines.pop_front();
+        }
+        Self::value(self.lines[0], x)
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// y = m*x + c の最小値を答える。傾きは降順に追加、問い合わせ x は昇順。
+class MinHull
+{
+    private readonly List<(long M, long C)> _lines = new(); // (傾き, 切片)
+    private int _head;
+
+    private static bool Bad((long M, long C) l1, (long M, long C) l2, (long M, long C) l3)
+    {
+        // l2 が l1・l3 の交点より上にあれば不要(積は Int128 で溢れを避ける)
+        return (Int128)(l3.C - l1.C) * (l1.M - l2.M)
+            <= (Int128)(l2.C - l1.C) * (l1.M - l3.M);
+    }
+
+    private static long Value((long M, long C) line, long x) => line.M * x + line.C;
+
+    public void Add(long m, long c)
+    {
+        var line = (m, c);
+        while (_lines.Count - _head >= 2 && Bad(_lines[^2], _lines[^1], line))
+            _lines.RemoveAt(_lines.Count - 1);
+        _lines.Add(line);
+    }
+
+    public long Query(long x)
+    {
+        while (_lines.Count - _head >= 2
+               && Value(_lines[_head + 1], x) <= Value(_lines[_head], x))
+            _head++;
+        return Value(_lines[_head], x);
+    }
+}
+```

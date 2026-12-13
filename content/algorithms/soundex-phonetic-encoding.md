@@ -101,3 +101,113 @@ console.log(
 );
 // R163 R163 R150 A261 T522 P236
 ```
+
+```cpp
+#include <cctype>
+#include <string>
+#include <unordered_map>
+
+std::string soundex(const std::string& input) {
+    static const std::unordered_map<char, char> codes = [] {
+        std::unordered_map<char, char> m;
+        for (auto [letters, digit] : {std::pair<const char*, char>{"BFPV", '1'},
+                                      {"CGJKQSXZ", '2'}, {"DT", '3'},
+                                      {"L", '4'}, {"MN", '5'}, {"R", '6'}})
+            for (const char* p = letters; *p; ++p) m[*p] = digit;
+        return m;
+    }();
+
+    std::string name;
+    for (unsigned char ch : input) {
+        char up = static_cast<char>(std::toupper(ch));
+        if (up >= 'A' && up <= 'Z') name += up;
+    }
+    if (name.empty()) return "";
+    std::string result(1, name[0]);
+    auto code_of = [](char ch) {
+        auto it = codes.find(ch);
+        return it == codes.end() ? '\0' : it->second;
+    };
+    char prev = code_of(name[0]);  // 先頭の文字の数字(同じ数字が続くなら落とす)
+    for (std::size_t i = 1; i < name.size(); ++i) {
+        char code = code_of(name[i]);
+        if (code != '\0' && code != prev) result += code;
+        if (name[i] != 'H' && name[i] != 'W')  // 母音は直前の数字を忘れさせる。HとWは忘れさせない
+            prev = code;
+    }
+    return (result + "000").substr(0, 4);
+}
+```
+
+```rust
+fn soundex(input: &str) -> String {
+    fn code_of(ch: char) -> Option<char> {
+        match ch {
+            'B' | 'F' | 'P' | 'V' => Some('1'),
+            'C' | 'G' | 'J' | 'K' | 'Q' | 'S' | 'X' | 'Z' => Some('2'),
+            'D' | 'T' => Some('3'),
+            'L' => Some('4'),
+            'M' | 'N' => Some('5'),
+            'R' => Some('6'),
+            _ => None,
+        }
+    }
+
+    let name: Vec<char> = input
+        .chars()
+        .map(|c| c.to_ascii_uppercase())
+        .filter(|c| c.is_ascii_uppercase())
+        .collect();
+    if name.is_empty() {
+        return String::new();
+    }
+    let mut result = String::new();
+    result.push(name[0]);
+    let mut prev = code_of(name[0]); // 先頭の文字の数字(同じ数字が続くなら落とす)
+    for &ch in &name[1..] {
+        let code = code_of(ch);
+        if code.is_some() && code != prev {
+            result.push(code.unwrap());
+        }
+        if ch != 'H' && ch != 'W' {
+            // 母音は直前の数字を忘れさせる。HとWは忘れさせない
+            prev = code;
+        }
+    }
+    result.push_str("000");
+    result.chars().take(4).collect()
+}
+```
+
+```csharp
+using System.Collections.Generic;
+using System.Linq;
+
+static readonly Dictionary<char, char> Codes = BuildCodes();
+
+static Dictionary<char, char> BuildCodes()
+{
+    var codes = new Dictionary<char, char>();
+    foreach (var (letters, digit) in new[]
+             { ("BFPV", '1'), ("CGJKQSXZ", '2'), ("DT", '3'),
+               ("L", '4'), ("MN", '5'), ("R", '6') })
+        foreach (char ch in letters) codes[ch] = digit;
+    return codes;
+}
+
+static string Soundex(string input)
+{
+    string name = new string(input.ToUpperInvariant()
+                                  .Where(ch => ch >= 'A' && ch <= 'Z').ToArray());
+    if (name == "") return "";
+    string result = name[0].ToString();
+    char prev = Codes.GetValueOrDefault(name[0]); // 先頭の文字の数字(同じ数字が続くなら落とす)
+    foreach (char ch in name.Skip(1))
+    {
+        char code = Codes.GetValueOrDefault(ch);
+        if (code != '\0' && code != prev) result += code;
+        if (ch != 'H' && ch != 'W') prev = code; // 母音は直前の数字を忘れさせる。HとWは忘れさせない
+    }
+    return (result + "000").Substring(0, 4);
+}
+```

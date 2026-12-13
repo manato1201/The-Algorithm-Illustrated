@@ -147,3 +147,188 @@ function osRank(node: OSNode | null, key: number): number {
   return rank;
 }
 ```
+
+```cpp
+#include <memory>
+#include <optional>
+
+struct OSNode {
+    int key;
+    std::shared_ptr<OSNode> left;
+    std::shared_ptr<OSNode> right;
+    int size = 1;  // 部分木のノード数
+    explicit OSNode(int k) : key(k) {}
+};
+
+int osSize(const std::shared_ptr<OSNode>& node) {
+    return node ? node->size : 0;
+}
+
+void osUpdate(const std::shared_ptr<OSNode>& node) {
+    node->size = 1 + osSize(node->left) + osSize(node->right);
+}
+
+// 単純な二分探索木としての挿入(平衡化は省略、実運用では赤黒木等で置き換える)
+std::shared_ptr<OSNode> insert(std::shared_ptr<OSNode> node, int key) {
+    if (!node) return std::make_shared<OSNode>(key);
+    if (key < node->key)
+        node->left = insert(node->left, key);
+    else
+        node->right = insert(node->right, key);
+    osUpdate(node);
+    return node;
+}
+
+// k番目(1-indexed)に小さいキーを返す
+std::optional<int> osSelect(const std::shared_ptr<OSNode>& node, int k) {
+    if (!node) return std::nullopt;
+    int r = osSize(node->left) + 1;
+    if (k == r) return node->key;
+    if (k < r) return osSelect(node->left, k);
+    return osSelect(node->right, k - r);
+}
+
+// キーの1-indexedでの順位を返す(見つからない場合は挿入位置相当の順位)
+int osRank(const std::shared_ptr<OSNode>& node, int key) {
+    int rank = 0;
+    auto cur = node;
+    while (cur) {
+        if (key < cur->key) {
+            cur = cur->left;
+        } else if (key > cur->key) {
+            rank += osSize(cur->left) + 1;
+            cur = cur->right;
+        } else {
+            return rank + osSize(cur->left) + 1;
+        }
+    }
+    return rank;
+}
+```
+
+```rust
+pub struct OsNode {
+    key: i64,
+    left: Option<Box<OsNode>>,
+    right: Option<Box<OsNode>>,
+    size: usize, // 部分木のノード数
+}
+
+fn os_size(node: &Option<Box<OsNode>>) -> usize {
+    node.as_ref().map_or(0, |n| n.size)
+}
+
+fn os_update(node: &mut OsNode) {
+    node.size = 1 + os_size(&node.left) + os_size(&node.right);
+}
+
+// 単純な二分探索木としての挿入(平衡化は省略、実運用では赤黒木等で置き換える)
+fn insert(node: Option<Box<OsNode>>, key: i64) -> Box<OsNode> {
+    match node {
+        None => Box::new(OsNode { key, left: None, right: None, size: 1 }),
+        Some(mut n) => {
+            if key < n.key {
+                n.left = Some(insert(n.left.take(), key));
+            } else {
+                n.right = Some(insert(n.right.take(), key));
+            }
+            os_update(&mut n);
+            n
+        }
+    }
+}
+
+// k番目(1-indexed)に小さいキーを返す
+fn os_select(node: Option<&OsNode>, k: usize) -> Option<i64> {
+    let node = node?;
+    let r = os_size(&node.left) + 1;
+    if k == r {
+        Some(node.key)
+    } else if k < r {
+        os_select(node.left.as_deref(), k)
+    } else {
+        os_select(node.right.as_deref(), k - r)
+    }
+}
+
+// キーの1-indexedでの順位を返す(見つからない場合は挿入位置相当の順位)
+fn os_rank(node: Option<&OsNode>, key: i64) -> usize {
+    let mut rank = 0;
+    let mut cur = node;
+    while let Some(n) = cur {
+        if key < n.key {
+            cur = n.left.as_deref();
+        } else if key > n.key {
+            rank += os_size(&n.left) + 1;
+            cur = n.right.as_deref();
+        } else {
+            return rank + os_size(&n.left) + 1;
+        }
+    }
+    rank
+}
+```
+
+```csharp
+class OSNode
+{
+    public int Key;
+    public OSNode? Left;
+    public OSNode? Right;
+    public int Size = 1; // 部分木のノード数
+
+    public OSNode(int key) { Key = key; }
+}
+
+static class OrderStatisticTree
+{
+    private static int SizeOf(OSNode? node) => node?.Size ?? 0;
+
+    private static void Update(OSNode node)
+        => node.Size = 1 + SizeOf(node.Left) + SizeOf(node.Right);
+
+    // 単純な二分探索木としての挿入(平衡化は省略、実運用では赤黒木等で置き換える)
+    public static OSNode Insert(OSNode? node, int key)
+    {
+        if (node == null) return new OSNode(key);
+        if (key < node.Key) node.Left = Insert(node.Left, key);
+        else node.Right = Insert(node.Right, key);
+        Update(node);
+        return node;
+    }
+
+    // k番目(1-indexed)に小さいキーを返す
+    public static int? OsSelect(OSNode? node, int k)
+    {
+        if (node == null) return null;
+        int r = SizeOf(node.Left) + 1;
+        if (k == r) return node.Key;
+        if (k < r) return OsSelect(node.Left, k);
+        return OsSelect(node.Right, k - r);
+    }
+
+    // キーの1-indexedでの順位を返す(見つからない場合は挿入位置相当の順位)
+    public static int OsRank(OSNode? node, int key)
+    {
+        int rank = 0;
+        OSNode? cur = node;
+        while (cur != null)
+        {
+            if (key < cur.Key)
+            {
+                cur = cur.Left;
+            }
+            else if (key > cur.Key)
+            {
+                rank += SizeOf(cur.Left) + 1;
+                cur = cur.Right;
+            }
+            else
+            {
+                return rank + SizeOf(cur.Left) + 1;
+            }
+        }
+        return rank;
+    }
+}
+```

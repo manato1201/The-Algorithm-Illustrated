@@ -188,3 +188,304 @@ class BrownClusterer {
   }
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <map>
+#include <optional>
+#include <set>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+using BigramKey = std::pair<std::string, std::string>;
+
+std::pair<std::unordered_map<std::string, int>, std::map<BigramKey, int>>
+build_bigram_counts(const std::vector<std::vector<std::string>>& corpus) {
+    std::unordered_map<std::string, int> unigram;
+    std::map<BigramKey, int> bigram;
+    for (const auto& sent : corpus) {
+        for (const auto& w : sent) unigram[w]++;
+        for (size_t i = 0; i + 1 < sent.size(); i++) bigram[{sent[i], sent[i + 1]}]++;
+    }
+    return {unigram, bigram};
+}
+
+class BrownClusterer {
+public:
+    explicit BrownClusterer(const std::vector<std::vector<std::string>>& corpus) {
+        auto counts = build_bigram_counts(corpus);
+        unigram_ = counts.first;
+        bigram_ = counts.second;
+        // 各単語を最初は独立したクラスとし、出現順に並べる(同点時の順序を保つ)
+        std::set<std::string> seen;
+        for (const auto& sent : corpus)
+            for (const auto& w : sent)
+                if (seen.insert(w).second) classes_.push_back({w, {w}});
+    }
+
+    std::optional<std::pair<std::string, std::string>> merge_step() {
+        if (classes_.size() < 2) return std::nullopt;
+        size_t best_i = 0, best_j = 0;
+        double best_loss = std::numeric_limits<double>::infinity();
+        for (size_t i = 0; i < classes_.size(); i++)
+            for (size_t j = i + 1; j < classes_.size(); j++) {
+                double loss = log_likelihood_loss(classes_[i].second, classes_[j].second);
+                if (loss < best_loss) {
+                    best_loss = loss;
+                    best_i = i;
+                    best_j = j;
+                }
+            }
+        auto pair = std::make_pair(classes_[best_i].first, classes_[best_j].first);
+        std::set<std::string> merged = classes_[best_i].second;
+        merged.insert(classes_[best_j].second.begin(), classes_[best_j].second.end());
+        // マージ後のクラスは末尾に置く(Python版のdictと同じ順序)
+        classes_.erase(classes_.begin() + best_j);
+        classes_.erase(classes_.begin() + best_i);
+        classes_.push_back({"(" + pair.first + "+" + pair.second + ")", merged});
+        merge_history_.push_back(pair);
+        return pair;
+    }
+
+    void run(int target_classes) {
+        while (static_cast<int>(classes_.size()) > target_classes)
+            if (!merge_step()) break;
+    }
+
+    const std::vector<std::pair<std::string, std::set<std::string>>>& classes() const {
+        return classes_;
+    }
+    const std::vector<std::pair<std::string, std::string>>& merge_history() const {
+        return merge_history_;
+    }
+
+private:
+    int class_bigram_count(const std::set<std::string>& c1,
+                           const std::set<std::string>& c2) const {
+        int total = 0;
+        for (const auto& w1 : c1)
+            for (const auto& w2 : c2) {
+                auto it = bigram_.find({w1, w2});
+                if (it != bigram_.end()) total += it->second;
+            }
+        return total;
+    }
+
+    // c1とc2をマージした場合の対数尤度の"損失"の近似値(小さいほど悪影響が小さい)
+    double log_likelihood_loss(const std::set<std::string>& c1,
+                               const std::set<std::string>& c2) const {
+        std::set<std::string> merged = c1;
+        merged.insert(c2.begin(), c2.end());
+        int count_pair = class_bigram_count(merged, merged);
+        int count_total = 0;
+        for (const auto& w : merged) count_total += unigram_.at(w);
+        if (count_pair == 0 || count_total == 0) return 0.0;
+        double p = static_cast<double>(count_pair) / std::max(count_total, 1);
+        if (p <= 0) return 0.0;
+        return -count_pair * std::log(p);
+    }
+
+    std::unordered_map<std::string, int> unigram_;
+    std::map<BigramKey, int> bigram_;
+    std::vector<std::pair<std::string, std::set<std::string>>> classes_;
+    std::vector<std::pair<std::string, std::string>> merge_history_;
+};
+```
+
+```rust
+use std::collections::{BTreeSet, HashMap};
+
+fn build_bigram_counts(
+    corpus: &[Vec<String>],
+) -> (HashMap<String, i64>, HashMap<(String, String), i64>) {
+    let mut unigram = HashMap::new();
+    let mut bigram = HashMap::new();
+    for sent in corpus {
+        for w in sent {
+            *unigram.entry(w.clone()).or_insert(0) += 1;
+        }
+        for pair in sent.windows(2) {
+            *bigram.entry((pair[0].clone(), pair[1].clone())).or_insert(0) += 1;
+        }
+    }
+    (unigram, bigram)
+}
+
+struct BrownClusterer {
+    unigram: HashMap<String, i64>,
+    bigram: HashMap<(String, String), i64>,
+    // クラスは出現順のVecで持ち、同点時のマージ順をPython版に合わせる
+    classes: Vec<(String, BTreeSet<String>)>,
+    merge_history: Vec<(String, String)>,
+}
+
+impl BrownClusterer {
+    fn new(corpus: &[Vec<String>]) -> Self {
+        let (unigram, bigram) = build_bigram_counts(corpus);
+        // 各単語を最初は独立したクラスとし、出現順に並べる
+        let mut classes: Vec<(String, BTreeSet<String>)> = Vec::new();
+        for sent in corpus {
+            for w in sent {
+                if !classes.iter().any(|(name, _)| name == w) {
+                    classes.push((w.clone(), BTreeSet::from([w.clone()])));
+                }
+            }
+        }
+        BrownClusterer { unigram, bigram, classes, merge_history: Vec::new() }
+    }
+
+    fn class_bigram_count(&self, c1: &BTreeSet<String>, c2: &BTreeSet<String>) -> i64 {
+        c1.iter()
+            .flat_map(|w1| c2.iter().map(move |w2| (w1.clone(), w2.clone())))
+            .map(|key| self.bigram.get(&key).copied().unwrap_or(0))
+            .sum()
+    }
+
+    // c1とc2をマージした場合の対数尤度の"損失"の近似値(小さいほど悪影響が小さい)
+    fn log_likelihood_loss(&self, c1: &BTreeSet<String>, c2: &BTreeSet<String>) -> f64 {
+        let merged: BTreeSet<String> = c1.union(c2).cloned().collect();
+        let count_pair = self.class_bigram_count(&merged, &merged);
+        let count_total: i64 = merged.iter().map(|w| self.unigram[w]).sum();
+        if count_pair == 0 || count_total == 0 {
+            return 0.0;
+        }
+        let p = count_pair as f64 / count_total.max(1) as f64;
+        if p <= 0.0 {
+            return 0.0;
+        }
+        -(count_pair as f64) * p.ln()
+    }
+
+    fn merge_step(&mut self) -> Option<(String, String)> {
+        if self.classes.len() < 2 {
+            return None;
+        }
+        let (mut best_i, mut best_j, mut best_loss) = (0, 0, f64::INFINITY);
+        for i in 0..self.classes.len() {
+            for j in i + 1..self.classes.len() {
+                let loss = self.log_likelihood_loss(&self.classes[i].1, &self.classes[j].1);
+                if loss < best_loss {
+                    best_loss = loss;
+                    best_i = i;
+                    best_j = j;
+                }
+            }
+        }
+        let pair = (self.classes[best_i].0.clone(), self.classes[best_j].0.clone());
+        let merged: BTreeSet<String> =
+            self.classes[best_i].1.union(&self.classes[best_j].1).cloned().collect();
+        // マージ後のクラスは末尾に置く(Python版のdictと同じ順序)
+        self.classes.remove(best_j);
+        self.classes.remove(best_i);
+        self.classes.push((format!("({}+{})", pair.0, pair.1), merged));
+        self.merge_history.push(pair.clone());
+        Some(pair)
+    }
+
+    fn run(&mut self, target_classes: usize) {
+        while self.classes.len() > target_classes {
+            if self.merge_step().is_none() {
+                break;
+            }
+        }
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+class BrownClusterer
+{
+    private readonly Dictionary<string, int> _unigram;
+    private readonly Dictionary<(string, string), int> _bigram;
+    // クラスは出現順のListで持ち、同点時のマージ順をPython版に合わせる
+    public List<KeyValuePair<string, HashSet<string>>> Classes { get; } = new();
+    public List<(string, string)> MergeHistory { get; } = new();
+
+    public static (Dictionary<string, int> unigram, Dictionary<(string, string), int> bigram)
+        BuildBigramCounts(List<List<string>> corpus)
+    {
+        var unigram = new Dictionary<string, int>();
+        var bigram = new Dictionary<(string, string), int>();
+        foreach (var sent in corpus)
+        {
+            foreach (var w in sent) unigram[w] = unigram.GetValueOrDefault(w) + 1;
+            for (int i = 0; i + 1 < sent.Count; i++)
+            {
+                var key = (sent[i], sent[i + 1]);
+                bigram[key] = bigram.GetValueOrDefault(key) + 1;
+            }
+        }
+        return (unigram, bigram);
+    }
+
+    public BrownClusterer(List<List<string>> corpus)
+    {
+        (_unigram, _bigram) = BuildBigramCounts(corpus);
+        // 各単語を最初は独立したクラスとし、出現順に並べる
+        var seen = new HashSet<string>();
+        foreach (var sent in corpus)
+            foreach (var w in sent)
+                if (seen.Add(w))
+                    Classes.Add(new KeyValuePair<string, HashSet<string>>(w, new HashSet<string> { w }));
+    }
+
+    private int ClassBigramCount(HashSet<string> c1, HashSet<string> c2)
+    {
+        int total = 0;
+        foreach (var w1 in c1)
+            foreach (var w2 in c2)
+                total += _bigram.GetValueOrDefault((w1, w2));
+        return total;
+    }
+
+    // c1とc2をマージした場合の対数尤度の"損失"の近似値(小さいほど悪影響が小さい)
+    private double LogLikelihoodLoss(HashSet<string> c1, HashSet<string> c2)
+    {
+        var merged = new HashSet<string>(c1);
+        merged.UnionWith(c2);
+        int countPair = ClassBigramCount(merged, merged);
+        int countTotal = 0;
+        foreach (var w in merged) countTotal += _unigram[w];
+        if (countPair == 0 || countTotal == 0) return 0.0;
+        double p = (double)countPair / Math.Max(countTotal, 1);
+        if (p <= 0) return 0.0;
+        return -countPair * Math.Log(p);
+    }
+
+    public (string, string)? MergeStep()
+    {
+        if (Classes.Count < 2) return null;
+        int bestI = 0, bestJ = 0;
+        double bestLoss = double.PositiveInfinity;
+        for (int i = 0; i < Classes.Count; i++)
+            for (int j = i + 1; j < Classes.Count; j++)
+            {
+                double loss = LogLikelihoodLoss(Classes[i].Value, Classes[j].Value);
+                if (loss < bestLoss) { bestLoss = loss; bestI = i; bestJ = j; }
+            }
+        var pair = (Classes[bestI].Key, Classes[bestJ].Key);
+        var merged = new HashSet<string>(Classes[bestI].Value);
+        merged.UnionWith(Classes[bestJ].Value);
+        // マージ後のクラスは末尾に置く(Python版のdictと同じ順序)
+        Classes.RemoveAt(bestJ);
+        Classes.RemoveAt(bestI);
+        Classes.Add(new KeyValuePair<string, HashSet<string>>(
+            $"({pair.Item1}+{pair.Item2})", merged));
+        MergeHistory.Add(pair);
+        return pair;
+    }
+
+    public void Run(int targetClasses)
+    {
+        while (Classes.Count > targetClasses)
+            if (MergeStep() == null) break;
+    }
+}
+```

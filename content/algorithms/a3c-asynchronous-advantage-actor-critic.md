@@ -205,3 +205,345 @@ function workerRollout(
   globalNet.applyGradients(thetaGrad, vGrad, 0.1, 0.1);
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <functional>
+#include <mutex>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+// 固定シードの小さな乱数(再現できるように自前で用意する)
+struct Rng {
+    uint32_t s;
+    explicit Rng(uint32_t seed) : s(seed) {}
+    double next() {
+        s = 1664525u * s + 1013904223u;
+        return s / 4294967296.0;
+    }
+};
+
+std::vector<double> softmax(const std::vector<double>& scores) {
+    double m = *std::max_element(scores.begin(), scores.end());
+    std::vector<double> exps(scores.size());
+    double total = 0.0;
+    for (size_t i = 0; i < scores.size(); i++) {
+        exps[i] = std::exp(scores[i] - m);
+        total += exps[i];
+    }
+    for (auto& e : exps) e /= total;
+    return exps;
+}
+
+// Actor(theta)とCritic(v)のグローバルパラメータ。複数ワーカーから非同期に更新される
+class GlobalNetwork {
+public:
+    std::vector<std::vector<double>> theta;
+    std::vector<double> v;
+
+    GlobalNetwork(int n_states, int n_actions)
+        : theta(n_states, std::vector<double>(n_actions, 0.0)), v(n_states, 0.0) {}
+
+    std::pair<std::vector<std::vector<double>>, std::vector<double>> snapshot() const {
+        std::lock_guard<std::mutex> guard(lock_);
+        return {theta, v};
+    }
+
+    void apply_gradients(const std::vector<std::vector<double>>& theta_grad,
+                         const std::vector<double>& v_grad, double alpha, double beta) {
+        // ロックの粒度を最小限にし、他のワーカーの更新をブロックしないようにする
+        std::lock_guard<std::mutex> guard(lock_);
+        for (size_t s = 0; s < theta_grad.size(); s++)
+            for (size_t a = 0; a < theta_grad[s].size(); a++)
+                theta[s][a] += alpha * theta_grad[s][a];
+        for (size_t s = 0; s < v_grad.size(); s++) v[s] += beta * v_grad[s];
+    }
+
+private:
+    mutable std::mutex lock_;  // 実運用では省略/緩和されることもある「非同期」の名の通り
+};
+
+// env_step: (state, action) -> (reward, next_state, done) を返す環境シミュレータ
+void worker_rollout(GlobalNetwork& global_net,
+                    const std::function<std::tuple<double, int, bool>(int, int)>& env_step,
+                    int start_state, int n_actions, Rng& rng,
+                    int t_max = 5, double gamma = 0.99) {
+    auto [theta, v] = global_net.snapshot();  // ローカルネットワークとしてコピー
+    int state = start_state;
+    bool done = false;
+    std::vector<std::tuple<int, int, double>> trajectory;
+
+    for (int t = 0; t < t_max; t++) {
+        auto probs = softmax(theta[state]);
+        double r = rng.next(), cumulative = 0.0;
+        int action = n_actions - 1;
+        for (int a = 0; a < n_actions; a++) {
+            cumulative += probs[a];
+            if (r < cumulative) { action = a; break; }
+        }
+        auto [reward, next_state, d] = env_step(state, action);
+        trajectory.emplace_back(state, action, reward);
+        state = next_state;
+        done = d;
+        if (done) break;
+    }
+
+    double bootstrap = done ? 0.0 : v[state];
+    std::vector<std::vector<double>> theta_grad(theta.size(), std::vector<double>(n_actions, 0.0));
+    std::vector<double> v_grad(v.size(), 0.0);
+
+    double g = bootstrap;
+    for (int i = static_cast<int>(trajectory.size()) - 1; i >= 0; i--) {
+        auto [s, a, r] = trajectory[i];
+        g = r + gamma * g;
+        double advantage = g - v[s];
+        v_grad[s] += advantage;
+        auto probs = softmax(theta[s]);
+        for (int act = 0; act < n_actions; act++) {
+            double grad_log_pi = (act == a ? 1.0 : 0.0) - probs[act];
+            theta_grad[s][act] += advantage * grad_log_pi;
+        }
+    }
+    global_net.apply_gradients(theta_grad, v_grad, 0.1, 0.1);
+}
+```
+
+```rust
+use std::sync::Mutex;
+
+// 固定シードの小さな乱数(再現できるように自前で用意する)
+struct Rng {
+    s: u32,
+}
+
+impl Rng {
+    fn new(seed: u32) -> Self {
+        Rng { s: seed }
+    }
+    fn next(&mut self) -> f64 {
+        self.s = self.s.wrapping_mul(1664525).wrapping_add(1013904223);
+        self.s as f64 / 4294967296.0
+    }
+}
+
+fn softmax(scores: &[f64]) -> Vec<f64> {
+    let m = scores.iter().cloned().fold(f64::MIN, f64::max);
+    let exps: Vec<f64> = scores.iter().map(|s| (s - m).exp()).collect();
+    let total: f64 = exps.iter().sum();
+    exps.iter().map(|e| e / total).collect()
+}
+
+struct Inner {
+    theta: Vec<Vec<f64>>,
+    v: Vec<f64>,
+}
+
+// Actor(theta)とCritic(v)のグローバルパラメータ。複数ワーカーから非同期に更新される
+struct GlobalNetwork {
+    inner: Mutex<Inner>, // 実運用では省略/緩和されることもある「非同期」の名の通り
+}
+
+impl GlobalNetwork {
+    fn new(n_states: usize, n_actions: usize) -> Self {
+        GlobalNetwork {
+            inner: Mutex::new(Inner {
+                theta: vec![vec![0.0; n_actions]; n_states],
+                v: vec![0.0; n_states],
+            }),
+        }
+    }
+
+    fn snapshot(&self) -> (Vec<Vec<f64>>, Vec<f64>) {
+        let inner = self.inner.lock().unwrap();
+        (inner.theta.clone(), inner.v.clone())
+    }
+
+    fn apply_gradients(&self, theta_grad: &[Vec<f64>], v_grad: &[f64], alpha: f64, beta: f64) {
+        // ロックの粒度を最小限にし、他のワーカーの更新をブロックしないようにする
+        let mut inner = self.inner.lock().unwrap();
+        for (s, row) in theta_grad.iter().enumerate() {
+            for (a, g) in row.iter().enumerate() {
+                inner.theta[s][a] += alpha * g;
+            }
+        }
+        for (s, g) in v_grad.iter().enumerate() {
+            inner.v[s] += beta * g;
+        }
+    }
+}
+
+// env_step: (state, action) -> (reward, next_state, done) を返す環境シミュレータ
+fn worker_rollout<F: FnMut(usize, usize) -> (f64, usize, bool)>(
+    global_net: &GlobalNetwork,
+    mut env_step: F,
+    start_state: usize,
+    n_actions: usize,
+    rng: &mut Rng,
+    t_max: usize,
+    gamma: f64,
+) {
+    let (theta, v) = global_net.snapshot(); // ローカルネットワークとしてコピー
+    let mut state = start_state;
+    let mut done = false;
+    let mut trajectory: Vec<(usize, usize, f64)> = Vec::new();
+
+    for _ in 0..t_max {
+        let probs = softmax(&theta[state]);
+        let r = rng.next();
+        let mut cumulative = 0.0;
+        let mut action = n_actions - 1;
+        for (a, p) in probs.iter().enumerate() {
+            cumulative += p;
+            if r < cumulative {
+                action = a;
+                break;
+            }
+        }
+        let (reward, next_state, d) = env_step(state, action);
+        trajectory.push((state, action, reward));
+        state = next_state;
+        done = d;
+        if done {
+            break;
+        }
+    }
+
+    let bootstrap = if done { 0.0 } else { v[state] };
+    let mut theta_grad = vec![vec![0.0; n_actions]; theta.len()];
+    let mut v_grad = vec![0.0; v.len()];
+
+    let mut g = bootstrap;
+    for &(s, a, r) in trajectory.iter().rev() {
+        g = r + gamma * g;
+        let advantage = g - v[s];
+        v_grad[s] += advantage;
+        let probs = softmax(&theta[s]);
+        for act in 0..n_actions {
+            let grad_log_pi = (if act == a { 1.0 } else { 0.0 }) - probs[act];
+            theta_grad[s][act] += advantage * grad_log_pi;
+        }
+    }
+    global_net.apply_gradients(&theta_grad, &v_grad, 0.1, 0.1);
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// 固定シードの小さな乱数(再現できるように自前で用意する)
+class Rng
+{
+    private uint _s;
+    public Rng(uint seed) { _s = seed; }
+    public double Next()
+    {
+        _s = 1664525u * _s + 1013904223u;
+        return _s / 4294967296.0;
+    }
+}
+
+// Actor(theta)とCritic(v)のグローバルパラメータ。複数ワーカーから非同期に更新される
+class GlobalNetwork
+{
+    public double[][] Theta;
+    public double[] V;
+    private readonly object _lock = new();  // 実運用では省略/緩和されることもある「非同期」の名の通り
+
+    public GlobalNetwork(int nStates, int nActions)
+    {
+        Theta = new double[nStates][];
+        for (int s = 0; s < nStates; s++) Theta[s] = new double[nActions];
+        V = new double[nStates];
+    }
+
+    public (double[][] theta, double[] v) Snapshot()
+    {
+        lock (_lock)
+        {
+            var theta = new double[Theta.Length][];
+            for (int s = 0; s < Theta.Length; s++) theta[s] = (double[])Theta[s].Clone();
+            return (theta, (double[])V.Clone());
+        }
+    }
+
+    public void ApplyGradients(double[][] thetaGrad, double[] vGrad, double alpha, double beta)
+    {
+        // ロックの粒度を最小限にし、他のワーカーの更新をブロックしないようにする
+        lock (_lock)
+        {
+            for (int s = 0; s < thetaGrad.Length; s++)
+                for (int a = 0; a < thetaGrad[s].Length; a++)
+                    Theta[s][a] += alpha * thetaGrad[s][a];
+            for (int s = 0; s < vGrad.Length; s++) V[s] += beta * vGrad[s];
+        }
+    }
+}
+
+static class A3c
+{
+    public static double[] Softmax(double[] scores)
+    {
+        double m = scores[0];
+        foreach (var s in scores) m = Math.Max(m, s);
+        var exps = new double[scores.Length];
+        double total = 0;
+        for (int i = 0; i < scores.Length; i++) { exps[i] = Math.Exp(scores[i] - m); total += exps[i]; }
+        for (int i = 0; i < exps.Length; i++) exps[i] /= total;
+        return exps;
+    }
+
+    // envStep: (state, action) -> (reward, nextState, done) を返す環境シミュレータ
+    public static void WorkerRollout(
+        GlobalNetwork globalNet,
+        Func<int, int, (double reward, int nextState, bool done)> envStep,
+        int startState, int nActions, Rng rng, int tMax = 5, double gamma = 0.99)
+    {
+        var (theta, v) = globalNet.Snapshot();  // ローカルネットワークとしてコピー
+        int state = startState;
+        bool done = false;
+        var trajectory = new List<(int s, int a, double r)>();
+
+        for (int t = 0; t < tMax; t++)
+        {
+            var probs = Softmax(theta[state]);
+            double r = rng.Next(), cumulative = 0;
+            int action = nActions - 1;
+            for (int a = 0; a < nActions; a++)
+            {
+                cumulative += probs[a];
+                if (r < cumulative) { action = a; break; }
+            }
+            var step = envStep(state, action);
+            trajectory.Add((state, action, step.reward));
+            state = step.nextState;
+            done = step.done;
+            if (done) break;
+        }
+
+        double bootstrap = done ? 0.0 : v[state];
+        var thetaGrad = new double[theta.Length][];
+        for (int s = 0; s < theta.Length; s++) thetaGrad[s] = new double[nActions];
+        var vGrad = new double[v.Length];
+
+        double g = bootstrap;
+        for (int i = trajectory.Count - 1; i >= 0; i--)
+        {
+            var (s, a, r) = trajectory[i];
+            g = r + gamma * g;
+            double advantage = g - v[s];
+            vGrad[s] += advantage;
+            var probs = Softmax(theta[s]);
+            for (int act = 0; act < nActions; act++)
+            {
+                double gradLogPi = (act == a ? 1.0 : 0.0) - probs[act];
+                thetaGrad[s][act] += advantage * gradLogPi;
+            }
+        }
+        globalNet.ApplyGradients(thetaGrad, vGrad, 0.1, 0.1);
+    }
+}
+```

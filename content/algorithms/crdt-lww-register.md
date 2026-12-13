@@ -112,3 +112,111 @@ b.merge(a);
 
 console.log(a.value, b.value); // "Bob" "Bob" どちらも新しい方の値に収束
 ```
+
+```cpp
+#include <limits>
+#include <optional>
+
+template <typename T>
+class LWWRegister {
+public:
+    int node_id;
+    std::optional<T> value;
+    double timestamp;
+
+    explicit LWWRegister(int nodeId)
+        : node_id(nodeId), timestamp(-std::numeric_limits<double>::infinity()) {}
+
+    // ローカルに新しい値を書き込む。同期や確認は不要。
+    // Python版の (timestamp, node_id) 比較は両辺のnode_idが同じなので、
+    // タイムスタンプ同士の比較に帰着する(同点では上書きする)。
+    void write(const T& newValue, double newTimestamp) {
+        if (newTimestamp >= timestamp) {
+            value = newValue;
+            timestamp = newTimestamp;
+        }
+    }
+
+    // 他レプリカの状態とマージし、タイムスタンプが大きい方を採用する。
+    // 同点の場合はnode_idの大小をタイブレークに使い、全レプリカで結果を一致させる。
+    void merge(const LWWRegister& other) {
+        if (other.timestamp > timestamp ||
+            (other.timestamp == timestamp && other.node_id > node_id)) {
+            value = other.value;
+            timestamp = other.timestamp;
+        }
+    }
+};
+```
+
+```rust
+pub struct LwwRegister<T> {
+    pub node_id: i64,
+    pub value: Option<T>,
+    pub timestamp: f64,
+}
+
+impl<T: Clone> LwwRegister<T> {
+    pub fn new(node_id: i64) -> Self {
+        LwwRegister { node_id, value: None, timestamp: f64::NEG_INFINITY }
+    }
+
+    /// ローカルに新しい値を書き込む。同期や確認は不要。
+    /// Python版の (timestamp, node_id) 比較は両辺のnode_idが同じなので、
+    /// タイムスタンプ同士の比較に帰着する(同点では上書きする)。
+    pub fn write(&mut self, value: T, timestamp: f64) {
+        if timestamp >= self.timestamp {
+            self.value = Some(value);
+            self.timestamp = timestamp;
+        }
+    }
+
+    /// 他レプリカの状態とマージし、タイムスタンプが大きい方を採用する。
+    /// 同点の場合はnode_idの大小をタイブレークに使い、全レプリカで結果を一致させる。
+    pub fn merge(&mut self, other: &LwwRegister<T>) {
+        if other.timestamp > self.timestamp
+            || (other.timestamp == self.timestamp && other.node_id > self.node_id)
+        {
+            self.value = other.value.clone();
+            self.timestamp = other.timestamp;
+        }
+    }
+}
+```
+
+```csharp
+using System;
+
+class LwwRegister<T>
+{
+    public int NodeId { get; }
+    public T? Value { get; private set; }
+    public double Timestamp { get; private set; } = double.NegativeInfinity;
+
+    public LwwRegister(int nodeId) => NodeId = nodeId;
+
+    // ローカルに新しい値を書き込む。同期や確認は不要。
+    // Python版の (timestamp, node_id) 比較は両辺のnode_idが同じなので、
+    // タイムスタンプ同士の比較に帰着する(同点では上書きする)。
+    public void Write(T value, double timestamp)
+    {
+        if (timestamp >= Timestamp)
+        {
+            Value = value;
+            Timestamp = timestamp;
+        }
+    }
+
+    // 他レプリカの状態とマージし、タイムスタンプが大きい方を採用する。
+    // 同点の場合はNodeIdの大小をタイブレークに使い、全レプリカで結果を一致させる。
+    public void Merge(LwwRegister<T> other)
+    {
+        if (other.Timestamp > Timestamp ||
+            (other.Timestamp == Timestamp && other.NodeId > NodeId))
+        {
+            Value = other.Value;
+            Timestamp = other.Timestamp;
+        }
+    }
+}
+```

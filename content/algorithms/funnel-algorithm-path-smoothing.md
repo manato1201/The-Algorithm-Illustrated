@@ -148,3 +148,202 @@ function funnel(start: Vec2, goal: Vec2, portals: [Vec2, Vec2][]): Vec2[] {
   return path;
 }
 ```
+
+```cpp
+#include <utility>
+#include <vector>
+
+using Vec2 = std::pair<double, double>;
+
+double cross(Vec2 o, Vec2 a, Vec2 b) {
+    return (a.first - o.first) * (b.second - o.second) -
+           (a.second - o.second) * (b.first - o.first);
+}
+
+std::vector<Vec2> funnel(Vec2 start, Vec2 goal,
+                         const std::vector<std::pair<Vec2, Vec2>>& portals) {
+    // portalsは三角形列の共有辺の(left, right)のリスト
+    std::vector<Vec2> path = {start};
+    Vec2 apex = start, left = start, right = start;
+    int apex_idx = 0, left_idx = 0, right_idx = 0;
+
+    std::vector<std::pair<Vec2, Vec2>> all_portals = {{start, start}};
+    all_portals.insert(all_portals.end(), portals.begin(), portals.end());
+    all_portals.push_back({goal, goal});
+
+    int i = 1;
+    while (i < static_cast<int>(all_portals.size())) {
+        auto [pl, pr] = all_portals[i];
+
+        // 右側の更新
+        if (cross(apex, right, pr) <= 0.0) {
+            if (apex == right || cross(apex, left, pr) > 0.0) {
+                right = pr;
+                right_idx = i;
+            } else {
+                path.push_back(left);
+                apex = right = left;
+                apex_idx = right_idx = left_idx;
+                i = apex_idx + 1;
+                continue;
+            }
+        }
+
+        // 左側の更新
+        if (cross(apex, left, pl) >= 0.0) {
+            if (apex == left || cross(apex, right, pl) < 0.0) {
+                left = pl;
+                left_idx = i;
+            } else {
+                path.push_back(right);
+                apex = left = right;
+                apex_idx = left_idx = right_idx;
+                i = apex_idx + 1;
+                continue;
+            }
+        }
+
+        i++;
+    }
+
+    if (path.back() != goal) path.push_back(goal);
+    return path;
+}
+```
+
+```rust
+type Vec2 = (f64, f64);
+
+fn cross(o: Vec2, a: Vec2, b: Vec2) -> f64 {
+    (a.0 - o.0) * (b.1 - o.1) - (a.1 - o.1) * (b.0 - o.0)
+}
+
+fn funnel(start: Vec2, goal: Vec2, portals: &[(Vec2, Vec2)]) -> Vec<Vec2> {
+    // portalsは三角形列の共有辺の(left, right)のリスト
+    let mut path = vec![start];
+    let (mut apex, mut left, mut right) = (start, start, start);
+    let (mut apex_idx, mut left_idx, mut right_idx) = (0usize, 0usize, 0usize);
+
+    let mut all_portals = vec![(start, start)];
+    all_portals.extend_from_slice(portals);
+    all_portals.push((goal, goal));
+
+    let mut i = 1;
+    while i < all_portals.len() {
+        let (pl, pr) = all_portals[i];
+
+        // 右側の更新
+        if cross(apex, right, pr) <= 0.0 {
+            if apex == right || cross(apex, left, pr) > 0.0 {
+                right = pr;
+                right_idx = i;
+            } else {
+                path.push(left);
+                apex = left;
+                right = left;
+                apex_idx = left_idx;
+                right_idx = left_idx;
+                i = apex_idx + 1;
+                continue;
+            }
+        }
+
+        // 左側の更新
+        if cross(apex, left, pl) >= 0.0 {
+            if apex == left || cross(apex, right, pl) < 0.0 {
+                left = pl;
+                left_idx = i;
+            } else {
+                path.push(right);
+                apex = right;
+                left = right;
+                apex_idx = right_idx;
+                left_idx = right_idx;
+                i = apex_idx + 1;
+                continue;
+            }
+        }
+
+        i += 1;
+    }
+
+    if *path.last().unwrap() != goal {
+        path.push(goal);
+    }
+    path
+}
+```
+
+```csharp
+using System.Collections.Generic;
+
+static double Cross((double x, double y) o, (double x, double y) a,
+                    (double x, double y) b)
+{
+    return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+}
+
+static List<(double, double)> Funnel(
+    (double, double) start, (double, double) goal,
+    List<((double, double) left, (double, double) right)> portals)
+{
+    // portalsは三角形列の共有辺の(left, right)のリスト
+    var path = new List<(double, double)> { start };
+    var apex = start;
+    var left = start;
+    var right = start;
+    int apexIdx = 0, leftIdx = 0, rightIdx = 0;
+
+    var allPortals = new List<((double, double), (double, double))>
+        { (start, start) };
+    allPortals.AddRange(portals);
+    allPortals.Add((goal, goal));
+
+    int i = 1;
+    while (i < allPortals.Count)
+    {
+        var (pl, pr) = allPortals[i];
+
+        // 右側の更新
+        if (Cross(apex, right, pr) <= 0.0)
+        {
+            if (apex == right || Cross(apex, left, pr) > 0.0)
+            {
+                right = pr;
+                rightIdx = i;
+            }
+            else
+            {
+                path.Add(left);
+                apex = right = left;
+                apexIdx = rightIdx = leftIdx;
+                i = apexIdx + 1;
+                continue;
+            }
+        }
+
+        // 左側の更新
+        if (Cross(apex, left, pl) >= 0.0)
+        {
+            if (apex == left || Cross(apex, right, pl) < 0.0)
+            {
+                left = pl;
+                leftIdx = i;
+            }
+            else
+            {
+                path.Add(right);
+                apex = left = right;
+                apexIdx = leftIdx = rightIdx;
+                i = apexIdx + 1;
+                continue;
+            }
+        }
+
+        i++;
+    }
+
+    if (path[path.Count - 1] != goal) path.Add(goal);
+    return path;
+}
+```

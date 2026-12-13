@@ -58,3 +58,49 @@ function subsetSumDp(a: number[], n: number): number[] {
 
 console.log(subsetSumDp([1, 2, 3, 4, 5, 6, 7, 8], 3)); // [1, 3, 4, 10, 6, 14, 16, 36]
 ```
+
+```cpp
+#include <vector>
+
+// a: 長さ 2^n の配列。f[S] = sum(a[T] for T subset of S) を返す。
+std::vector<long long> subset_sum_dp(const std::vector<long long>& a, int n) {
+    std::vector<long long> f = a;
+    for (int i = 0; i < n; ++i) {
+        for (int mask = 0; mask < (1 << n); ++mask) {
+            if (mask & (1 << i)) f[mask] += f[mask ^ (1 << i)];
+        }
+    }
+    return f;
+}
+```
+
+```rust
+// a: 長さ 2^n の配列。f[S] = sum(a[T] for T subset of S) を返す。
+fn subset_sum_dp(a: &[i64], n: usize) -> Vec<i64> {
+    let mut f = a.to_vec();
+    for i in 0..n {
+        for mask in 0..(1usize << n) {
+            if mask & (1 << i) != 0 {
+                f[mask] += f[mask ^ (1 << i)];
+            }
+        }
+    }
+    f
+}
+```
+
+```csharp
+// a: 長さ 2^n の配列。f[S] = sum(a[T] for T subset of S) を返す。
+static long[] SubsetSumDp(long[] a, int n)
+{
+    var f = (long[])a.Clone();
+    for (int i = 0; i < n; i++)
+    {
+        for (int mask = 0; mask < (1 << n); mask++)
+        {
+            if ((mask & (1 << i)) != 0) f[mask] += f[mask ^ (1 << i)];
+        }
+    }
+    return f;
+}
+```

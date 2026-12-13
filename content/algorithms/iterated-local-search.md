@@ -177,3 +177,266 @@ console.log(
   result.length.toFixed(1),
 );
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <set>
+#include <utility>
+#include <vector>
+
+using Point = std::pair<double, double>;
+
+// 固定シードの小さな乱数(線形合同法)で再現できるようにする
+struct Rng {
+    uint32_t state;
+    explicit Rng(uint32_t seed) : state(seed) {}
+    uint32_t nextU32() { return state = state * 1664525u + 1013904223u; }
+    int randrange(int n) { return static_cast<int>(nextU32() % static_cast<uint32_t>(n)); }
+};
+
+static double dist(const Point& a, const Point& b) {
+    return std::hypot(a.first - b.first, a.second - b.second);
+}
+
+double tour_length(const std::vector<int>& tour, const std::vector<Point>& pts) {
+    double total = 0.0;
+    int n = static_cast<int>(tour.size());
+    for (int i = 0; i < n; i++) total += dist(pts[tour[i]], pts[tour[(i + 1) % n]]);
+    return total;
+}
+
+std::vector<int> two_opt(std::vector<int> tour, const std::vector<Point>& pts) {
+    int n = static_cast<int>(tour.size());
+    bool improved = true;
+    while (improved) {
+        improved = false;
+        for (int i = 0; i < n - 1; i++) {
+            for (int j = i + 2; j < n; j++) {
+                if (i == 0 && j == n - 1) continue;
+                const Point& a = pts[tour[i]];
+                const Point& b = pts[tour[i + 1]];
+                const Point& c = pts[tour[j]];
+                const Point& d = pts[tour[(j + 1) % n]];
+                if (dist(a, c) + dist(b, d) < dist(a, b) + dist(c, d) - 1e-12) {
+                    std::reverse(tour.begin() + i + 1, tour.begin() + j + 1);
+                    improved = true;
+                }
+            }
+        }
+    }
+    return tour;
+}
+
+// 摂動: 4つの区間に切り、真ん中の2区間を入れ替える(double bridge)
+std::vector<int> double_bridge(const std::vector<int>& tour, Rng& rng) {
+    int n = static_cast<int>(tour.size());
+    std::set<int> cuts;
+    while (cuts.size() < 3) cuts.insert(1 + rng.randrange(n - 1));
+    auto it = cuts.begin();
+    int i = *it++, j = *it++, k = *it;
+    std::vector<int> result;
+    result.insert(result.end(), tour.begin(), tour.begin() + i);
+    result.insert(result.end(), tour.begin() + j, tour.begin() + k);
+    result.insert(result.end(), tour.begin() + i, tour.begin() + j);
+    result.insert(result.end(), tour.begin() + k, tour.end());
+    return result;
+}
+
+std::pair<std::vector<int>, double> iterated_local_search(
+    const std::vector<Point>& pts, int iterations = 200, uint32_t seed = 0) {
+    Rng rng(seed);
+    std::vector<int> best(pts.size());
+    for (size_t i = 0; i < pts.size(); i++) best[i] = static_cast<int>(i);
+    best = two_opt(best, pts);
+    double best_len = tour_length(best, pts);
+    for (int it = 0; it < iterations; it++) {
+        auto candidate = two_opt(double_bridge(best, rng), pts);
+        double length = tour_length(candidate, pts);
+        if (length < best_len) {  // 改善のみ受理
+            best = candidate;
+            best_len = length;
+        }
+    }
+    return {best, best_len};
+}
+```
+
+```rust
+use std::collections::BTreeSet;
+
+type Point = (f64, f64);
+
+// 固定シードの小さな乱数(線形合同法)で再現できるようにする
+struct Rng {
+    state: u32,
+}
+
+impl Rng {
+    fn new(seed: u32) -> Self {
+        Rng { state: seed }
+    }
+    fn next_u32(&mut self) -> u32 {
+        self.state = self.state.wrapping_mul(1664525).wrapping_add(1013904223);
+        self.state
+    }
+    fn randrange(&mut self, n: usize) -> usize {
+        (self.next_u32() % n as u32) as usize
+    }
+}
+
+fn dist(a: Point, b: Point) -> f64 {
+    (a.0 - b.0).hypot(a.1 - b.1)
+}
+
+fn tour_length(tour: &[usize], pts: &[Point]) -> f64 {
+    let n = tour.len();
+    (0..n).map(|i| dist(pts[tour[i]], pts[tour[(i + 1) % n]])).sum()
+}
+
+fn two_opt(mut tour: Vec<usize>, pts: &[Point]) -> Vec<usize> {
+    let n = tour.len();
+    let mut improved = true;
+    while improved {
+        improved = false;
+        for i in 0..n - 1 {
+            for j in i + 2..n {
+                if i == 0 && j == n - 1 {
+                    continue;
+                }
+                let (a, b) = (pts[tour[i]], pts[tour[i + 1]]);
+                let (c, d) = (pts[tour[j]], pts[tour[(j + 1) % n]]);
+                if dist(a, c) + dist(b, d) < dist(a, b) + dist(c, d) - 1e-12 {
+                    tour[i + 1..=j].reverse();
+                    improved = true;
+                }
+            }
+        }
+    }
+    tour
+}
+
+// 摂動: 4つの区間に切り、真ん中の2区間を入れ替える(double bridge)
+fn double_bridge(tour: &[usize], rng: &mut Rng) -> Vec<usize> {
+    let n = tour.len();
+    let mut cuts = BTreeSet::new();
+    while cuts.len() < 3 {
+        cuts.insert(1 + rng.randrange(n - 1));
+    }
+    let cuts: Vec<usize> = cuts.into_iter().collect();
+    let (i, j, k) = (cuts[0], cuts[1], cuts[2]);
+    [&tour[..i], &tour[j..k], &tour[i..j], &tour[k..]].concat()
+}
+
+fn iterated_local_search(pts: &[Point], iterations: usize, seed: u32) -> (Vec<usize>, f64) {
+    let mut rng = Rng::new(seed);
+    let mut best = two_opt((0..pts.len()).collect(), pts);
+    let mut best_len = tour_length(&best, pts);
+    for _ in 0..iterations {
+        let candidate = two_opt(double_bridge(&best, &mut rng), pts);
+        let length = tour_length(&candidate, pts);
+        if length < best_len {
+            // 改善のみ受理
+            best = candidate;
+            best_len = length;
+        }
+    }
+    (best, best_len)
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+static class IteratedLocalSearch
+{
+    // 固定シードの小さな乱数(線形合同法)で再現できるようにする
+    public class Rng
+    {
+        private uint _state;
+        public Rng(uint seed) { _state = seed; }
+        public uint NextU32() { return _state = _state * 1664525u + 1013904223u; }
+        public int Randrange(int n) { return (int)(NextU32() % (uint)n); }
+    }
+
+    private static double Dist((double, double) a, (double, double) b)
+    {
+        double dx = a.Item1 - b.Item1, dy = a.Item2 - b.Item2;
+        return Math.Sqrt(dx * dx + dy * dy);
+    }
+
+    public static double TourLength(List<int> tour, List<(double, double)> pts)
+    {
+        double total = 0.0;
+        int n = tour.Count;
+        for (int i = 0; i < n; i++) total += Dist(pts[tour[i]], pts[tour[(i + 1) % n]]);
+        return total;
+    }
+
+    public static List<int> TwoOpt(List<int> tourIn, List<(double, double)> pts)
+    {
+        var tour = new List<int>(tourIn);
+        int n = tour.Count;
+        bool improved = true;
+        while (improved)
+        {
+            improved = false;
+            for (int i = 0; i < n - 1; i++)
+            {
+                for (int j = i + 2; j < n; j++)
+                {
+                    if (i == 0 && j == n - 1) continue;
+                    var a = pts[tour[i]];
+                    var b = pts[tour[i + 1]];
+                    var c = pts[tour[j]];
+                    var d = pts[tour[(j + 1) % n]];
+                    if (Dist(a, c) + Dist(b, d) < Dist(a, b) + Dist(c, d) - 1e-12)
+                    {
+                        tour.Reverse(i + 1, j - i);
+                        improved = true;
+                    }
+                }
+            }
+        }
+        return tour;
+    }
+
+    // 摂動: 4つの区間に切り、真ん中の2区間を入れ替える(double bridge)
+    public static List<int> DoubleBridge(List<int> tour, Rng rng)
+    {
+        int n = tour.Count;
+        var cuts = new SortedSet<int>();
+        while (cuts.Count < 3) cuts.Add(1 + rng.Randrange(n - 1));
+        var c = new List<int>(cuts);
+        var result = new List<int>();
+        result.AddRange(tour.GetRange(0, c[0]));
+        result.AddRange(tour.GetRange(c[1], c[2] - c[1]));
+        result.AddRange(tour.GetRange(c[0], c[1] - c[0]));
+        result.AddRange(tour.GetRange(c[2], n - c[2]));
+        return result;
+    }
+
+    public static (List<int>, double) Search(
+        List<(double, double)> pts, int iterations = 200, uint seed = 0)
+    {
+        var rng = new Rng(seed);
+        var init = new List<int>();
+        for (int i = 0; i < pts.Count; i++) init.Add(i);
+        var best = TwoOpt(init, pts);
+        double bestLen = TourLength(best, pts);
+        for (int it = 0; it < iterations; it++)
+        {
+            var candidate = TwoOpt(DoubleBridge(best, rng), pts);
+            double length = TourLength(candidate, pts);
+            if (length < bestLen) // 改善のみ受理
+            {
+                best = candidate;
+                bestLen = length;
+            }
+        }
+        return (best, bestLen);
+    }
+}
+```

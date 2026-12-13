@@ -138,3 +138,180 @@ function brent(
 
 console.log(brent((x) => x ** 3 - x - 2, 1, 2)); // 1.5213797068045676
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <stdexcept>
+
+double brent(const std::function<double(double)>& f, double a, double b,
+             double tol = 1e-12, int max_iter = 100) {
+    double fa = f(a), fb = f(b);
+    if (fa * fb > 0) throw std::invalid_argument("区間が解を挟んでいません");
+    if (std::abs(fa) < std::abs(fb)) {
+        std::swap(a, b);
+        std::swap(fa, fb);
+    }
+    double c = a, fc = fa, d = c;
+    bool mflag = true;
+    for (int i = 0; i < max_iter; i++) {
+        if (fb == 0 || std::abs(b - a) < tol) return b;
+        double s;
+        if (fa != fc && fb != fc) {  // 逆2次補間
+            s = a * fb * fc / ((fa - fb) * (fa - fc)) +
+                b * fa * fc / ((fb - fa) * (fb - fc)) +
+                c * fa * fb / ((fc - fa) * (fc - fb));
+        } else {  // 割線法
+            s = b - fb * (b - a) / (fb - fa);
+        }
+        double low = std::min((3 * a + b) / 4, b);
+        double high = std::max((3 * a + b) / 4, b);
+        if (!(low < s && s < high) ||
+            (mflag && std::abs(s - b) >= std::abs(b - c) / 2) ||
+            (!mflag && std::abs(s - b) >= std::abs(c - d) / 2) ||
+            (mflag && std::abs(b - c) < tol) ||
+            (!mflag && std::abs(c - d) < tol)) {
+            s = (a + b) / 2;  // 二分法に切り替える
+            mflag = true;
+        } else {
+            mflag = false;
+        }
+        double fs = f(s);
+        d = c;
+        c = b;
+        fc = fb;
+        if (fa * fs < 0) {
+            b = s;
+            fb = fs;
+        } else {
+            a = s;
+            fa = fs;
+        }
+        if (std::abs(fa) < std::abs(fb)) {
+            std::swap(a, b);
+            std::swap(fa, fb);
+        }
+    }
+    return b;
+}
+```
+
+```rust
+fn brent<F: Fn(f64) -> f64>(
+    f: F,
+    mut a: f64,
+    mut b: f64,
+    tol: f64,
+    max_iter: usize,
+) -> Result<f64, String> {
+    let (mut fa, mut fb) = (f(a), f(b));
+    if fa * fb > 0.0 {
+        return Err("区間が解を挟んでいません".to_string());
+    }
+    if fa.abs() < fb.abs() {
+        std::mem::swap(&mut a, &mut b);
+        std::mem::swap(&mut fa, &mut fb);
+    }
+    let (mut c, mut fc) = (a, fa);
+    let mut d = c;
+    let mut mflag = true;
+    for _ in 0..max_iter {
+        if fb == 0.0 || (b - a).abs() < tol {
+            return Ok(b);
+        }
+        let mut s = if fa != fc && fb != fc {
+            // 逆2次補間
+            a * fb * fc / ((fa - fb) * (fa - fc))
+                + b * fa * fc / ((fb - fa) * (fb - fc))
+                + c * fa * fb / ((fc - fa) * (fc - fb))
+        } else {
+            // 割線法
+            b - fb * (b - a) / (fb - fa)
+        };
+        let (low, high) = {
+            let x = (3.0 * a + b) / 4.0;
+            if x < b { (x, b) } else { (b, x) }
+        };
+        if !(low < s && s < high)
+            || (mflag && (s - b).abs() >= (b - c).abs() / 2.0)
+            || (!mflag && (s - b).abs() >= (c - d).abs() / 2.0)
+            || (mflag && (b - c).abs() < tol)
+            || (!mflag && (c - d).abs() < tol)
+        {
+            s = (a + b) / 2.0; // 二分法に切り替える
+            mflag = true;
+        } else {
+            mflag = false;
+        }
+        let fs = f(s);
+        d = c;
+        c = b;
+        fc = fb;
+        if fa * fs < 0.0 {
+            b = s;
+            fb = fs;
+        } else {
+            a = s;
+            fa = fs;
+        }
+        if fa.abs() < fb.abs() {
+            std::mem::swap(&mut a, &mut b);
+            std::mem::swap(&mut fa, &mut fb);
+        }
+    }
+    Ok(b)
+}
+```
+
+```csharp
+using System;
+
+static double Brent(Func<double, double> f, double a, double b,
+    double tol = 1e-12, int maxIter = 100)
+{
+    double fa = f(a), fb = f(b);
+    if (fa * fb > 0) throw new ArgumentException("区間が解を挟んでいません");
+    if (Math.Abs(fa) < Math.Abs(fb)) (a, b, fa, fb) = (b, a, fb, fa);
+    double c = a, fc = fa, d = c;
+    bool mflag = true;
+    for (int i = 0; i < maxIter; i++)
+    {
+        if (fb == 0 || Math.Abs(b - a) < tol) return b;
+        double s;
+        if (fa != fc && fb != fc) // 逆2次補間
+        {
+            s = a * fb * fc / ((fa - fb) * (fa - fc))
+              + b * fa * fc / ((fb - fa) * (fb - fc))
+              + c * fa * fb / ((fc - fa) * (fc - fb));
+        }
+        else // 割線法
+        {
+            s = b - fb * (b - a) / (fb - fa);
+        }
+        double low = Math.Min((3 * a + b) / 4, b);
+        double high = Math.Max((3 * a + b) / 4, b);
+        if (!(low < s && s < high)
+            || (mflag && Math.Abs(s - b) >= Math.Abs(b - c) / 2)
+            || (!mflag && Math.Abs(s - b) >= Math.Abs(c - d) / 2)
+            || (mflag && Math.Abs(b - c) < tol)
+            || (!mflag && Math.Abs(c - d) < tol))
+        {
+            s = (a + b) / 2; // 二分法に切り替える
+            mflag = true;
+        }
+        else
+        {
+            mflag = false;
+        }
+        double fs = f(s);
+        d = c;
+        c = b;
+        fc = fb;
+        if (fa * fs < 0) { b = s; fb = fs; }
+        else { a = s; fa = fs; }
+        if (Math.Abs(fa) < Math.Abs(fb)) (a, b, fa, fb) = (b, a, fb, fa);
+    }
+    return b;
+}
+```

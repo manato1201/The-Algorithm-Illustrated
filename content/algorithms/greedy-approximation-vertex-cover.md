@@ -92,3 +92,79 @@ const cover = greedyVertexCover(edges);
 console.log(cover); // Set(4) {2, 3, 4, 5} (最適解 {2, 4} の2倍に相当)
 console.assert(isVertexCover(edges, cover));
 ```
+
+```cpp
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+std::unordered_set<int> greedy_vertex_cover(
+    const std::vector<std::pair<int, int>>& edges) {
+    std::unordered_set<int> cover;
+    for (const auto& [u, v] : edges) {
+        // どちらかの端点が既に被覆済みなら、この辺はすでに被覆されている
+        if (cover.count(u) || cover.count(v)) continue;
+        cover.insert(u);
+        cover.insert(v);
+    }
+    return cover;
+}
+
+// 全ての辺が被覆されているかを検証するヘルパー
+bool is_vertex_cover(const std::vector<std::pair<int, int>>& edges,
+                     const std::unordered_set<int>& cover) {
+    for (const auto& [u, v] : edges) {
+        if (!cover.count(u) && !cover.count(v)) return false;
+    }
+    return true;
+}
+```
+
+```rust
+use std::collections::HashSet;
+
+fn greedy_vertex_cover(edges: &[(i64, i64)]) -> HashSet<i64> {
+    let mut cover = HashSet::new();
+    for &(u, v) in edges {
+        // どちらかの端点が既に被覆済みなら、この辺はすでに被覆されている
+        if cover.contains(&u) || cover.contains(&v) {
+            continue;
+        }
+        cover.insert(u);
+        cover.insert(v);
+    }
+    cover
+}
+
+// 全ての辺が被覆されているかを検証するヘルパー
+fn is_vertex_cover(edges: &[(i64, i64)], cover: &HashSet<i64>) -> bool {
+    edges.iter().all(|&(u, v)| cover.contains(&u) || cover.contains(&v))
+}
+```
+
+```csharp
+using System.Collections.Generic;
+
+static HashSet<int> GreedyVertexCover(List<(int u, int v)> edges)
+{
+    var cover = new HashSet<int>();
+    foreach (var (u, v) in edges)
+    {
+        // どちらかの端点が既に被覆済みなら、この辺はすでに被覆されている
+        if (cover.Contains(u) || cover.Contains(v)) continue;
+        cover.Add(u);
+        cover.Add(v);
+    }
+    return cover;
+}
+
+// 全ての辺が被覆されているかを検証するヘルパー
+static bool IsVertexCover(List<(int u, int v)> edges, HashSet<int> cover)
+{
+    foreach (var (u, v) in edges)
+    {
+        if (!cover.Contains(u) && !cover.Contains(v)) return false;
+    }
+    return true;
+}
+```

@@ -100,3 +100,96 @@ console.log(
     .join(" "),
 );
 ```
+
+```cpp
+#include <cstdlib>
+#include <utility>
+#include <vector>
+
+// 誤差項errの整数の加減算だけで2点を結ぶピクセル列を返す
+std::vector<std::pair<int, int>> bresenham(int x0, int y0, int x1, int y1) {
+    std::vector<std::pair<int, int>> points;
+    int dx = std::abs(x1 - x0);
+    int dy = -std::abs(y1 - y0);
+    int sx = x0 < x1 ? 1 : -1;
+    int sy = y0 < y1 ? 1 : -1;
+    int err = dx + dy;  // 誤差項(整数)
+    while (true) {
+        points.push_back({x0, y0});
+        if (x0 == x1 && y0 == y1) break;
+        int e2 = 2 * err;
+        if (e2 >= dy) {  // xを進める
+            err += dy;
+            x0 += sx;
+        }
+        if (e2 <= dx) {  // yを進める
+            err += dx;
+            y0 += sy;
+        }
+    }
+    return points;
+}
+```
+
+```rust
+// 誤差項errの整数の加減算だけで2点を結ぶピクセル列を返す
+fn bresenham(mut x0: i32, mut y0: i32, x1: i32, y1: i32) -> Vec<(i32, i32)> {
+    let mut points = Vec::new();
+    let dx = (x1 - x0).abs();
+    let dy = -(y1 - y0).abs();
+    let sx = if x0 < x1 { 1 } else { -1 };
+    let sy = if y0 < y1 { 1 } else { -1 };
+    let mut err = dx + dy; // 誤差項(整数)
+    loop {
+        points.push((x0, y0));
+        if x0 == x1 && y0 == y1 {
+            break;
+        }
+        let e2 = 2 * err;
+        if e2 >= dy {
+            // xを進める
+            err += dy;
+            x0 += sx;
+        }
+        if e2 <= dx {
+            // yを進める
+            err += dx;
+            y0 += sy;
+        }
+    }
+    points
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// 誤差項errの整数の加減算だけで2点を結ぶピクセル列を返す
+static List<(int, int)> Bresenham(int x0, int y0, int x1, int y1)
+{
+    var points = new List<(int, int)>();
+    int dx = Math.Abs(x1 - x0);
+    int dy = -Math.Abs(y1 - y0);
+    int sx = x0 < x1 ? 1 : -1;
+    int sy = y0 < y1 ? 1 : -1;
+    int err = dx + dy; // 誤差項(整数)
+    while (true)
+    {
+        points.Add((x0, y0));
+        if (x0 == x1 && y0 == y1) break;
+        int e2 = 2 * err;
+        if (e2 >= dy) // xを進める
+        {
+            err += dy;
+            x0 += sx;
+        }
+        if (e2 <= dx) // yを進める
+        {
+            err += dx;
+            y0 += sy;
+        }
+    }
+    return points;
+}
+```

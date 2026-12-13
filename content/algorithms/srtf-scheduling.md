@@ -116,3 +116,146 @@ function srtfSchedule(processes: Proc[], horizon: number): (string | null)[] {
   return timeline;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <optional>
+#include <queue>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+struct Process {
+    std::string id;
+    int arrival;
+    int burst;
+};
+
+// 1単位時間ごとの実行プロセスIDのタイムラインを返す(空きはnullopt)
+std::vector<std::optional<std::string>> srtf_schedule(
+    std::vector<Process> processes, int horizon) {
+    std::unordered_map<std::string, int> remaining;
+    for (const auto& p : processes) remaining[p.id] = p.burst;
+    std::stable_sort(processes.begin(), processes.end(),
+                     [](const Process& a, const Process& b) {
+                         return a.arrival < b.arrival;
+                     });
+    // (残り実行時間, プロセスID)の最小ヒープ。同点はIDの辞書順
+    using P = std::pair<int, std::string>;
+    std::priority_queue<P, std::vector<P>, std::greater<P>> heap;
+    std::vector<std::optional<std::string>> timeline;
+    size_t idx = 0;
+
+    for (int now = 0; now < horizon; now++) {
+        while (idx < processes.size() && processes[idx].arrival <= now) {
+            const std::string& pid = processes[idx].id;
+            heap.push({remaining[pid], pid});
+            idx += 1;
+        }
+        if (heap.empty()) {
+            timeline.push_back(std::nullopt);
+            continue;
+        }
+        auto [rem, pid] = heap.top();
+        (void)rem;
+        heap.pop();
+        if (remaining[pid] <= 0) continue;
+        remaining[pid] -= 1;
+        timeline.push_back(pid);
+        if (remaining[pid] > 0) heap.push({remaining[pid], pid});
+    }
+    return timeline;
+}
+```
+
+```rust
+use std::cmp::Reverse;
+use std::collections::{BinaryHeap, HashMap};
+
+pub struct Process {
+    pub id: String,
+    pub arrival: i32,
+    pub burst: i32,
+}
+
+// 1単位時間ごとの実行プロセスIDのタイムラインを返す(空きはNone)
+fn srtf_schedule(processes: &[Process], horizon: i32) -> Vec<Option<String>> {
+    let mut remaining: HashMap<String, i32> =
+        processes.iter().map(|p| (p.id.clone(), p.burst)).collect();
+    let mut by_arrival: Vec<&Process> = processes.iter().collect();
+    by_arrival.sort_by_key(|p| p.arrival); // 安定ソート
+    // (残り実行時間, プロセスID)の最小ヒープ。同点はIDの辞書順
+    let mut heap: BinaryHeap<Reverse<(i32, String)>> = BinaryHeap::new();
+    let mut timeline: Vec<Option<String>> = Vec::new();
+    let mut idx = 0;
+
+    for now in 0..horizon {
+        while idx < by_arrival.len() && by_arrival[idx].arrival <= now {
+            let pid = by_arrival[idx].id.clone();
+            heap.push(Reverse((remaining[&pid], pid)));
+            idx += 1;
+        }
+        if heap.is_empty() {
+            timeline.push(None);
+            continue;
+        }
+        let Reverse((_, pid)) = heap.pop().unwrap();
+        if remaining[&pid] <= 0 {
+            continue;
+        }
+        *remaining.get_mut(&pid).unwrap() -= 1;
+        timeline.push(Some(pid.clone()));
+        if remaining[&pid] > 0 {
+            heap.push(Reverse((remaining[&pid], pid)));
+        }
+    }
+    timeline
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+class Proc
+{
+    public string Id;
+    public int Arrival;
+    public int Burst;
+    public Proc(string id, int arrival, int burst) { Id = id; Arrival = arrival; Burst = burst; }
+}
+
+// 1単位時間ごとの実行プロセスIDのタイムラインを返す(空きはnull)
+static List<string?> SrtfSchedule(List<Proc> processes, int horizon)
+{
+    var remaining = processes.ToDictionary(p => p.Id, p => p.Burst);
+    var byArrival = processes.OrderBy(p => p.Arrival).ToList(); // 安定ソート
+    // (残り実行時間, プロセスID)の最小ヒープ。同点はIDの辞書順
+    var heap = new PriorityQueue<string, (int, string)>();
+    var timeline = new List<string?>();
+    int idx = 0;
+
+    for (int now = 0; now < horizon; now++)
+    {
+        while (idx < byArrival.Count && byArrival[idx].Arrival <= now)
+        {
+            string pid = byArrival[idx].Id;
+            heap.Enqueue(pid, (remaining[pid], pid));
+            idx += 1;
+        }
+        if (heap.Count == 0)
+        {
+            timeline.Add(null);
+            continue;
+        }
+        string next = heap.Dequeue();
+        if (remaining[next] <= 0) continue;
+        remaining[next] -= 1;
+        timeline.Add(next);
+        if (remaining[next] > 0) heap.Enqueue(next, (remaining[next], next));
+    }
+    return timeline;
+}
+```

@@ -147,3 +147,222 @@ function pathToSegments(path: State[]): Array<[State, number, number]> {
   return segments;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <string>
+#include <tuple>
+#include <unordered_map>
+#include <vector>
+
+// 遺伝子間領域・エクソン・イントロンの3状態
+static const std::vector<std::string> STATES = {"intergenic", "exon", "intron"};
+
+static double log_prob(double x) {
+    return x > 0 ? std::log(x) : -std::numeric_limits<double>::infinity();
+}
+
+// ビタビ法で、観測された塩基配列を生成した最も尤もらしい隠れ状態の系列を求める
+std::vector<std::string> viterbi_gene_prediction(
+    const std::string& sequence,
+    const std::unordered_map<std::string, std::unordered_map<char, double>>& emission,
+    const std::unordered_map<std::string, std::unordered_map<std::string, double>>& transition,
+    const std::unordered_map<std::string, double>& start_prob) {
+    int n = static_cast<int>(sequence.size());
+    if (n == 0) return {};
+    const double neg_inf = -std::numeric_limits<double>::infinity();
+    std::vector<std::unordered_map<std::string, double>> dp(n);
+    std::vector<std::unordered_map<std::string, std::string>> backptr(n);
+
+    for (const auto& s : STATES)
+        dp[0][s] = log_prob(start_prob.at(s)) + log_prob(emission.at(s).at(sequence[0]));
+
+    for (int i = 1; i < n; i++) {
+        for (const auto& s : STATES) {
+            double best_score = neg_inf;
+            std::string best_prev = STATES[0];
+            for (const auto& prev : STATES) {
+                double score = dp[i - 1][prev] + log_prob(transition.at(prev).at(s));
+                if (score > best_score) {
+                    best_score = score;
+                    best_prev = prev;
+                }
+            }
+            dp[i][s] = best_score + log_prob(emission.at(s).at(sequence[i]));
+            backptr[i][s] = best_prev;
+        }
+    }
+
+    std::string last_state = STATES[0];
+    for (const auto& s : STATES)
+        if (dp[n - 1][s] > dp[n - 1][last_state]) last_state = s;
+    std::vector<std::string> path = {last_state};
+    for (int i = n - 1; i > 0; i--) path.push_back(backptr[i][path.back()]);
+    std::reverse(path.begin(), path.end());
+    return path;
+}
+
+// 状態列を(状態名, 開始位置, 終了位置)の区間リストに変換する
+std::vector<std::tuple<std::string, int, int>> path_to_segments(
+    const std::vector<std::string>& path) {
+    std::vector<std::tuple<std::string, int, int>> segments;
+    int start = 0;
+    for (int i = 1; i <= static_cast<int>(path.size()); i++) {
+        if (i == static_cast<int>(path.size()) || path[i] != path[start]) {
+            segments.emplace_back(path[start], start, i - 1);
+            start = i;
+        }
+    }
+    return segments;
+}
+```
+
+```rust
+use std::collections::HashMap;
+
+// 遺伝子間領域・エクソン・イントロンの3状態
+const STATES: [&str; 3] = ["intergenic", "exon", "intron"];
+
+fn log_prob(x: f64) -> f64 {
+    if x > 0.0 { x.ln() } else { f64::NEG_INFINITY }
+}
+
+// ビタビ法で、観測された塩基配列を生成した最も尤もらしい隠れ状態の系列を求める
+fn viterbi_gene_prediction(
+    sequence: &str,
+    emission: &HashMap<String, HashMap<char, f64>>,
+    transition: &HashMap<String, HashMap<String, f64>>,
+    start_prob: &HashMap<String, f64>,
+) -> Vec<String> {
+    let seq: Vec<char> = sequence.chars().collect();
+    let n = seq.len();
+    if n == 0 {
+        return Vec::new();
+    }
+    let mut dp: Vec<HashMap<&str, f64>> = vec![HashMap::new(); n];
+    let mut backptr: Vec<HashMap<&str, &str>> = vec![HashMap::new(); n];
+
+    for s in STATES {
+        dp[0].insert(s, log_prob(start_prob[s]) + log_prob(emission[s][&seq[0]]));
+    }
+
+    for i in 1..n {
+        for s in STATES {
+            let mut best_score = f64::NEG_INFINITY;
+            let mut best_prev = STATES[0];
+            for prev in STATES {
+                let score = dp[i - 1][prev] + log_prob(transition[prev][s]);
+                if score > best_score {
+                    best_score = score;
+                    best_prev = prev;
+                }
+            }
+            dp[i].insert(s, best_score + log_prob(emission[s][&seq[i]]));
+            backptr[i].insert(s, best_prev);
+        }
+    }
+
+    let mut last_state = STATES[0];
+    for s in STATES {
+        if dp[n - 1][s] > dp[n - 1][last_state] {
+            last_state = s;
+        }
+    }
+    let mut path = vec![last_state];
+    for i in (1..n).rev() {
+        path.push(backptr[i][path[path.len() - 1]]);
+    }
+    path.reverse();
+    path.iter().map(|s| s.to_string()).collect()
+}
+
+// 状態列を(状態名, 開始位置, 終了位置)の区間リストに変換する
+fn path_to_segments(path: &[String]) -> Vec<(String, usize, usize)> {
+    let mut segments = Vec::new();
+    let mut start = 0;
+    for i in 1..=path.len() {
+        if i == path.len() || path[i] != path[start] {
+            segments.push((path[start].clone(), start, i - 1));
+            start = i;
+        }
+    }
+    segments
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// 遺伝子間領域・エクソン・イントロンの3状態
+static readonly string[] States = { "intergenic", "exon", "intron" };
+
+static double LogProb(double x) => x > 0 ? Math.Log(x) : double.NegativeInfinity;
+
+// ビタビ法で、観測された塩基配列を生成した最も尤もらしい隠れ状態の系列を求める
+static List<string> ViterbiGenePrediction(
+    string sequence,
+    Dictionary<string, Dictionary<char, double>> emission,
+    Dictionary<string, Dictionary<string, double>> transition,
+    Dictionary<string, double> startProb)
+{
+    int n = sequence.Length;
+    if (n == 0) return new List<string>();
+    var dp = new List<Dictionary<string, double>>();
+    var backptr = new List<Dictionary<string, string>>();
+    for (int i = 0; i < n; i++)
+    {
+        dp.Add(new Dictionary<string, double>());
+        backptr.Add(new Dictionary<string, string>());
+    }
+
+    foreach (var s in States)
+        dp[0][s] = LogProb(startProb[s]) + LogProb(emission[s][sequence[0]]);
+
+    for (int i = 1; i < n; i++)
+    {
+        foreach (var s in States)
+        {
+            double bestScore = double.NegativeInfinity;
+            string bestPrev = States[0];
+            foreach (var prev in States)
+            {
+                double score = dp[i - 1][prev] + LogProb(transition[prev][s]);
+                if (score > bestScore)
+                {
+                    bestScore = score;
+                    bestPrev = prev;
+                }
+            }
+            dp[i][s] = bestScore + LogProb(emission[s][sequence[i]]);
+            backptr[i][s] = bestPrev;
+        }
+    }
+
+    string lastState = States[0];
+    foreach (var s in States)
+        if (dp[n - 1][s] > dp[n - 1][lastState]) lastState = s;
+    var path = new List<string> { lastState };
+    for (int i = n - 1; i > 0; i--) path.Add(backptr[i][path[path.Count - 1]]);
+    path.Reverse();
+    return path;
+}
+
+// 状態列を(状態名, 開始位置, 終了位置)の区間リストに変換する
+static List<(string, int, int)> PathToSegments(List<string> path)
+{
+    var segments = new List<(string, int, int)>();
+    int start = 0;
+    for (int i = 1; i <= path.Count; i++)
+    {
+        if (i == path.Count || path[i] != path[start])
+        {
+            segments.Add((path[start], start, i - 1));
+            start = i;
+        }
+    }
+    return segments;
+}
+```

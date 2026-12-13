@@ -124,3 +124,164 @@ function mcnaughtonSchedule(
   return { makespan, segments };
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <string>
+#include <utility>
+#include <vector>
+
+struct Task {
+    std::string name;
+    double duration;
+};
+
+struct Segment {
+    std::string task;
+    int machine;
+    double start;
+    double end;
+};
+
+// m台の同一機械上でプリエンプションを許した最小メイクスパンスケジュールを構築する
+// 戻り値: (最小メイクスパンT, 各機械への割り当てセグメントのリスト)
+std::pair<double, std::vector<Segment>> mcnaughton_schedule(
+    const std::vector<Task>& tasks, int m) {
+    double total = 0.0;
+    double max_single = 0.0;
+    for (const auto& t : tasks) {
+        total += t.duration;
+        max_single = std::max(max_single, t.duration);
+    }
+    double makespan = std::max(max_single, total / m);
+
+    std::vector<Segment> segments;
+    int machine = 0;
+    double cursor = 0.0;  // 現在の機械上での書き込み位置
+
+    for (const auto& task : tasks) {
+        double remaining = task.duration;
+        while (remaining > 0) {
+            double space = makespan - cursor;
+            double chunk = std::min(space, remaining);
+            if (chunk > 0) {
+                segments.push_back({task.name, machine, cursor, cursor + chunk});
+            }
+            cursor += chunk;
+            remaining -= chunk;
+            if (cursor >= makespan && remaining > 1e-9) {
+                machine += 1;
+                cursor = 0.0;
+            }
+        }
+    }
+    return {makespan, segments};
+}
+```
+
+```rust
+pub struct Task {
+    pub name: String,
+    pub duration: f64,
+}
+
+pub struct Segment {
+    pub task: String,
+    pub machine: usize,
+    pub start: f64,
+    pub end: f64,
+}
+
+// m台の同一機械上でプリエンプションを許した最小メイクスパンスケジュールを構築する
+// 戻り値: (最小メイクスパンT, 各機械への割り当てセグメントのリスト)
+fn mcnaughton_schedule(tasks: &[Task], m: usize) -> (f64, Vec<Segment>) {
+    let total: f64 = tasks.iter().map(|t| t.duration).sum();
+    let max_single = tasks.iter().map(|t| t.duration).fold(0.0, f64::max);
+    let makespan = max_single.max(total / m as f64);
+
+    let mut segments: Vec<Segment> = Vec::new();
+    let mut machine = 0usize;
+    let mut cursor = 0.0; // 現在の機械上での書き込み位置
+
+    for task in tasks {
+        let mut remaining = task.duration;
+        while remaining > 0.0 {
+            let space = makespan - cursor;
+            let chunk = space.min(remaining);
+            if chunk > 0.0 {
+                segments.push(Segment {
+                    task: task.name.clone(),
+                    machine,
+                    start: cursor,
+                    end: cursor + chunk,
+                });
+            }
+            cursor += chunk;
+            remaining -= chunk;
+            if cursor >= makespan && remaining > 1e-9 {
+                machine += 1;
+                cursor = 0.0;
+            }
+        }
+    }
+    (makespan, segments)
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+class Task
+{
+    public string Name;
+    public double Duration;
+    public Task(string name, double duration) { Name = name; Duration = duration; }
+}
+
+class Segment
+{
+    public string Task;
+    public int Machine;
+    public double Start;
+    public double End;
+    public Segment(string task, int machine, double start, double end)
+    {
+        Task = task; Machine = machine; Start = start; End = end;
+    }
+}
+
+// m台の同一機械上でプリエンプションを許した最小メイクスパンスケジュールを構築する
+// 戻り値: (最小メイクスパンT, 各機械への割り当てセグメントのリスト)
+static (double Makespan, List<Segment> Segments) McNaughtonSchedule(List<Task> tasks, int m)
+{
+    double total = tasks.Sum(t => t.Duration);
+    double maxSingle = tasks.Count == 0 ? 0.0 : tasks.Max(t => t.Duration);
+    double makespan = Math.Max(maxSingle, total / m);
+
+    var segments = new List<Segment>();
+    int machine = 0;
+    double cursor = 0.0; // 現在の機械上での書き込み位置
+
+    foreach (var task in tasks)
+    {
+        double remaining = task.Duration;
+        while (remaining > 0)
+        {
+            double space = makespan - cursor;
+            double chunk = Math.Min(space, remaining);
+            if (chunk > 0)
+                segments.Add(new Segment(task.Name, machine, cursor, cursor + chunk));
+            cursor += chunk;
+            remaining -= chunk;
+            if (cursor >= makespan && remaining > 1e-9)
+            {
+                machine += 1;
+                cursor = 0.0;
+            }
+        }
+    }
+    return (makespan, segments);
+}
+```

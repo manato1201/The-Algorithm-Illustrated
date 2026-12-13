@@ -103,3 +103,121 @@ function morphWavetables(
   return out;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+const double PI = 3.14159265358979323846;
+
+std::vector<double> make_sine_table(int n = 2048) {
+    std::vector<double> table;
+    for (int k = 0; k < n; k++) table.push_back(std::sin(2 * PI * k / n));
+    return table;
+}
+
+std::vector<double> wavetable_oscillator(
+    const std::vector<double>& table, double frequency, double duration,
+    int sample_rate = 44100) {
+    int n = static_cast<int>(table.size());
+    double increment = frequency * n / sample_rate;
+    double phase = 0.0;
+    std::vector<double> output;
+    int total_samples = static_cast<int>(sample_rate * duration);
+    for (int s = 0; s < total_samples; s++) {
+        int i0 = static_cast<int>(phase);
+        double frac = phase - i0;
+        int i1 = (i0 + 1) % n;
+        output.push_back(table[i0] * (1 - frac) + table[i1] * frac);  // 線形補間
+        phase += increment;
+        if (phase >= n) phase -= n;
+    }
+    return output;
+}
+
+// mix=0でtable_a、mix=1でtable_bになるようテーブル間を線形補間する
+std::vector<double> morph_wavetables(
+    const std::vector<double>& table_a, const std::vector<double>& table_b, double mix) {
+    std::vector<double> out;
+    size_t n = std::min(table_a.size(), table_b.size());
+    for (size_t i = 0; i < n; i++)
+        out.push_back(table_a[i] * (1 - mix) + table_b[i] * mix);
+    return out;
+}
+```
+
+```rust
+use std::f64::consts::PI;
+
+fn make_sine_table(n: usize) -> Vec<f64> {
+    (0..n).map(|k| (2.0 * PI * k as f64 / n as f64).sin()).collect()
+}
+
+fn wavetable_oscillator(
+    table: &[f64], frequency: f64, duration: f64, sample_rate: i32,
+) -> Vec<f64> {
+    let n = table.len();
+    let increment = frequency * n as f64 / sample_rate as f64;
+    let mut phase = 0.0;
+    let total_samples = (sample_rate as f64 * duration) as usize;
+    let mut output = Vec::new();
+    for _ in 0..total_samples {
+        let i0 = phase as usize;
+        let frac = phase - i0 as f64;
+        let i1 = (i0 + 1) % n;
+        output.push(table[i0] * (1.0 - frac) + table[i1] * frac); // 線形補間
+        phase += increment;
+        if phase >= n as f64 { phase -= n as f64; }
+    }
+    output
+}
+
+// mix=0でtable_a、mix=1でtable_bになるようテーブル間を線形補間する
+fn morph_wavetables(table_a: &[f64], table_b: &[f64], mix: f64) -> Vec<f64> {
+    table_a.iter().zip(table_b)
+        .map(|(a, b)| a * (1.0 - mix) + b * mix).collect()
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+static List<double> MakeSineTable(int n = 2048)
+{
+    var table = new List<double>();
+    for (int k = 0; k < n; k++) table.Add(Math.Sin(2 * Math.PI * k / n));
+    return table;
+}
+
+static List<double> WavetableOscillator(
+    List<double> table, double frequency, double duration, int sampleRate = 44100)
+{
+    int n = table.Count;
+    double increment = frequency * n / sampleRate;
+    double phase = 0.0;
+    var output = new List<double>();
+    int totalSamples = (int)(sampleRate * duration);
+    for (int s = 0; s < totalSamples; s++)
+    {
+        int i0 = (int)phase;
+        double frac = phase - i0;
+        int i1 = (i0 + 1) % n;
+        output.Add(table[i0] * (1 - frac) + table[i1] * frac); // 線形補間
+        phase += increment;
+        if (phase >= n) phase -= n;
+    }
+    return output;
+}
+
+// mix=0でtable_a、mix=1でtable_bになるようテーブル間を線形補間する
+static List<double> MorphWavetables(List<double> tableA, List<double> tableB, double mix)
+{
+    var outList = new List<double>();
+    int n = Math.Min(tableA.Count, tableB.Count);
+    for (int i = 0; i < n; i++)
+        outList.Add(tableA[i] * (1 - mix) + tableB[i] * mix);
+    return outList;
+}
+```

@@ -166,3 +166,240 @@ function lassoFit(
   return w;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <utility>
+#include <vector>
+
+// ガウスの消去法でAx=bを解く(正則行列を仮定)
+std::vector<double> solveLinearSystem(std::vector<std::vector<double>> A,
+                                      std::vector<double> b) {
+    int n = (int)A.size();
+    std::vector<std::vector<double>> M(n, std::vector<double>(n + 1));
+    for (int i = 0; i < n; i++) {
+        for (int j = 0; j < n; j++) M[i][j] = A[i][j];
+        M[i][n] = b[i];
+    }
+    for (int col = 0; col < n; col++) {
+        int pivot = col;
+        for (int r = col + 1; r < n; r++)
+            if (std::fabs(M[r][col]) > std::fabs(M[pivot][col])) pivot = r;
+        std::swap(M[col], M[pivot]);
+        double pivVal = M[col][col];
+        for (int j = col; j <= n; j++) M[col][j] /= pivVal;
+        for (int r = 0; r < n; r++)
+            if (r != col) {
+                double factor = M[r][col];
+                for (int j = col; j <= n; j++) M[r][j] -= factor * M[col][j];
+            }
+    }
+    std::vector<double> x(n);
+    for (int i = 0; i < n; i++) x[i] = M[i][n];
+    return x;
+}
+
+// 正規方程式 (X^T X + λI) w = X^T y を解く。Xの先頭列は切片用の1で構成する
+std::vector<double> ridgeFit(const std::vector<std::vector<double>>& X,
+                             const std::vector<double>& y, double lam = 1.0) {
+    int n = (int)X.size(), d = (int)X[0].size();
+    std::vector<std::vector<double>> XtX(d, std::vector<double>(d, 0.0));
+    for (int i = 0; i < d; i++)
+        for (int j = 0; j < d; j++)
+            for (int k = 0; k < n; k++) XtX[i][j] += X[k][i] * X[k][j];
+    for (int i = 1; i < d; i++) XtX[i][i] += lam;  // 切片には正則化をかけない
+    std::vector<double> Xty(d, 0.0);
+    for (int i = 0; i < d; i++)
+        for (int k = 0; k < n; k++) Xty[i] += X[k][i] * y[k];
+    return solveLinearSystem(XtX, Xty);
+}
+
+double softThreshold(double z, double gamma) {
+    if (z > gamma) return z - gamma;
+    if (z < -gamma) return z + gamma;
+    return 0.0;
+}
+
+// 座標降下法でLasso回帰を学習する。Xの各列(特徴量)は標準化済みと仮定する
+std::vector<double> lassoFit(const std::vector<std::vector<double>>& X,
+                             const std::vector<double>& y, double lam = 1.0,
+                             int iterations = 1000) {
+    int n = (int)X.size(), d = (int)X[0].size();
+    std::vector<double> w(d, 0.0), colSq(d, 0.0);
+    for (int j = 0; j < d; j++)
+        for (int k = 0; k < n; k++) colSq[j] += X[k][j] * X[k][j];
+    for (int iter = 0; iter < iterations; iter++)
+        for (int j = 0; j < d; j++) {
+            double rho = 0;
+            for (int k = 0; k < n; k++) {
+                double pred = 0;
+                for (int m = 0; m < d; m++)
+                    if (m != j) pred += w[m] * X[k][m];
+                rho += X[k][j] * (y[k] - pred);
+            }
+            if (colSq[j] <= 0) w[j] = 0.0;
+            else if (j == 0) w[j] = rho / colSq[j];  // 切片項は正則化しない
+            else w[j] = softThreshold(rho, lam) / colSq[j];
+        }
+    return w;
+}
+```
+
+```rust
+// ガウスの消去法でAx=bを解く(正則行列を仮定)
+fn solve_linear_system(a: &[Vec<f64>], b: &[f64]) -> Vec<f64> {
+    let n = a.len();
+    let mut m: Vec<Vec<f64>> = (0..n)
+        .map(|i| { let mut row = a[i].clone(); row.push(b[i]); row })
+        .collect();
+    for col in 0..n {
+        let mut pivot = col;
+        for r in col + 1..n {
+            if m[r][col].abs() > m[pivot][col].abs() { pivot = r; }
+        }
+        m.swap(col, pivot);
+        let piv_val = m[col][col];
+        for j in col..=n { m[col][j] /= piv_val; }
+        for r in 0..n {
+            if r != col {
+                let factor = m[r][col];
+                for j in col..=n { m[r][j] -= factor * m[col][j]; }
+            }
+        }
+    }
+    (0..n).map(|i| m[i][n]).collect()
+}
+
+// 正規方程式 (X^T X + λI) w = X^T y を解く。Xの先頭列は切片用の1で構成する
+fn ridge_fit(x: &[Vec<f64>], y: &[f64], lam: f64) -> Vec<f64> {
+    let (n, d) = (x.len(), x[0].len());
+    let mut xtx = vec![vec![0.0; d]; d];
+    for i in 0..d {
+        for j in 0..d {
+            for k in 0..n { xtx[i][j] += x[k][i] * x[k][j]; }
+        }
+    }
+    for i in 1..d { xtx[i][i] += lam; } // 切片には正則化をかけない
+    let mut xty = vec![0.0; d];
+    for i in 0..d {
+        for k in 0..n { xty[i] += x[k][i] * y[k]; }
+    }
+    solve_linear_system(&xtx, &xty)
+}
+
+fn soft_threshold(z: f64, gamma: f64) -> f64 {
+    if z > gamma { z - gamma } else if z < -gamma { z + gamma } else { 0.0 }
+}
+
+// 座標降下法でLasso回帰を学習する。Xの各列(特徴量)は標準化済みと仮定する
+fn lasso_fit(x: &[Vec<f64>], y: &[f64], lam: f64, iterations: usize) -> Vec<f64> {
+    let (n, d) = (x.len(), x[0].len());
+    let mut w = vec![0.0; d];
+    let mut col_sq = vec![0.0; d];
+    for j in 0..d {
+        for k in 0..n { col_sq[j] += x[k][j] * x[k][j]; }
+    }
+    for _ in 0..iterations {
+        for j in 0..d {
+            let mut rho = 0.0;
+            for k in 0..n {
+                let mut pred = 0.0;
+                for m in 0..d {
+                    if m != j { pred += w[m] * x[k][m]; }
+                }
+                rho += x[k][j] * (y[k] - pred);
+            }
+            w[j] = if col_sq[j] <= 0.0 { 0.0 }
+                   else if j == 0 { rho / col_sq[j] } // 切片項は正則化しない
+                   else { soft_threshold(rho, lam) / col_sq[j] };
+        }
+    }
+    w
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+static class RidgeLassoRegularization
+{
+    // ガウスの消去法でAx=bを解く(正則行列を仮定)
+    static List<double> SolveLinearSystem(List<List<double>> A, List<double> b)
+    {
+        int n = A.Count;
+        var M = new List<List<double>>();
+        for (int i = 0; i < n; i++) M.Add(new List<double>(A[i]) { b[i] });
+        for (int col = 0; col < n; col++)
+        {
+            int pivot = col;
+            for (int r = col + 1; r < n; r++)
+                if (Math.Abs(M[r][col]) > Math.Abs(M[pivot][col])) pivot = r;
+            (M[col], M[pivot]) = (M[pivot], M[col]);
+            double pivVal = M[col][col];
+            for (int j = col; j <= n; j++) M[col][j] /= pivVal;
+            for (int r = 0; r < n; r++)
+                if (r != col)
+                {
+                    double factor = M[r][col];
+                    for (int j = col; j <= n; j++) M[r][j] -= factor * M[col][j];
+                }
+        }
+        var x = new List<double>();
+        for (int i = 0; i < n; i++) x.Add(M[i][n]);
+        return x;
+    }
+
+    // 正規方程式 (X^T X + λI) w = X^T y を解く。Xの先頭列は切片用の1で構成する
+    public static List<double> RidgeFit(
+        List<List<double>> X, List<double> y, double lam = 1.0)
+    {
+        int n = X.Count, d = X[0].Count;
+        var XtX = new List<List<double>>();
+        for (int i = 0; i < d; i++) XtX.Add(new List<double>(new double[d]));
+        for (int i = 0; i < d; i++)
+            for (int j = 0; j < d; j++)
+                for (int k = 0; k < n; k++) XtX[i][j] += X[k][i] * X[k][j];
+        for (int i = 1; i < d; i++) XtX[i][i] += lam; // 切片には正則化をかけない
+        var Xty = new List<double>(new double[d]);
+        for (int i = 0; i < d; i++)
+            for (int k = 0; k < n; k++) Xty[i] += X[k][i] * y[k];
+        return SolveLinearSystem(XtX, Xty);
+    }
+
+    static double SoftThreshold(double z, double gamma)
+    {
+        if (z > gamma) return z - gamma;
+        if (z < -gamma) return z + gamma;
+        return 0.0;
+    }
+
+    // 座標降下法でLasso回帰を学習する。Xの各列(特徴量)は標準化済みと仮定する
+    public static List<double> LassoFit(
+        List<List<double>> X, List<double> y, double lam = 1.0, int iterations = 1000)
+    {
+        int n = X.Count, d = X[0].Count;
+        var w = new double[d];
+        var colSq = new double[d];
+        for (int j = 0; j < d; j++)
+            for (int k = 0; k < n; k++) colSq[j] += X[k][j] * X[k][j];
+        for (int iter = 0; iter < iterations; iter++)
+            for (int j = 0; j < d; j++)
+            {
+                double rho = 0;
+                for (int k = 0; k < n; k++)
+                {
+                    double pred = 0;
+                    for (int m = 0; m < d; m++)
+                        if (m != j) pred += w[m] * X[k][m];
+                    rho += X[k][j] * (y[k] - pred);
+                }
+                if (colSq[j] <= 0) w[j] = 0.0;
+                else if (j == 0) w[j] = rho / colSq[j]; // 切片項は正則化しない
+                else w[j] = SoftThreshold(rho, lam) / colSq[j];
+            }
+        return new List<double>(w);
+    }
+}
+```

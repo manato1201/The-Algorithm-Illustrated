@@ -78,3 +78,98 @@ class Barrier {
   }
 }
 ```
+
+```cpp
+#include <condition_variable>
+#include <mutex>
+
+class Barrier {
+public:
+    explicit Barrier(int parties) : parties_(parties) {}
+
+    void wait() {
+        std::unique_lock<std::mutex> lock(mutex_);
+        int gen = generation_;
+        if (++count_ == parties_) {
+            // 最後の到達者: 全員を解放し、次の世代へ進める
+            count_ = 0;
+            ++generation_;
+            cond_.notify_all();
+        } else {
+            cond_.wait(lock, [&] { return gen != generation_; });
+        }
+    }
+
+private:
+    int parties_;
+    int count_ = 0;
+    int generation_ = 0;
+    std::mutex mutex_;
+    std::condition_variable cond_;
+};
+```
+
+```rust
+use std::sync::{Condvar, Mutex};
+
+struct Barrier {
+    parties: usize,
+    state: Mutex<(usize, usize)>, // (到達数, 世代)
+    cond: Condvar,
+}
+
+impl Barrier {
+    fn new(parties: usize) -> Self {
+        Barrier { parties, state: Mutex::new((0, 0)), cond: Condvar::new() }
+    }
+
+    fn wait(&self) {
+        let mut state = self.state.lock().unwrap();
+        let gen = state.1;
+        state.0 += 1;
+        if state.0 == self.parties {
+            // 最後の到達者: 全員を解放し、次の世代へ進める
+            state.0 = 0;
+            state.1 += 1;
+            self.cond.notify_all();
+        } else {
+            while gen == state.1 {
+                state = self.cond.wait(state).unwrap();
+            }
+        }
+    }
+}
+```
+
+```csharp
+using System.Threading;
+
+class Barrier
+{
+    private readonly int _parties;
+    private int _count;
+    private int _generation;
+    private readonly object _lock = new();
+
+    public Barrier(int parties) => _parties = parties;
+
+    public void Wait()
+    {
+        lock (_lock)
+        {
+            int gen = _generation;
+            if (++_count == _parties)
+            {
+                // 最後の到達者: 全員を解放し、次の世代へ進める
+                _count = 0;
+                _generation++;
+                Monitor.PulseAll(_lock);
+            }
+            else
+            {
+                while (gen == _generation) Monitor.Wait(_lock);
+            }
+        }
+    }
+}
+```

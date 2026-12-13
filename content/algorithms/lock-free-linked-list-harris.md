@@ -213,3 +213,306 @@ class LockFreeSortedList {
   }
 }
 ```
+
+```cpp
+#include <atomic>
+#include <cstdint>
+#include <limits>
+#include <utility>
+
+// Harrisのロックフリー順序付きリスト。nextの最下位ビットを削除マークに使う
+// (ノードは整列されるため最下位ビットは常に0)。解放は行わずリークさせる
+// 簡略版で、実運用ではハザードポインタ等の回収機構が別途必要。
+class LockFreeSortedList {
+    struct Node {
+        long long key;
+        std::atomic<std::uintptr_t> next;
+        explicit Node(long long k) : key(k), next(0) {}
+    };
+    static Node* ptr(std::uintptr_t v) { return reinterpret_cast<Node*>(v & ~std::uintptr_t(1)); }
+    static bool marked(std::uintptr_t v) { return v & 1; }
+    static std::uintptr_t pack(Node* p, bool m) {
+        return reinterpret_cast<std::uintptr_t>(p) | (m ? 1 : 0);
+    }
+    Node* head_;
+
+    // key以上の最初の未削除ノードcurrと、その直前の未削除ノードprevを返す。
+    // 途中で見つけたマーク済みノードは物理的に取り除く(helping)。
+    std::pair<Node*, Node*> find(long long key) {
+        while (true) {  // 競合時はここに戻ってやり直す(retry)
+            Node* prev = head_;
+            Node* curr = ptr(prev->next.load());
+            bool restart = false;
+            while (true) {
+                std::uintptr_t curNext = curr->next.load();
+                Node* succ = ptr(curNext);
+                while (marked(curNext)) {
+                    // 物理削除: prevのnextをcurrを飛ばしてsuccへ張り替える
+                    std::uintptr_t expected = pack(curr, false);
+                    if (!prev->next.compare_exchange_strong(expected, pack(succ, false))) {
+                        restart = true;
+                        break;
+                    }
+                    curr = succ;
+                    curNext = curr->next.load();
+                    succ = ptr(curNext);
+                }
+                if (restart) break;
+                if (curr->key >= key) return {prev, curr};
+                prev = curr;
+                curr = succ;
+            }
+        }
+    }
+
+public:
+    LockFreeSortedList() {
+        Node* tail = new Node(std::numeric_limits<long long>::max());
+        head_ = new Node(std::numeric_limits<long long>::min());
+        head_->next.store(pack(tail, false));
+    }
+
+    bool insert(long long key) {
+        Node* node = new Node(key);
+        while (true) {
+            auto [prev, curr] = find(key);
+            if (curr->key == key) { delete node; return false; }  // 既に存在する
+            node->next.store(pack(curr, false));
+            std::uintptr_t expected = pack(curr, false);
+            if (prev->next.compare_exchange_strong(expected, pack(node, false)))
+                return true;
+        }
+    }
+
+    bool erase(long long key) {  // Python版のdeleteに相当
+        while (true) {
+            auto [prev, curr] = find(key);
+            if (curr->key != key) return false;  // 存在しない
+            std::uintptr_t curNext = curr->next.load();
+            if (marked(curNext)) return false;
+            // 論理削除: マークだけを立てる(ポインタ自体は変えない)
+            if (curr->next.compare_exchange_strong(curNext, curNext | 1)) {
+                std::uintptr_t expected = pack(curr, false);
+                prev->next.compare_exchange_strong(expected, pack(ptr(curNext), false));
+                return true;  // 物理削除も試みる(失敗してもfindが後で片付ける)
+            }
+        }
+    }
+
+    bool contains(long long key) { return find(key).second->key == key; }
+};
+```
+
+```rust
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+// Harrisのロックフリー順序付きリスト。nextの最下位ビットを削除マークに使う
+// (ノードは整列されるため最下位ビットは常に0)。解放は行わずリークさせる
+// 簡略版で、実運用ではハザードポインタ等の回収機構が別途必要。
+struct Node {
+    key: i64,
+    next: AtomicUsize,
+}
+
+fn pack(p: *mut Node, marked: bool) -> usize { p as usize | marked as usize }
+fn ptr(v: usize) -> *mut Node { (v & !1) as *mut Node }
+fn leak(key: i64) -> *mut Node {
+    Box::leak(Box::new(Node { key, next: AtomicUsize::new(0) }))
+}
+// node.nextがexpectedのときだけnewへ差し替えるCAS
+fn cas(node: *mut Node, expected: usize, new: usize) -> bool {
+    unsafe { (*node).next.compare_exchange(expected, new, Ordering::SeqCst, Ordering::SeqCst) }
+        .is_ok()
+}
+fn load(node: *mut Node) -> usize { unsafe { (*node).next.load(Ordering::SeqCst) } }
+fn key_of(node: *mut Node) -> i64 { unsafe { (*node).key } }
+
+pub struct LockFreeSortedList {
+    head: *mut Node,
+}
+
+// 生ポインタを持つが、操作はすべてアトミックCAS経由なのでスレッド間で共有できる
+unsafe impl Send for LockFreeSortedList {}
+unsafe impl Sync for LockFreeSortedList {}
+
+impl LockFreeSortedList {
+    pub fn new() -> Self {
+        let tail = leak(i64::MAX);
+        let head = leak(i64::MIN);
+        unsafe { (*head).next.store(pack(tail, false), Ordering::SeqCst) };
+        LockFreeSortedList { head }
+    }
+
+    // key以上の最初の未削除ノードcurrと、その直前の未削除ノードprevを返す。
+    // 途中で見つけたマーク済みノードは物理的に取り除く(helping)。
+    fn find(&self, key: i64) -> (*mut Node, *mut Node) {
+        loop {
+            // 競合時はここに戻ってやり直す(retry)
+            let mut prev = self.head;
+            let mut curr = ptr(load(prev));
+            let mut restart = false;
+            loop {
+                let mut cur_next = load(curr);
+                let mut succ = ptr(cur_next);
+                while cur_next & 1 == 1 {
+                    // 物理削除: prevのnextをcurrを飛ばしてsuccへ張り替える
+                    if !cas(prev, pack(curr, false), pack(succ, false)) {
+                        restart = true;
+                        break;
+                    }
+                    curr = succ;
+                    cur_next = load(curr);
+                    succ = ptr(cur_next);
+                }
+                if restart {
+                    break;
+                }
+                if key_of(curr) >= key {
+                    return (prev, curr);
+                }
+                prev = curr;
+                curr = succ;
+            }
+        }
+    }
+
+    pub fn insert(&self, key: i64) -> bool {
+        let node = leak(key);
+        loop {
+            let (prev, curr) = self.find(key);
+            if key_of(curr) == key {
+                return false; // 既に存在する(確保したノードはリークする簡略版)
+            }
+            unsafe { (*node).next.store(pack(curr, false), Ordering::SeqCst) };
+            if cas(prev, pack(curr, false), pack(node, false)) {
+                return true;
+            }
+        }
+    }
+
+    pub fn delete(&self, key: i64) -> bool {
+        loop {
+            let (prev, curr) = self.find(key);
+            if key_of(curr) != key {
+                return false; // 存在しない
+            }
+            let cur_next = load(curr);
+            if cur_next & 1 == 1 {
+                return false;
+            }
+            // 論理削除: マークだけを立てる(ポインタ自体は変えない)
+            if cas(curr, cur_next, cur_next | 1) {
+                cas(prev, pack(curr, false), pack(ptr(cur_next), false)); // 物理削除も試みる
+                return true;
+            }
+        }
+    }
+
+    pub fn contains(&self, key: i64) -> bool {
+        key_of(self.find(key).1) == key
+    }
+}
+```
+
+```csharp
+using System.Threading;
+
+// Harrisのロックフリー順序付きリスト。(次ノード, マーク)のペアを不変オブジェクト
+// として持ち、参照そのものをInterlocked.CompareExchangeでCASすることで
+// マーク付きポインタを1つの単位として原子的に差し替える。
+class LockFreeSortedList
+{
+    private sealed class MarkableRef
+    {
+        public readonly Node? Node;
+        public readonly bool Marked;
+        public MarkableRef(Node? node, bool marked) { Node = node; Marked = marked; }
+    }
+
+    private sealed class Node
+    {
+        public readonly long Key;
+        public MarkableRef Next = new(null, false);
+        public Node(long key) { Key = key; }
+    }
+
+    private readonly Node _head;
+
+    public LockFreeSortedList()
+    {
+        var tail = new Node(long.MaxValue);
+        _head = new Node(long.MinValue);
+        _head.Next = new MarkableRef(tail, false);
+    }
+
+    // (expectedNode, expectedMarked)のときだけ差し替えるCAS
+    private static bool Cas(Node node, Node? expectedNode, bool expectedMarked,
+                            Node? newNode, bool newMarked)
+    {
+        var cur = Volatile.Read(ref node.Next);
+        if (cur.Node != expectedNode || cur.Marked != expectedMarked) return false;
+        return Interlocked.CompareExchange(
+            ref node.Next, new MarkableRef(newNode, newMarked), cur) == cur;
+    }
+
+    // key以上の最初の未削除ノードcurrと、その直前の未削除ノードprevを返す。
+    // 途中で見つけたマーク済みノードは物理的に取り除く(helping)。
+    private (Node prev, Node curr) Find(long key)
+    {
+        while (true) // 競合時はここに戻ってやり直す(retry)
+        {
+            Node prev = _head;
+            Node curr = Volatile.Read(ref prev.Next).Node!;
+            bool restart = false;
+            while (true)
+            {
+                var curNext = Volatile.Read(ref curr.Next);
+                Node? succ = curNext.Node;
+                while (curNext.Marked)
+                {
+                    // 物理削除: prevのnextをcurrを飛ばしてsuccへ張り替える
+                    if (!Cas(prev, curr, false, succ, false)) { restart = true; break; }
+                    curr = succ!;
+                    curNext = Volatile.Read(ref curr.Next);
+                    succ = curNext.Node;
+                }
+                if (restart) break;
+                if (curr.Key >= key) return (prev, curr);
+                prev = curr;
+                curr = succ!;
+            }
+        }
+    }
+
+    public bool Insert(long key)
+    {
+        var node = new Node(key);
+        while (true)
+        {
+            var (prev, curr) = Find(key);
+            if (curr.Key == key) return false; // 既に存在する
+            node.Next = new MarkableRef(curr, false);
+            if (Cas(prev, curr, false, node, false)) return true;
+        }
+    }
+
+    public bool Delete(long key)
+    {
+        while (true)
+        {
+            var (prev, curr) = Find(key);
+            if (curr.Key != key) return false; // 存在しない
+            var curNext = Volatile.Read(ref curr.Next);
+            if (curNext.Marked) return false;
+            // 論理削除: マークだけを立てる(ポインタ自体は変えない)
+            if (Cas(curr, curNext.Node, false, curNext.Node, true))
+            {
+                Cas(prev, curr, false, curNext.Node, false); // 物理削除も試みる
+                return true;
+            }
+        }
+    }
+
+    public bool Contains(long key) => Find(key).curr.Key == key;
+}
+```

@@ -87,3 +87,152 @@ function hrrnSchedule(processes: Proc[]): string[] {
   return order;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <string>
+#include <vector>
+
+struct Process {
+    std::string name;
+    double arrival;
+    double burst;
+};
+
+// 実行順序(プロセス名のリスト)を返す。
+std::vector<std::string> hrrn_schedule(std::vector<Process> processes) {
+    if (processes.empty()) return {};
+    std::stable_sort(processes.begin(), processes.end(),
+                     [](const Process& a, const Process& b) { return a.arrival < b.arrival; });
+    std::vector<Process> remaining = processes;
+    std::vector<std::string> order;
+    double time = remaining[0].arrival;
+
+    while (!remaining.empty()) {
+        std::vector<size_t> available;
+        for (size_t i = 0; i < remaining.size(); i++) {
+            if (remaining[i].arrival <= time) available.push_back(i);
+        }
+        if (available.empty()) {
+            // まだ誰も到着していなければ、次の到着時刻までジャンプする
+            time = std::min_element(remaining.begin(), remaining.end(),
+                                    [](const Process& a, const Process& b) {
+                                        return a.arrival < b.arrival;
+                                    })
+                       ->arrival;
+            continue;
+        }
+        auto response_ratio = [time](const Process& p) {
+            double wait = time - p.arrival;
+            return (wait + p.burst) / p.burst;
+        };
+        size_t best = available[0];
+        for (size_t i : available) {
+            // 同値では先に現れたものを残す(Pythonのmaxに合わせる)
+            if (response_ratio(remaining[i]) > response_ratio(remaining[best])) best = i;
+        }
+        order.push_back(remaining[best].name);
+        time += remaining[best].burst;
+        remaining.erase(remaining.begin() + static_cast<long>(best));
+    }
+    return order;
+}
+```
+
+```rust
+#[derive(Clone)]
+struct Process {
+    name: String,
+    arrival: f64,
+    burst: f64,
+}
+
+// 実行順序(プロセス名のリスト)を返す。
+fn hrrn_schedule(processes: &[Process]) -> Vec<String> {
+    if processes.is_empty() {
+        return Vec::new();
+    }
+    let mut remaining = processes.to_vec();
+    remaining.sort_by(|a, b| a.arrival.partial_cmp(&b.arrival).unwrap()); // 安定ソート
+    let mut order = Vec::new();
+    let mut time = remaining[0].arrival;
+
+    while !remaining.is_empty() {
+        let available: Vec<usize> = (0..remaining.len())
+            .filter(|&i| remaining[i].arrival <= time)
+            .collect();
+        if available.is_empty() {
+            // まだ誰も到着していなければ、次の到着時刻までジャンプする
+            time = remaining
+                .iter()
+                .map(|p| p.arrival)
+                .fold(f64::INFINITY, f64::min);
+            continue;
+        }
+        let response_ratio = |p: &Process| {
+            let wait = time - p.arrival;
+            (wait + p.burst) / p.burst
+        };
+        let mut best = available[0];
+        for &i in &available {
+            // 同値では先に現れたものを残す(Pythonのmaxに合わせる)
+            if response_ratio(&remaining[i]) > response_ratio(&remaining[best]) {
+                best = i;
+            }
+        }
+        let current = remaining.remove(best);
+        order.push(current.name);
+        time += current.burst;
+    }
+    order
+}
+```
+
+```csharp
+using System.Collections.Generic;
+using System.Linq;
+
+struct Process
+{
+    public string Name;
+    public double Arrival;
+    public double Burst;
+    public Process(string name, double arrival, double burst)
+    { Name = name; Arrival = arrival; Burst = burst; }
+}
+
+// 実行順序(プロセス名のリスト)を返す。
+static List<string> HrrnSchedule(List<Process> processes)
+{
+    if (processes.Count == 0) return new List<string>();
+    var remaining = processes.OrderBy(p => p.Arrival).ToList(); // 安定ソート
+    var order = new List<string>();
+    double time = remaining[0].Arrival;
+
+    while (remaining.Count > 0)
+    {
+        var available = remaining.Where(p => p.Arrival <= time).ToList();
+        if (available.Count == 0)
+        {
+            // まだ誰も到着していなければ、次の到着時刻までジャンプする
+            time = remaining.Min(p => p.Arrival);
+            continue;
+        }
+        double ResponseRatio(Process p)
+        {
+            double wait = time - p.Arrival;
+            return (wait + p.Burst) / p.Burst;
+        }
+        var current = available[0];
+        foreach (var p in available)
+        {
+            // 同値では先に現れたものを残す(Pythonのmaxに合わせる)
+            if (ResponseRatio(p) > ResponseRatio(current)) current = p;
+        }
+        order.Add(current.Name);
+        time += current.Burst;
+        remaining.Remove(current);
+    }
+    return order;
+}
+```

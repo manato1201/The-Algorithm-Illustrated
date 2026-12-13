@@ -83,3 +83,85 @@ const order = strideSchedule({ A: 3, B: 2, C: 1 }, 12);
 console.log(order.join(""));
 console.log(["A", "B", "C"].map((n) => `${n}:${order.filter((x) => x === n).length}`)); // A:6 B:4 C:2
 ```
+
+```cpp
+#include <map>
+#include <queue>
+#include <string>
+#include <utility>
+#include <vector>
+
+constexpr long long L = 1LL << 20;
+
+// tickets: {名前: チケット数}。quanta回の時間枠の割り当て順を返す
+std::vector<std::string> stride_schedule(
+    const std::map<std::string, long long>& tickets, int quanta) {
+    std::map<std::string, long long> stride;
+    // (pass値, 名前)の最小ヒープ。同点は名前の辞書順
+    using P = std::pair<long long, std::string>;
+    std::priority_queue<P, std::vector<P>, std::greater<P>> heap;
+    for (const auto& [name, t] : tickets) {
+        stride[name] = L / t;
+        heap.push({0, name});
+    }
+    std::vector<std::string> order;
+    for (int i = 0; i < quanta; i++) {
+        auto [pass, name] = heap.top();  // pass値が最小のプロセス
+        heap.pop();
+        order.push_back(name);
+        heap.push({pass + stride.at(name), name});  // 歩幅だけ進める
+    }
+    return order;
+}
+```
+
+```rust
+use std::cmp::Reverse;
+use std::collections::{BTreeMap, BinaryHeap};
+
+const L: i64 = 1 << 20;
+
+// tickets: {名前: チケット数}。quanta回の時間枠の割り当て順を返す
+fn stride_schedule(tickets: &BTreeMap<String, i64>, quanta: usize) -> Vec<String> {
+    let stride: BTreeMap<String, i64> =
+        tickets.iter().map(|(name, t)| (name.clone(), L / t)).collect();
+    // (pass値, 名前)の最小ヒープ。同点は名前の辞書順
+    let mut heap: BinaryHeap<Reverse<(i64, String)>> =
+        tickets.keys().map(|name| Reverse((0, name.clone()))).collect();
+    let mut order: Vec<String> = Vec::new();
+    for _ in 0..quanta {
+        let Reverse((pass, name)) = heap.pop().unwrap(); // pass値が最小のプロセス
+        order.push(name.clone());
+        heap.push(Reverse((pass + stride[&name], name))); // 歩幅だけ進める
+    }
+    order
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+const long L = 1L << 20;
+
+// tickets: {名前: チケット数}。quanta回の時間枠の割り当て順を返す
+static List<string> StrideSchedule(SortedDictionary<string, long> tickets, int quanta)
+{
+    var stride = new Dictionary<string, long>();
+    // (pass値, 名前)の最小ヒープ。同点は名前の辞書順
+    var heap = new PriorityQueue<string, (long, string)>();
+    foreach (var (name, t) in tickets)
+    {
+        stride[name] = L / t;
+        heap.Enqueue(name, (0, name));
+    }
+    var order = new List<string>();
+    for (int i = 0; i < quanta; i++)
+    {
+        heap.TryDequeue(out var name, out var priority); // pass値が最小のプロセス
+        order.Add(name!);
+        heap.Enqueue(name!, (priority.Item1 + stride[name!], name!)); // 歩幅だけ進める
+    }
+    return order;
+}
+```

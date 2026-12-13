@@ -132,3 +132,165 @@ function dls(
   return result === CUTOFF || result === null ? null : result;
 }
 ```
+
+```cpp
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+// 深さ制限のせいで打ち切られた(cutoff)ことを、失敗と区別して表す
+struct DlsResult {
+    bool cutoff = false;
+    std::optional<std::vector<std::string>> path;  // 見つからなければnullopt
+};
+
+// 深さ制限探索本体。戻り値は「経路」「cutoff」「失敗」のいずれか
+DlsResult depthLimitedSearch(
+    const std::unordered_map<std::string, std::vector<std::string>>& graph,
+    const std::string& node, const std::string& goal, int limit,
+    std::vector<std::string> path, std::unordered_set<std::string>& visited) {
+    if (node == goal) return {false, path};
+    auto it = graph.find(node);
+    if (limit == 0) {
+        // まだ子ノードが残っているならcutoff、行き止まりなら失敗扱い
+        bool hasChild = it != graph.end() && !it->second.empty();
+        return {hasChild, std::nullopt};
+    }
+    bool cutoffOccurred = false;
+    if (it != graph.end()) {
+        for (const std::string& neighbor : it->second) {
+            if (visited.count(neighbor)) continue;
+            visited.insert(neighbor);
+            std::vector<std::string> nextPath = path;
+            nextPath.push_back(neighbor);
+            DlsResult result =
+                depthLimitedSearch(graph, neighbor, goal, limit - 1, nextPath, visited);
+            visited.erase(neighbor);
+            if (result.cutoff) {
+                cutoffOccurred = true;
+            } else if (result.path) {
+                return result;
+            }
+        }
+    }
+    return {cutoffOccurred, std::nullopt};
+}
+
+std::optional<std::vector<std::string>> dls(
+    const std::unordered_map<std::string, std::vector<std::string>>& graph,
+    const std::string& start, const std::string& goal, int limit) {
+    std::unordered_set<std::string> visited{start};
+    DlsResult result = depthLimitedSearch(graph, start, goal, limit, {start}, visited);
+    if (result.cutoff) return std::nullopt;
+    return result.path;
+}
+```
+
+```rust
+use std::collections::{HashMap, HashSet};
+
+// 深さ制限のせいで打ち切られた(cutoff)ことを、失敗と区別して表す
+enum DlsResult {
+    Path(Vec<String>),
+    Cutoff,
+    Failure,
+}
+
+// 深さ制限探索本体。戻り値は「経路」「Cutoff」「Failure」のいずれか
+fn depth_limited_search(
+    graph: &HashMap<String, Vec<String>>,
+    node: &str,
+    goal: &str,
+    limit: i32,
+    path: Vec<String>,
+    visited: &mut HashSet<String>,
+) -> DlsResult {
+    if node == goal {
+        return DlsResult::Path(path);
+    }
+    if limit == 0 {
+        // まだ子ノードが残っているならCutoff、行き止まりならFailure扱い
+        return if graph.get(node).is_some_and(|v| !v.is_empty()) {
+            DlsResult::Cutoff
+        } else {
+            DlsResult::Failure
+        };
+    }
+    let mut cutoff_occurred = false;
+    if let Some(neighbors) = graph.get(node) {
+        for neighbor in neighbors {
+            if visited.contains(neighbor) {
+                continue;
+            }
+            visited.insert(neighbor.clone());
+            let mut next_path = path.clone();
+            next_path.push(neighbor.clone());
+            let result =
+                depth_limited_search(graph, neighbor, goal, limit - 1, next_path, visited);
+            visited.remove(neighbor);
+            match result {
+                DlsResult::Cutoff => cutoff_occurred = true,
+                DlsResult::Path(_) => return result,
+                DlsResult::Failure => {}
+            }
+        }
+    }
+    if cutoff_occurred { DlsResult::Cutoff } else { DlsResult::Failure }
+}
+
+fn dls(
+    graph: &HashMap<String, Vec<String>>,
+    start: &str,
+    goal: &str,
+    limit: i32,
+) -> Option<Vec<String>> {
+    let mut visited: HashSet<String> = HashSet::from([start.to_string()]);
+    match depth_limited_search(graph, start, goal, limit, vec![start.to_string()], &mut visited) {
+        DlsResult::Path(path) => Some(path),
+        _ => None,
+    }
+}
+```
+
+```csharp
+using System.Collections.Generic;
+
+// 深さ制限探索本体。戻り値は (経路, cutoffかどうか)。経路がnullでcutoffもfalseなら失敗
+static (List<string>? path, bool cutoff) DepthLimitedSearch(
+    Dictionary<string, List<string>> graph, string node, string goal, int limit,
+    List<string> path, HashSet<string> visited)
+{
+    if (node == goal) return (path, false);
+    if (limit == 0)
+    {
+        // まだ子ノードが残っているならcutoff、行き止まりなら失敗扱い
+        bool hasChild = graph.TryGetValue(node, out var children) && children.Count > 0;
+        return (null, hasChild);
+    }
+    bool cutoffOccurred = false;
+    if (graph.TryGetValue(node, out var neighbors))
+    {
+        foreach (string neighbor in neighbors)
+        {
+            if (visited.Contains(neighbor)) continue;
+            visited.Add(neighbor);
+            var nextPath = new List<string>(path) { neighbor };
+            var result = DepthLimitedSearch(graph, neighbor, goal, limit - 1, nextPath, visited);
+            visited.Remove(neighbor);
+            if (result.cutoff) cutoffOccurred = true;
+            else if (result.path is not null) return result;
+        }
+    }
+    return (null, cutoffOccurred);
+}
+
+static List<string>? Dls(
+    Dictionary<string, List<string>> graph, string start, string goal, int limit)
+{
+    var result = DepthLimitedSearch(
+        graph, start, goal, limit, new List<string> { start }, new HashSet<string> { start });
+    return result.cutoff ? null : result.path;
+}
+```

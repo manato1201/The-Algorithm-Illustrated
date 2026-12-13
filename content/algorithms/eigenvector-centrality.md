@@ -101,3 +101,123 @@ function eigenvectorCentrality(
   return x;
 }
 ```
+
+```cpp
+#include <cmath>
+#include <unordered_map>
+#include <vector>
+
+std::unordered_map<int, double> eigenvectorCentrality(
+    const std::vector<int>& nodes,
+    const std::unordered_map<int, std::vector<int>>& edges,
+    int iterations = 200,
+    double tol = 1e-10) {
+    std::unordered_map<int, double> x;
+    for (int node : nodes) x[node] = 1.0;
+
+    for (int iter = 0; iter < iterations; ++iter) {
+        std::unordered_map<int, double> newX;
+        for (int node : nodes) newX[node] = 0.0;
+        for (int node : nodes) {
+            // ノードnodeの新しいスコアは、隣接ノードの現在のスコアの総和
+            auto it = edges.find(node);
+            if (it == edges.end()) continue;
+            for (int neighbor : it->second) {
+                auto found = x.find(neighbor);
+                if (found != x.end()) newX[node] += found->second;
+            }
+        }
+
+        // 発散・収束を防ぐためL2ノルムで正規化する
+        double norm = 0.0;
+        for (const auto& [node, v] : newX) norm += v * v;
+        norm = std::sqrt(norm);
+        if (norm == 0) break;
+        for (auto& [node, v] : newX) v /= norm;
+
+        double diff = 0.0;
+        for (int node : nodes) diff += std::abs(newX[node] - x[node]);
+        x = newX;
+        if (diff < tol) break;
+    }
+    return x;
+}
+```
+
+```rust
+use std::collections::HashMap;
+
+fn eigenvector_centrality(
+    nodes: &[i32],
+    edges: &HashMap<i32, Vec<i32>>,
+    iterations: usize,
+    tol: f64,
+) -> HashMap<i32, f64> {
+    let mut x: HashMap<i32, f64> = nodes.iter().map(|&node| (node, 1.0)).collect();
+
+    for _ in 0..iterations {
+        let mut new_x: HashMap<i32, f64> = nodes.iter().map(|&node| (node, 0.0)).collect();
+        for &node in nodes {
+            // ノードnodeの新しいスコアは、隣接ノードの現在のスコアの総和
+            if let Some(neighbors) = edges.get(&node) {
+                for neighbor in neighbors {
+                    *new_x.get_mut(&node).unwrap() += x.get(neighbor).copied().unwrap_or(0.0);
+                }
+            }
+        }
+
+        // 発散・収束を防ぐためL2ノルムで正規化する
+        let norm = new_x.values().map(|v| v * v).sum::<f64>().sqrt();
+        if norm == 0.0 {
+            break;
+        }
+        for v in new_x.values_mut() {
+            *v /= norm;
+        }
+
+        let diff: f64 = nodes.iter().map(|node| (new_x[node] - x[node]).abs()).sum();
+        x = new_x;
+        if diff < tol {
+            break;
+        }
+    }
+    x
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+static Dictionary<int, double> EigenvectorCentrality(
+    List<int> nodes,
+    Dictionary<int, List<int>> edges,
+    int iterations = 200,
+    double tol = 1e-10)
+{
+    var x = nodes.ToDictionary(node => node, _ => 1.0);
+
+    for (int iter = 0; iter < iterations; iter++)
+    {
+        var newX = nodes.ToDictionary(node => node, _ => 0.0);
+        foreach (int node in nodes)
+        {
+            // ノードnodeの新しいスコアは、隣接ノードの現在のスコアの総和
+            if (!edges.TryGetValue(node, out var neighbors)) continue;
+            foreach (int neighbor in neighbors)
+                if (x.TryGetValue(neighbor, out var v)) newX[node] += v;
+        }
+
+        // 発散・収束を防ぐためL2ノルムで正規化する
+        double norm = Math.Sqrt(newX.Values.Sum(v => v * v));
+        if (norm == 0) break;
+        foreach (int node in nodes) newX[node] /= norm;
+
+        double diff = nodes.Sum(node => Math.Abs(newX[node] - x[node]));
+        x = newX;
+        if (diff < tol) break;
+    }
+    return x;
+}
+```

@@ -152,3 +152,250 @@ function greyWolfOptimizer(
   return { best: wolves[bestIdx], val: fitness[bestIdx] };
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <numeric>
+#include <utility>
+#include <vector>
+
+// 固定シードの小さな自前乱数(splitmix64)。[0, 1) を返す
+struct Rng {
+    unsigned long long state;
+    explicit Rng(unsigned long long seed) : state(seed + 0x9e3779b97f4a7c15ULL) {}
+    double next() {
+        unsigned long long z = (state += 0x9e3779b97f4a7c15ULL);
+        z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
+        z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
+        return ((z ^ (z >> 31)) >> 11) * (1.0 / 9007199254740992.0);
+    }
+    double uniform(double lo, double hi) { return lo + next() * (hi - lo); }
+};
+
+double sphere(const std::vector<double>& x) {
+    double sum = 0.0;
+    for (double xi : x) sum += xi * xi;
+    return sum;
+}
+
+std::pair<std::vector<double>, double> grey_wolf_optimizer(
+    const std::function<double(const std::vector<double>&)>& objective,
+    int dim, std::pair<double, double> bounds, int n_wolves = 20,
+    int iterations = 100, unsigned long long seed = 0) {
+    Rng rng(seed);
+    double lo = bounds.first, hi = bounds.second;
+    std::vector<std::vector<double>> wolves(n_wolves, std::vector<double>(dim));
+    for (auto& w : wolves)
+        for (double& v : w) v = rng.uniform(lo, hi);
+    std::vector<double> fitness(n_wolves);
+    for (int i = 0; i < n_wolves; i++) fitness[i] = objective(wolves[i]);
+
+    auto top3 = [&]() {
+        std::vector<int> order(n_wolves);
+        std::iota(order.begin(), order.end(), 0);
+        std::sort(order.begin(), order.end(),
+                  [&](int a, int b) { return fitness[a] < fitness[b]; });
+        return std::vector<int>{order[0], order[1], order[2]};
+    };
+
+    for (int t = 0; t < iterations; t++) {
+        double a = 2.0 - 2.0 * t / std::max(1, iterations - 1);
+        std::vector<int> leaders_idx = top3();
+        std::vector<std::vector<double>> leaders;
+        for (int idx : leaders_idx) leaders.push_back(wolves[idx]);
+
+        std::vector<std::vector<double>> new_wolves;
+        for (const auto& w : wolves) {
+            std::vector<std::vector<double>> xs;
+            for (const auto& leader : leaders) {
+                std::vector<double> pos(dim);
+                for (int d = 0; d < dim; d++) {
+                    double r1 = rng.next(), r2 = rng.next();
+                    double A = 2 * a * r1 - a;
+                    double C = 2 * r2;
+                    double D = std::abs(C * leader[d] - w[d]);
+                    pos[d] = leader[d] - A * D;
+                }
+                xs.push_back(pos);
+            }
+            std::vector<double> new_pos(dim);
+            for (int d = 0; d < dim; d++) {
+                double avg = (xs[0][d] + xs[1][d] + xs[2][d]) / 3;
+                new_pos[d] = std::max(lo, std::min(hi, avg));
+            }
+            new_wolves.push_back(new_pos);
+        }
+        wolves = new_wolves;
+        for (int i = 0; i < n_wolves; i++) fitness[i] = objective(wolves[i]);
+    }
+
+    int best_idx = static_cast<int>(
+        std::min_element(fitness.begin(), fitness.end()) - fitness.begin());
+    return {wolves[best_idx], fitness[best_idx]};
+}
+```
+
+```rust
+// 固定シードの小さな自前乱数(splitmix64)。[0, 1) を返す
+struct Rng {
+    state: u64,
+}
+
+impl Rng {
+    fn new(seed: u64) -> Self {
+        Rng { state: seed.wrapping_add(0x9e3779b97f4a7c15) }
+    }
+    fn next(&mut self) -> f64 {
+        let mut z = self.state.wrapping_add(0x9e3779b97f4a7c15);
+        self.state = z;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
+        ((z ^ (z >> 31)) >> 11) as f64 * (1.0 / 9007199254740992.0)
+    }
+    fn uniform(&mut self, lo: f64, hi: f64) -> f64 {
+        lo + self.next() * (hi - lo)
+    }
+}
+
+fn sphere(x: &[f64]) -> f64 {
+    x.iter().map(|xi| xi * xi).sum()
+}
+
+fn grey_wolf_optimizer(
+    objective: impl Fn(&[f64]) -> f64,
+    dim: usize,
+    bounds: (f64, f64),
+    n_wolves: usize,
+    iterations: usize,
+    seed: u64,
+) -> (Vec<f64>, f64) {
+    let mut rng = Rng::new(seed);
+    let (lo, hi) = bounds;
+    let mut wolves: Vec<Vec<f64>> = (0..n_wolves)
+        .map(|_| (0..dim).map(|_| rng.uniform(lo, hi)).collect())
+        .collect();
+    let mut fitness: Vec<f64> = wolves.iter().map(|w| objective(w)).collect();
+
+    for t in 0..iterations {
+        let a = 2.0 - 2.0 * t as f64 / (iterations.saturating_sub(1)).max(1) as f64;
+        let mut order: Vec<usize> = (0..n_wolves).collect();
+        order.sort_by(|&i, &j| fitness[i].partial_cmp(&fitness[j]).unwrap());
+        let leaders: Vec<Vec<f64>> = order[..3].iter().map(|&i| wolves[i].clone()).collect();
+
+        let new_wolves: Vec<Vec<f64>> = wolves
+            .iter()
+            .map(|w| {
+                let xs: Vec<Vec<f64>> = leaders
+                    .iter()
+                    .map(|leader| {
+                        (0..dim)
+                            .map(|d| {
+                                let (r1, r2) = (rng.next(), rng.next());
+                                let big_a = 2.0 * a * r1 - a;
+                                let big_c = 2.0 * r2;
+                                let big_d = (big_c * leader[d] - w[d]).abs();
+                                leader[d] - big_a * big_d
+                            })
+                            .collect()
+                    })
+                    .collect();
+                (0..dim)
+                    .map(|d| ((xs[0][d] + xs[1][d] + xs[2][d]) / 3.0).clamp(lo, hi))
+                    .collect()
+            })
+            .collect();
+        wolves = new_wolves;
+        fitness = wolves.iter().map(|w| objective(w)).collect();
+    }
+
+    let best_idx = (0..n_wolves).min_by(|&i, &j| fitness[i].partial_cmp(&fitness[j]).unwrap()).unwrap();
+    (wolves[best_idx].clone(), fitness[best_idx])
+}
+```
+
+```csharp
+using System;
+
+// 固定シードの小さな自前乱数(splitmix64)。[0, 1) を返す
+struct Rng
+{
+    private ulong _state;
+    public Rng(ulong seed) { _state = seed + 0x9E3779B97F4A7C15UL; }
+    public double Next()
+    {
+        unchecked
+        {
+            ulong z = (_state += 0x9E3779B97F4A7C15UL);
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+            z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+            return ((z ^ (z >> 31)) >> 11) * (1.0 / 9007199254740992.0);
+        }
+    }
+    public double Uniform(double lo, double hi) => lo + Next() * (hi - lo);
+}
+
+static double Sphere(double[] x)
+{
+    double sum = 0;
+    foreach (double xi in x) sum += xi * xi;
+    return sum;
+}
+
+static (double[] Best, double Val) GreyWolfOptimizer(
+    Func<double[], double> objective, int dim, (double Lo, double Hi) bounds,
+    int nWolves = 20, int iterations = 100, ulong seed = 0)
+{
+    var rng = new Rng(seed);
+    var (lo, hi) = bounds;
+    var wolves = new double[nWolves][];
+    var fitness = new double[nWolves];
+    for (int i = 0; i < nWolves; i++)
+    {
+        wolves[i] = new double[dim];
+        for (int d = 0; d < dim; d++) wolves[i][d] = rng.Uniform(lo, hi);
+        fitness[i] = objective(wolves[i]);
+    }
+
+    for (int t = 0; t < iterations; t++)
+    {
+        double a = 2.0 - 2.0 * t / Math.Max(1, iterations - 1);
+        var order = new int[nWolves];
+        for (int i = 0; i < nWolves; i++) order[i] = i;
+        Array.Sort(order, (i, j) => fitness[i].CompareTo(fitness[j]));
+        var leaders = new[] { wolves[order[0]], wolves[order[1]], wolves[order[2]] };
+
+        var newWolves = new double[nWolves][];
+        for (int i = 0; i < nWolves; i++)
+        {
+            var xs = new double[3][];
+            for (int k = 0; k < 3; k++)
+            {
+                xs[k] = new double[dim];
+                for (int d = 0; d < dim; d++)
+                {
+                    double r1 = rng.Next(), r2 = rng.Next();
+                    double bigA = 2 * a * r1 - a;
+                    double bigC = 2 * r2;
+                    double bigD = Math.Abs(bigC * leaders[k][d] - wolves[i][d]);
+                    xs[k][d] = leaders[k][d] - bigA * bigD;
+                }
+            }
+            newWolves[i] = new double[dim];
+            for (int d = 0; d < dim; d++)
+            {
+                double avg = (xs[0][d] + xs[1][d] + xs[2][d]) / 3;
+                newWolves[i][d] = Math.Max(lo, Math.Min(hi, avg));
+            }
+        }
+        wolves = newWolves;
+        for (int i = 0; i < nWolves; i++) fitness[i] = objective(wolves[i]);
+    }
+
+    int bestIdx = 0;
+    for (int i = 1; i < nWolves; i++)
+        if (fitness[i] < fitness[bestIdx]) bestIdx = i;
+    return (wolves[bestIdx], fitness[bestIdx]);
+}
+```

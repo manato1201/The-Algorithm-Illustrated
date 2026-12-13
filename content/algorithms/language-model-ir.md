@@ -61,3 +61,58 @@ function queryLikelihoodScore(
   return logProb;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <string>
+#include <vector>
+
+double query_likelihood_score(const std::vector<std::string>& query,
+                              const std::vector<std::string>& doc,
+                              int vocab_size) {
+    int doc_len = static_cast<int>(doc.size());
+    double log_prob = 0.0;
+    for (const auto& term : query) {
+        int tf = static_cast<int>(std::count(doc.begin(), doc.end(), term));
+        // ラプラス平滑化(単純なアドワン平滑化)でゼロ頻度問題を回避する
+        double prob = static_cast<double>(tf + 1) / (doc_len + vocab_size);
+        log_prob += std::log(prob);
+    }
+    return log_prob;
+}
+```
+
+```rust
+fn query_likelihood_score(query: &[&str], doc: &[&str], vocab_size: usize) -> f64 {
+    let doc_len = doc.len();
+    let mut log_prob = 0.0;
+    for term in query {
+        let tf = doc.iter().filter(|w| w == &term).count();
+        // ラプラス平滑化(単純なアドワン平滑化)でゼロ頻度問題を回避する
+        let prob = (tf + 1) as f64 / (doc_len + vocab_size) as f64;
+        log_prob += prob.ln();
+    }
+    log_prob
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+static double QueryLikelihoodScore(List<string> query, List<string> doc, int vocabSize)
+{
+    int docLen = doc.Count;
+    double logProb = 0.0;
+    foreach (var term in query)
+    {
+        int tf = doc.Count(w => w == term);
+        // ラプラス平滑化(単純なアドワン平滑化)でゼロ頻度問題を回避する
+        double prob = (double)(tf + 1) / (docLen + vocabSize);
+        logProb += Math.Log(prob);
+    }
+    return logProb;
+}
+```

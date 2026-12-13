@@ -125,3 +125,205 @@ console.log(
 );
 console.log("リグレット:", (0.7 * 2000 - total).toFixed(1));
 ```
+
+```cpp
+#include <cmath>
+#include <cstdint>
+#include <functional>
+#include <vector>
+
+struct ThompsonResult {
+    std::vector<int> pulls;
+    std::vector<double> estimates;
+    int total;
+};
+
+ThompsonResult thompson_sampling(const std::vector<double>& arm_probs, int rounds,
+                                 uint32_t seed = 0) {
+    // 固定シードの自前乱数(LCG)で再現できるようにする
+    uint32_t state = seed;
+    auto rng = [&]() {
+        state = state * 1664525u + 1013904223u;
+        return state / 4294967296.0;
+    };
+    auto normal = [&]() {
+        return std::sqrt(-2 * std::log(rng() + 1e-12)) *
+               std::cos(2 * 3.141592653589793 * rng());
+    };
+    // Marsaglia-Tsang法によるGamma(shape, 1)
+    std::function<double(double)> gamma = [&](double shape) -> double {
+        if (shape < 1) return gamma(shape + 1) * std::pow(rng(), 1 / shape);
+        double d = shape - 1.0 / 3, c = 1 / std::sqrt(9 * d);
+        for (;;) {
+            double x = normal();
+            double v = std::pow(1 + c * x, 3);
+            if (v <= 0) continue;
+            if (std::log(rng() + 1e-300) < 0.5 * x * x + d - d * v + d * std::log(v))
+                return d * v;
+        }
+    };
+    auto beta = [&](double a, double b) {
+        double x = gamma(a);
+        return x / (x + gamma(b));
+    };
+
+    int k = (int)arm_probs.size();
+    std::vector<int> wins(k, 1), losses(k, 1), pulls(k, 0);  // Betaのα・β(事前分布+1)
+    int total = 0;
+    for (int t = 0; t < rounds; t++) {
+        int arm = 0;
+        double best = -1.0;
+        for (int i = 0; i < k; i++) {
+            double sample = beta(wins[i], losses[i]);  // 各腕の事後分布から抽選
+            if (sample > best) {
+                best = sample;
+                arm = i;
+            }
+        }
+        int reward = rng() < arm_probs[arm] ? 1 : 0;
+        wins[arm] += reward;
+        losses[arm] += 1 - reward;
+        pulls[arm]++;
+        total += reward;
+    }
+    std::vector<double> estimates(k);
+    for (int i = 0; i < k; i++) estimates[i] = (double)wins[i] / (wins[i] + losses[i]);
+    return {pulls, estimates, total};
+}
+```
+
+```rust
+// 固定シードの自前乱数(LCG)で再現できるようにする
+struct Rng {
+    state: u32,
+}
+
+impl Rng {
+    fn next_f64(&mut self) -> f64 {
+        self.state = self.state.wrapping_mul(1664525).wrapping_add(1013904223);
+        self.state as f64 / 4294967296.0
+    }
+    fn normal(&mut self) -> f64 {
+        (-2.0 * (self.next_f64() + 1e-12).ln()).sqrt()
+            * (2.0 * std::f64::consts::PI * self.next_f64()).cos()
+    }
+    // Marsaglia-Tsang法によるGamma(shape, 1)
+    fn gamma(&mut self, shape: f64) -> f64 {
+        if shape < 1.0 {
+            return self.gamma(shape + 1.0) * self.next_f64().powf(1.0 / shape);
+        }
+        let d = shape - 1.0 / 3.0;
+        let c = 1.0 / (9.0 * d).sqrt();
+        loop {
+            let x = self.normal();
+            let v = (1.0 + c * x).powi(3);
+            if v <= 0.0 {
+                continue;
+            }
+            if (self.next_f64() + 1e-300).ln() < 0.5 * x * x + d - d * v + d * v.ln() {
+                return d * v;
+            }
+        }
+    }
+    fn beta(&mut self, a: f64, b: f64) -> f64 {
+        let x = self.gamma(a);
+        x / (x + self.gamma(b))
+    }
+}
+
+struct ThompsonResult {
+    pulls: Vec<usize>,
+    estimates: Vec<f64>,
+    total: usize,
+}
+
+fn thompson_sampling(arm_probs: &[f64], rounds: usize, seed: u32) -> ThompsonResult {
+    let mut rng = Rng { state: seed };
+    let k = arm_probs.len();
+    let mut wins = vec![1usize; k]; // Betaのα(当たり数+1)
+    let mut losses = vec![1usize; k]; // Betaのβ(はずれ数+1)
+    let mut pulls = vec![0usize; k];
+    let mut total = 0usize;
+    for _ in 0..rounds {
+        let mut arm = 0;
+        let mut best = -1.0;
+        for i in 0..k {
+            let sample = rng.beta(wins[i] as f64, losses[i] as f64); // 各腕の事後分布から抽選
+            if sample > best {
+                best = sample;
+                arm = i;
+            }
+        }
+        let reward = if rng.next_f64() < arm_probs[arm] { 1 } else { 0 };
+        wins[arm] += reward;
+        losses[arm] += 1 - reward;
+        pulls[arm] += 1;
+        total += reward;
+    }
+    let estimates = (0..k)
+        .map(|i| wins[i] as f64 / (wins[i] + losses[i]) as f64)
+        .collect();
+    ThompsonResult { pulls, estimates, total }
+}
+```
+
+```csharp
+using System;
+using System.Linq;
+
+static (int[] pulls, double[] estimates, int total) ThompsonSampling(
+    double[] armProbs, int rounds, uint seed = 0)
+{
+    // 固定シードの自前乱数(LCG)で再現できるようにする
+    uint state = seed;
+    double Rng()
+    {
+        state = state * 1664525u + 1013904223u;
+        return state / 4294967296.0;
+    }
+    double Normal() =>
+        Math.Sqrt(-2 * Math.Log(Rng() + 1e-12)) * Math.Cos(2 * Math.PI * Rng());
+    // Marsaglia-Tsang法によるGamma(shape, 1)
+    double Gamma(double shape)
+    {
+        if (shape < 1) return Gamma(shape + 1) * Math.Pow(Rng(), 1 / shape);
+        double d = shape - 1.0 / 3, c = 1 / Math.Sqrt(9 * d);
+        while (true)
+        {
+            double x = Normal();
+            double v = Math.Pow(1 + c * x, 3);
+            if (v <= 0) continue;
+            if (Math.Log(Rng() + 1e-300) < 0.5 * x * x + d - d * v + d * Math.Log(v))
+                return d * v;
+        }
+    }
+    double Beta(double a, double b)
+    {
+        double x = Gamma(a);
+        return x / (x + Gamma(b));
+    }
+
+    int k = armProbs.Length;
+    int[] wins = Enumerable.Repeat(1, k).ToArray();   // Betaのα(当たり数+1)
+    int[] losses = Enumerable.Repeat(1, k).ToArray(); // Betaのβ(はずれ数+1)
+    int[] pulls = new int[k];
+    int total = 0;
+    for (int t = 0; t < rounds; t++)
+    {
+        int arm = 0;
+        double best = -1.0;
+        for (int i = 0; i < k; i++)
+        {
+            double sample = Beta(wins[i], losses[i]); // 各腕の事後分布から抽選
+            if (sample > best) { best = sample; arm = i; }
+        }
+        int reward = Rng() < armProbs[arm] ? 1 : 0;
+        wins[arm] += reward;
+        losses[arm] += 1 - reward;
+        pulls[arm]++;
+        total += reward;
+    }
+    double[] estimates = wins.Select((w, i) => (double)w / (w + losses[i])).ToArray();
+    return (pulls, estimates, total);
+}
+```

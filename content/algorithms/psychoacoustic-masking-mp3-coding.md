@@ -126,3 +126,181 @@ function allocateBitsPerceptual(spectrum: number[], sampleRate: number, totalBit
   return excess.map((e) => Math.round((totalBits * e) / totalExcess));
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <utility>
+#include <vector>
+
+// 周波数(Hz)をバーク尺度に変換する近似式
+double freq_to_bark(double freq) {
+    return 13 * std::atan(0.00076 * freq) + 3.5 * std::atan(std::pow(freq / 7500, 2));
+}
+
+// スペクトル中でしきい値を超える局所ピークをマスカーとして検出する
+std::vector<std::pair<int, double>> find_maskers(
+    const std::vector<double>& spectrum, int sample_rate, double threshold_db = -20.0) {
+    (void)sample_rate;
+    int n = static_cast<int>(spectrum.size());
+    std::vector<std::pair<int, double>> maskers;
+    for (int i = 1; i < n - 1; i++) {
+        double mag_db = 20 * std::log10(std::max(spectrum[i], 1e-9));
+        if (mag_db > threshold_db && spectrum[i] > spectrum[i - 1] &&
+            spectrum[i] >= spectrum[i + 1])
+            maskers.push_back({i, mag_db});
+    }
+    return maskers;
+}
+
+// 各マスカーからバーク距離に応じて減衰する拡散関数を重ね合わせ、閾値カーブを作る
+std::vector<double> masking_threshold(const std::vector<double>& spectrum, int sample_rate) {
+    int n = static_cast<int>(spectrum.size());
+    auto maskers = find_maskers(spectrum, sample_rate);
+    std::vector<double> threshold_db(n, -100.0);
+    for (auto [i, mag_db] : maskers) {
+        double bark_i = freq_to_bark(i * sample_rate / (2.0 * n));
+        for (int j = 0; j < n; j++) {
+            double bark_j = freq_to_bark(j * sample_rate / (2.0 * n));
+            // バーク距離が離れるほどマスキング効果が弱まる単純な三角拡散関数
+            double spread_db = mag_db - 27 * std::abs(bark_i - bark_j) - 6;
+            threshold_db[j] = std::max(threshold_db[j], spread_db);
+        }
+    }
+    return threshold_db;
+}
+
+// 信号レベルがマスキング閾値をどれだけ超えているかに応じてビットを配分する
+std::vector<int> allocate_bits_perceptual(
+    const std::vector<double>& spectrum, int sample_rate, int total_bits) {
+    auto threshold_db = masking_threshold(spectrum, sample_rate);
+    std::vector<double> excess;
+    for (size_t i = 0; i < spectrum.size(); i++) {
+        double signal_db = 20 * std::log10(std::max(spectrum[i], 1e-9));
+        excess.push_back(std::max(0.0, signal_db - threshold_db[i]));
+    }
+    double total_excess = 0.0;
+    for (double e : excess) total_excess += e;
+    if (total_excess == 0.0) total_excess = 1.0;
+    std::vector<int> bits;
+    for (double e : excess)
+        bits.push_back(static_cast<int>(std::nearbyint(total_bits * e / total_excess)));
+    return bits;
+}
+```
+
+```rust
+// 周波数(Hz)をバーク尺度に変換する近似式
+fn freq_to_bark(freq: f64) -> f64 {
+    13.0 * (0.00076 * freq).atan() + 3.5 * ((freq / 7500.0).powi(2)).atan()
+}
+
+// スペクトル中でしきい値を超える局所ピークをマスカーとして検出する
+fn find_maskers(spectrum: &[f64], _sample_rate: i32, threshold_db: f64) -> Vec<(usize, f64)> {
+    let n = spectrum.len();
+    let mut maskers = Vec::new();
+    for i in 1..n.saturating_sub(1) {
+        let mag_db = 20.0 * spectrum[i].max(1e-9).log10();
+        if mag_db > threshold_db && spectrum[i] > spectrum[i - 1] && spectrum[i] >= spectrum[i + 1] {
+            maskers.push((i, mag_db));
+        }
+    }
+    maskers
+}
+
+// 各マスカーからバーク距離に応じて減衰する拡散関数を重ね合わせ、閾値カーブを作る
+fn masking_threshold(spectrum: &[f64], sample_rate: i32) -> Vec<f64> {
+    let n = spectrum.len();
+    let maskers = find_maskers(spectrum, sample_rate, -20.0);
+    let mut threshold_db: Vec<f64> = vec![-100.0; n];
+    for (i, mag_db) in maskers {
+        let bark_i = freq_to_bark(i as f64 * sample_rate as f64 / (2.0 * n as f64));
+        for j in 0..n {
+            let bark_j = freq_to_bark(j as f64 * sample_rate as f64 / (2.0 * n as f64));
+            // バーク距離が離れるほどマスキング効果が弱まる単純な三角拡散関数
+            let spread_db = mag_db - 27.0 * (bark_i - bark_j).abs() - 6.0;
+            threshold_db[j] = threshold_db[j].max(spread_db);
+        }
+    }
+    threshold_db
+}
+
+// 信号レベルがマスキング閾値をどれだけ超えているかに応じてビットを配分する
+fn allocate_bits_perceptual(spectrum: &[f64], sample_rate: i32, total_bits: i32) -> Vec<i32> {
+    let threshold_db = masking_threshold(spectrum, sample_rate);
+    let excess: Vec<f64> = spectrum.iter().zip(&threshold_db).map(|(s, t)| {
+        let signal_db = 20.0 * s.max(1e-9).log10();
+        (signal_db - t).max(0.0) // 閾値以下なら0(ビットを割かない)
+    }).collect();
+    let mut total_excess: f64 = excess.iter().sum();
+    if total_excess == 0.0 { total_excess = 1.0; }
+    excess.iter()
+        .map(|e| (total_bits as f64 * e / total_excess).round_ties_even() as i32)
+        .collect()
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// 周波数(Hz)をバーク尺度に変換する近似式
+static double FreqToBark(double freq)
+    => 13 * Math.Atan(0.00076 * freq) + 3.5 * Math.Atan(Math.Pow(freq / 7500, 2));
+
+// スペクトル中でしきい値を超える局所ピークをマスカーとして検出する
+static List<(int, double)> FindMaskers(
+    List<double> spectrum, int sampleRate, double thresholdDb = -20.0)
+{
+    int n = spectrum.Count;
+    var maskers = new List<(int, double)>();
+    for (int i = 1; i < n - 1; i++)
+    {
+        double magDb = 20 * Math.Log10(Math.Max(spectrum[i], 1e-9));
+        if (magDb > thresholdDb && spectrum[i] > spectrum[i - 1] &&
+            spectrum[i] >= spectrum[i + 1])
+            maskers.Add((i, magDb));
+    }
+    return maskers;
+}
+
+// 各マスカーからバーク距離に応じて減衰する拡散関数を重ね合わせ、閾値カーブを作る
+static List<double> MaskingThreshold(List<double> spectrum, int sampleRate)
+{
+    int n = spectrum.Count;
+    var maskers = FindMaskers(spectrum, sampleRate);
+    var thresholdDb = new List<double>();
+    for (int j = 0; j < n; j++) thresholdDb.Add(-100.0);
+    foreach (var (i, magDb) in maskers)
+    {
+        double barkI = FreqToBark(i * sampleRate / (2.0 * n));
+        for (int j = 0; j < n; j++)
+        {
+            double barkJ = FreqToBark(j * sampleRate / (2.0 * n));
+            // バーク距離が離れるほどマスキング効果が弱まる単純な三角拡散関数
+            double spreadDb = magDb - 27 * Math.Abs(barkI - barkJ) - 6;
+            thresholdDb[j] = Math.Max(thresholdDb[j], spreadDb);
+        }
+    }
+    return thresholdDb;
+}
+
+// 信号レベルがマスキング閾値をどれだけ超えているかに応じてビットを配分する
+static List<int> AllocateBitsPerceptual(List<double> spectrum, int sampleRate, int totalBits)
+{
+    var thresholdDb = MaskingThreshold(spectrum, sampleRate);
+    var excess = new List<double>();
+    for (int i = 0; i < spectrum.Count; i++)
+    {
+        double signalDb = 20 * Math.Log10(Math.Max(spectrum[i], 1e-9));
+        excess.Add(Math.Max(0.0, signalDb - thresholdDb[i]));
+    }
+    double totalExcess = 0.0;
+    foreach (double e in excess) totalExcess += e;
+    if (totalExcess == 0.0) totalExcess = 1.0;
+    var bits = new List<int>();
+    foreach (double e in excess)
+        bits.Add((int)Math.Round(totalBits * e / totalExcess));
+    return bits;
+}
+```

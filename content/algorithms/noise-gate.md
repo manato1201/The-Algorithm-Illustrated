@@ -165,3 +165,213 @@ function noiseGate(
   return output;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+enum class GateState { Closed, Attack, Hold, Release };
+
+std::vector<double> noiseGate(const std::vector<double>& x, int sampleRate,
+                              double thresholdDb = -40.0, double attackMs = 2.0,
+                              double holdMs = 50.0, double releaseMs = 150.0,
+                              double floorDb = -60.0) {
+    int attackSamples = std::max(1, (int)(attackMs / 1000 * sampleRate));
+    int holdSamples = std::max(1, (int)(holdMs / 1000 * sampleRate));
+    int releaseSamples = std::max(1, (int)(releaseMs / 1000 * sampleRate));
+    double floorGain = std::pow(10.0, floorDb / 20);
+
+    GateState state = GateState::Closed;
+    double gain = floorGain;
+    int counter = 0;
+    double envelope = 0.0;
+    double envCoef = std::exp(-1 / (0.001 * sampleRate)); // 数msの平滑化
+
+    std::vector<double> output;
+    for (double xn : x) {
+        envelope = envCoef * envelope + (1 - envCoef) * std::abs(xn);
+        double levelDb = 20 * std::log10(std::max(envelope, 1e-9));
+        bool above = levelDb > thresholdDb;
+
+        if (state == GateState::Closed) {
+            if (above) { state = GateState::Attack; counter = 0; }
+        } else if (state == GateState::Attack) {
+            counter++;
+            gain = floorGain + (1 - floorGain) *
+                       std::min(1.0, (double)counter / attackSamples);
+            if (counter >= attackSamples) { state = GateState::Hold; counter = 0; }
+        } else if (state == GateState::Hold) {
+            gain = 1.0;
+            if (above) {
+                counter = 0; // レベルが再度しきい値を超えたらホールドを継続
+            } else if (++counter >= holdSamples) {
+                state = GateState::Release; counter = 0;
+            }
+        } else { // Release
+            counter++;
+            gain = 1.0 - (1.0 - floorGain) *
+                       std::min(1.0, (double)counter / releaseSamples);
+            if (above) {
+                state = GateState::Attack; counter = 0;
+            } else if (counter >= releaseSamples) {
+                state = GateState::Closed; gain = floorGain;
+            }
+        }
+        output.push_back(xn * gain);
+    }
+    return output;
+}
+```
+
+```rust
+#[derive(PartialEq)]
+enum GateState {
+    Closed,
+    Attack,
+    Hold,
+    Release,
+}
+
+fn noise_gate(
+    x: &[f64],
+    sample_rate: i64,
+    threshold_db: f64,
+    attack_ms: f64,
+    hold_ms: f64,
+    release_ms: f64,
+    floor_db: f64,
+) -> Vec<f64> {
+    let attack_samples = ((attack_ms / 1000.0 * sample_rate as f64) as i64).max(1);
+    let hold_samples = ((hold_ms / 1000.0 * sample_rate as f64) as i64).max(1);
+    let release_samples = ((release_ms / 1000.0 * sample_rate as f64) as i64).max(1);
+    let floor_gain = 10f64.powf(floor_db / 20.0);
+
+    let mut state = GateState::Closed;
+    let mut gain = floor_gain;
+    let mut counter = 0i64;
+    let mut envelope = 0.0f64;
+    let env_coef = (-1.0 / (0.001 * sample_rate as f64)).exp(); // 数msの平滑化
+
+    let mut output = Vec::with_capacity(x.len());
+    for &xn in x {
+        envelope = env_coef * envelope + (1.0 - env_coef) * xn.abs();
+        let level_db = 20.0 * envelope.max(1e-9).log10();
+        let above = level_db > threshold_db;
+
+        match state {
+            GateState::Closed => {
+                if above {
+                    state = GateState::Attack;
+                    counter = 0;
+                }
+            }
+            GateState::Attack => {
+                counter += 1;
+                gain = floor_gain
+                    + (1.0 - floor_gain) * (counter as f64 / attack_samples as f64).min(1.0);
+                if counter >= attack_samples {
+                    state = GateState::Hold;
+                    counter = 0;
+                }
+            }
+            GateState::Hold => {
+                gain = 1.0;
+                if above {
+                    counter = 0; // レベルが再度しきい値を超えたらホールドを継続
+                } else {
+                    counter += 1;
+                    if counter >= hold_samples {
+                        state = GateState::Release;
+                        counter = 0;
+                    }
+                }
+            }
+            GateState::Release => {
+                counter += 1;
+                gain = 1.0
+                    - (1.0 - floor_gain) * (counter as f64 / release_samples as f64).min(1.0);
+                if above {
+                    state = GateState::Attack;
+                    counter = 0;
+                } else if counter >= release_samples {
+                    state = GateState::Closed;
+                    gain = floor_gain;
+                }
+            }
+        }
+        output.push(xn * gain);
+    }
+    output
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+enum GateState { Closed, Attack, Hold, Release }
+
+static double[] NoiseGate(
+    double[] x, int sampleRate, double thresholdDb = -40.0,
+    double attackMs = 2.0, double holdMs = 50.0, double releaseMs = 150.0,
+    double floorDb = -60.0)
+{
+    int attackSamples = Math.Max(1, (int)(attackMs / 1000 * sampleRate));
+    int holdSamples = Math.Max(1, (int)(holdMs / 1000 * sampleRate));
+    int releaseSamples = Math.Max(1, (int)(releaseMs / 1000 * sampleRate));
+    double floorGain = Math.Pow(10, floorDb / 20);
+
+    var state = GateState.Closed;
+    double gain = floorGain;
+    int counter = 0;
+    double envelope = 0.0;
+    double envCoef = Math.Exp(-1 / (0.001 * sampleRate)); // 数msの平滑化
+
+    var output = new List<double>();
+    foreach (double xn in x)
+    {
+        envelope = envCoef * envelope + (1 - envCoef) * Math.Abs(xn);
+        double levelDb = 20 * Math.Log10(Math.Max(envelope, 1e-9));
+        bool above = levelDb > thresholdDb;
+
+        if (state == GateState.Closed)
+        {
+            if (above) { state = GateState.Attack; counter = 0; }
+        }
+        else if (state == GateState.Attack)
+        {
+            counter++;
+            gain = floorGain + (1 - floorGain) * Math.Min(1.0, (double)counter / attackSamples);
+            if (counter >= attackSamples) { state = GateState.Hold; counter = 0; }
+        }
+        else if (state == GateState.Hold)
+        {
+            gain = 1.0;
+            if (above)
+            {
+                counter = 0; // レベルが再度しきい値を超えたらホールドを継続
+            }
+            else if (++counter >= holdSamples)
+            {
+                state = GateState.Release; counter = 0;
+            }
+        }
+        else // Release
+        {
+            counter++;
+            gain = 1.0 - (1.0 - floorGain) * Math.Min(1.0, (double)counter / releaseSamples);
+            if (above)
+            {
+                state = GateState.Attack; counter = 0;
+            }
+            else if (counter >= releaseSamples)
+            {
+                state = GateState.Closed; gain = floorGain;
+            }
+        }
+        output.Add(xn * gain);
+    }
+    return output.ToArray();
+}
+```

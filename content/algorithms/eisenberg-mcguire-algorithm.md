@@ -222,3 +222,328 @@ function runSimulation(
   return { shared, procs };
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <numeric>
+#include <utility>
+#include <vector>
+
+constexpr int FLAG_IDLE = 0, FLAG_WANT = 1, FLAG_INCS = 2;
+constexpr int ST_WANT = 0, ST_SCAN1 = 1, ST_SETINCS = 2, ST_SCAN2 = 3,
+              ST_EXITCHECK = 4, ST_CS = 5, ST_EXITSCAN = 6, ST_DONE = 7;
+
+struct Shared {
+    std::vector<int> flag, entries;
+    std::vector<bool> in_cs;
+    int turn = 0, max_concurrent_cs = 0;
+    explicit Shared(int n) : flag(n, FLAG_IDLE), entries(n, 0), in_cs(n, false) {}
+};
+
+struct Process {
+    int id, n, state = ST_WANT, j = 0, rounds_done = 0, target_rounds;
+    Process(int pid, int n_, int target) : id(pid), n(n_), target_rounds(target) {}
+
+    void step(Shared& shared) {
+        int i = id;
+        if (state == ST_WANT) {
+            shared.flag[i] = FLAG_WANT;
+            j = shared.turn;
+            state = ST_SCAN1;
+        } else if (state == ST_SCAN1) {
+            if (j == i) state = ST_SETINCS;
+            else if (shared.flag[j] != FLAG_IDLE) j = shared.turn;  // スキャンをやり直す
+            else j = (j + 1) % n;
+        } else if (state == ST_SETINCS) {
+            shared.flag[i] = FLAG_INCS;
+            j = 0;
+            state = ST_SCAN2;
+        } else if (state == ST_SCAN2) {
+            if (j < n && (j == i || shared.flag[j] != FLAG_INCS)) ++j;
+            else state = ST_EXITCHECK;
+        } else if (state == ST_EXITCHECK) {
+            if (j < n || (shared.turn != i && shared.flag[shared.turn] != FLAG_IDLE))
+                state = ST_WANT;  // 競合の可能性 => 最初からやり直す
+            else {
+                shared.turn = i;
+                state = ST_CS;
+            }
+        } else if (state == ST_CS) {
+            shared.in_cs[i] = true;
+            int concurrent = std::accumulate(shared.in_cs.begin(), shared.in_cs.end(), 0);
+            shared.max_concurrent_cs = std::max(shared.max_concurrent_cs, concurrent);
+            ++shared.entries[i];
+            j = (shared.turn + 1) % n;
+            state = ST_EXITSCAN;
+        } else if (state == ST_EXITSCAN) {
+            if (shared.flag[j] == FLAG_IDLE) {
+                j = (j + 1) % n;  // 次に入りたがっているプロセスを探す
+            } else {
+                shared.turn = j;
+                shared.flag[i] = FLAG_IDLE;
+                shared.in_cs[i] = false;
+                ++rounds_done;
+                state = rounds_done < target_rounds ? ST_WANT : ST_DONE;
+            }
+        }
+    }
+};
+
+std::pair<Shared, std::vector<Process>> run_simulation(
+    int n, const std::vector<int>& schedule, int rounds_per_process) {
+    Shared shared(n);
+    std::vector<Process> procs;
+    for (int pid = 0; pid < n; ++pid) procs.emplace_back(pid, n, rounds_per_process);
+    size_t idx = 0;
+    auto all_done = [&] {
+        return std::all_of(procs.begin(), procs.end(),
+                           [](const Process& p) { return p.state == ST_DONE; });
+    };
+    while (!all_done()) {
+        int pid = schedule[idx++ % schedule.size()];
+        if (procs[pid].state != ST_DONE) procs[pid].step(shared);
+    }
+    return {std::move(shared), std::move(procs)};
+}
+```
+
+```rust
+const FLAG_IDLE: i32 = 0;
+const FLAG_WANT: i32 = 1;
+const FLAG_INCS: i32 = 2;
+const ST_WANT: i32 = 0;
+const ST_SCAN1: i32 = 1;
+const ST_SETINCS: i32 = 2;
+const ST_SCAN2: i32 = 3;
+const ST_EXITCHECK: i32 = 4;
+const ST_CS: i32 = 5;
+const ST_EXITSCAN: i32 = 6;
+const ST_DONE: i32 = 7;
+
+struct Shared {
+    flag: Vec<i32>,
+    turn: usize,
+    in_cs: Vec<bool>,
+    max_concurrent_cs: usize,
+    entries: Vec<i32>,
+}
+
+struct Process {
+    id: usize,
+    n: usize,
+    state: i32,
+    j: usize,
+    rounds_done: i32,
+    target_rounds: i32,
+}
+
+impl Process {
+    fn step(&mut self, shared: &mut Shared) {
+        let (n, i) = (self.n, self.id);
+        match self.state {
+            ST_WANT => {
+                shared.flag[i] = FLAG_WANT;
+                self.j = shared.turn;
+                self.state = ST_SCAN1;
+            }
+            ST_SCAN1 => {
+                if self.j == i {
+                    self.state = ST_SETINCS;
+                } else if shared.flag[self.j] != FLAG_IDLE {
+                    self.j = shared.turn; // 誰か動いている => スキャンをやり直す
+                } else {
+                    self.j = (self.j + 1) % n;
+                }
+            }
+            ST_SETINCS => {
+                shared.flag[i] = FLAG_INCS;
+                self.j = 0;
+                self.state = ST_SCAN2;
+            }
+            ST_SCAN2 => {
+                if self.j < n && (self.j == i || shared.flag[self.j] != FLAG_INCS) {
+                    self.j += 1;
+                } else {
+                    self.state = ST_EXITCHECK;
+                }
+            }
+            ST_EXITCHECK => {
+                if self.j < n
+                    || (shared.turn != i && shared.flag[shared.turn] != FLAG_IDLE)
+                {
+                    self.state = ST_WANT; // 競合の可能性 => 最初からやり直す
+                } else {
+                    shared.turn = i;
+                    self.state = ST_CS;
+                }
+            }
+            ST_CS => {
+                shared.in_cs[i] = true;
+                let concurrent = shared.in_cs.iter().filter(|&&b| b).count();
+                shared.max_concurrent_cs = shared.max_concurrent_cs.max(concurrent);
+                shared.entries[i] += 1;
+                self.j = (shared.turn + 1) % n;
+                self.state = ST_EXITSCAN;
+            }
+            ST_EXITSCAN => {
+                if shared.flag[self.j] == FLAG_IDLE {
+                    self.j = (self.j + 1) % n; // 次に入りたがっているプロセスを探す
+                } else {
+                    shared.turn = self.j;
+                    shared.flag[i] = FLAG_IDLE;
+                    shared.in_cs[i] = false;
+                    self.rounds_done += 1;
+                    self.state =
+                        if self.rounds_done < self.target_rounds { ST_WANT } else { ST_DONE };
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn run_simulation(n: usize, schedule: &[usize], rounds_per_process: i32) -> (Shared, Vec<Process>) {
+    let mut shared = Shared {
+        flag: vec![FLAG_IDLE; n],
+        turn: 0,
+        in_cs: vec![false; n],
+        max_concurrent_cs: 0,
+        entries: vec![0; n],
+    };
+    let mut procs: Vec<Process> = (0..n)
+        .map(|pid| Process {
+            id: pid, n, state: ST_WANT, j: 0, rounds_done: 0,
+            target_rounds: rounds_per_process,
+        })
+        .collect();
+    let mut idx = 0;
+    while procs.iter().any(|p| p.state != ST_DONE) {
+        let pid = schedule[idx % schedule.len()];
+        idx += 1;
+        if procs[pid].state != ST_DONE {
+            procs[pid].step(&mut shared);
+        }
+    }
+    (shared, procs)
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+static class Flags
+{
+    public const int Idle = 0, Want = 1, InCs = 2;
+    public const int StWant = 0, StScan1 = 1, StSetInCs = 2, StScan2 = 3,
+                     StExitCheck = 4, StCs = 5, StExitScan = 6, StDone = 7;
+}
+
+class Shared
+{
+    public int[] Flag;
+    public int Turn;
+    public bool[] InCs;
+    public int MaxConcurrentCs;
+    public int[] Entries;
+
+    public Shared(int n)
+    {
+        Flag = new int[n];
+        InCs = new bool[n];
+        Entries = new int[n];
+    }
+}
+
+class Process
+{
+    public int Id, State = Flags.StWant, J, RoundsDone;
+    private readonly int _n, _targetRounds;
+
+    public Process(int pid, int n, int targetRounds)
+    {
+        Id = pid;
+        _n = n;
+        _targetRounds = targetRounds;
+    }
+
+    public void Step(Shared shared)
+    {
+        int n = _n, i = Id;
+        if (State == Flags.StWant)
+        {
+            shared.Flag[i] = Flags.Want;
+            J = shared.Turn;
+            State = Flags.StScan1;
+        }
+        else if (State == Flags.StScan1)
+        {
+            if (J == i) State = Flags.StSetInCs;
+            else if (shared.Flag[J] != Flags.Idle) J = shared.Turn; // スキャンをやり直す
+            else J = (J + 1) % n;
+        }
+        else if (State == Flags.StSetInCs)
+        {
+            shared.Flag[i] = Flags.InCs;
+            J = 0;
+            State = Flags.StScan2;
+        }
+        else if (State == Flags.StScan2)
+        {
+            if (J < n && (J == i || shared.Flag[J] != Flags.InCs)) J++;
+            else State = Flags.StExitCheck;
+        }
+        else if (State == Flags.StExitCheck)
+        {
+            if (J < n || (shared.Turn != i && shared.Flag[shared.Turn] != Flags.Idle))
+                State = Flags.StWant; // 競合の可能性 => 最初からやり直す
+            else
+            {
+                shared.Turn = i;
+                State = Flags.StCs;
+            }
+        }
+        else if (State == Flags.StCs)
+        {
+            shared.InCs[i] = true;
+            shared.MaxConcurrentCs =
+                Math.Max(shared.MaxConcurrentCs, shared.InCs.Count(b => b));
+            shared.Entries[i]++;
+            J = (shared.Turn + 1) % n;
+            State = Flags.StExitScan;
+        }
+        else if (State == Flags.StExitScan)
+        {
+            if (shared.Flag[J] == Flags.Idle)
+                J = (J + 1) % n; // 次に入りたがっているプロセスを探す
+            else
+            {
+                shared.Turn = J;
+                shared.Flag[i] = Flags.Idle;
+                shared.InCs[i] = false;
+                RoundsDone++;
+                State = RoundsDone < _targetRounds ? Flags.StWant : Flags.StDone;
+            }
+        }
+    }
+}
+
+static class Simulation
+{
+    public static (Shared, List<Process>) RunSimulation(
+        int n, int[] schedule, int roundsPerProcess)
+    {
+        var shared = new Shared(n);
+        var procs = Enumerable.Range(0, n)
+            .Select(pid => new Process(pid, n, roundsPerProcess)).ToList();
+        int idx = 0;
+        while (procs.Any(p => p.State != Flags.StDone))
+        {
+            int pid = schedule[idx++ % schedule.Length];
+            if (procs[pid].State != Flags.StDone) procs[pid].Step(shared);
+        }
+        return (shared, procs);
+    }
+}
+```

@@ -153,3 +153,192 @@ function camshiftStep(
   return { center, radius: newRadius, theta };
 }
 ```
+
+```cpp
+#include <array>
+#include <cmath>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+using Point = std::pair<double, double>;
+
+// center を中心に radius 以内の点だけを対象にモーメントを計算する
+std::array<double, 6> computeMoments(const std::vector<Point>& points,
+                                     Point center, double radius) {
+    std::array<double, 6> m{};  // m00, m10, m01, m20, m02, m11
+    for (auto [px, py] : points) {
+        if (std::hypot(px - center.first, py - center.second) > radius) continue;
+        m[0] += 1;
+        m[1] += px;
+        m[2] += py;
+        m[3] += px * px;
+        m[4] += py * py;
+        m[5] += px * py;
+    }
+    return m;
+}
+
+Point meanShiftStep(Point center, const std::vector<Point>& points, double radius) {
+    double wx = 0, wy = 0, wsum = 0;
+    for (auto [px, py] : points) {
+        if (std::hypot(px - center.first, py - center.second) > radius) continue;
+        wx += px;
+        wy += py;
+        wsum += 1;
+    }
+    if (wsum == 0) return center;
+    return {wx / wsum, wy / wsum};
+}
+
+// 1フレーム分のCAMShift更新: 収束後の中心・新しい半径・新しい向き(ラジアン)を返す
+std::tuple<Point, double, double> camshiftStep(Point center,
+                                               const std::vector<Point>& points,
+                                               double radius, int maxIter = 20) {
+    for (int i = 0; i < maxIter; ++i) {
+        Point next = meanShiftStep(center, points, radius);
+        double moved = std::hypot(next.first - center.first, next.second - center.second);
+        center = next;
+        if (moved < 1e-4) break;
+    }
+    auto [m00, m10, m01, m20, m02, m11] = computeMoments(points, center, radius);
+    if (m00 == 0) return {center, radius, 0.0};
+    double xc = m10 / m00, yc = m01 / m00;
+    double mu20 = m20 / m00 - xc * xc;
+    double mu02 = m02 / m00 - yc * yc;
+    double mu11 = m11 / m00 - xc * yc;
+    const double pi = std::acos(-1.0);
+    double theta = 0.5 * std::atan2(2 * mu11, mu20 - mu02);
+    double newRadius = std::max(std::sqrt(m00 / pi), 1.0);
+    return {center, newRadius, theta};
+}
+```
+
+```rust
+type Point = (f64, f64);
+
+// center を中心に radius 以内の点だけを対象にモーメントを計算する
+fn compute_moments(points: &[Point], center: Point, radius: f64) -> [f64; 6] {
+    let mut m = [0.0; 6]; // m00, m10, m01, m20, m02, m11
+    for &(px, py) in points {
+        if (px - center.0).hypot(py - center.1) > radius {
+            continue;
+        }
+        m[0] += 1.0;
+        m[1] += px;
+        m[2] += py;
+        m[3] += px * px;
+        m[4] += py * py;
+        m[5] += px * py;
+    }
+    m
+}
+
+fn mean_shift_step(center: Point, points: &[Point], radius: f64) -> Point {
+    let (mut wx, mut wy, mut wsum) = (0.0, 0.0, 0.0);
+    for &(px, py) in points {
+        if (px - center.0).hypot(py - center.1) > radius {
+            continue;
+        }
+        wx += px;
+        wy += py;
+        wsum += 1.0;
+    }
+    if wsum == 0.0 {
+        center
+    } else {
+        (wx / wsum, wy / wsum)
+    }
+}
+
+// 1フレーム分のCAMShift更新: 収束後の中心・新しい半径・新しい向き(ラジアン)を返す
+fn camshift_step(center: Point, points: &[Point], radius: f64, max_iter: usize)
+    -> (Point, f64, f64)
+{
+    let mut center = center;
+    for _ in 0..max_iter {
+        let next = mean_shift_step(center, points, radius);
+        let moved = (next.0 - center.0).hypot(next.1 - center.1);
+        center = next;
+        if moved < 1e-4 {
+            break;
+        }
+    }
+    let [m00, m10, m01, m20, m02, m11] = compute_moments(points, center, radius);
+    if m00 == 0.0 {
+        return (center, radius, 0.0);
+    }
+    let (xc, yc) = (m10 / m00, m01 / m00);
+    let mu20 = m20 / m00 - xc * xc;
+    let mu02 = m02 / m00 - yc * yc;
+    let mu11 = m11 / m00 - xc * yc;
+    let theta = 0.5 * (2.0 * mu11).atan2(mu20 - mu02);
+    let new_radius = (m00 / std::f64::consts::PI).sqrt().max(1.0);
+    (center, new_radius, theta)
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+static class Camshift
+{
+    // center を中心に radius 以内の点だけを対象にモーメントを計算する
+    public static double[] ComputeMoments(
+        List<(double x, double y)> points, (double x, double y) center, double radius)
+    {
+        var m = new double[6]; // m00, m10, m01, m20, m02, m11
+        foreach (var (px, py) in points)
+        {
+            if (Math.Sqrt(Math.Pow(px - center.x, 2) + Math.Pow(py - center.y, 2)) > radius)
+                continue;
+            m[0] += 1;
+            m[1] += px;
+            m[2] += py;
+            m[3] += px * px;
+            m[4] += py * py;
+            m[5] += px * py;
+        }
+        return m;
+    }
+
+    public static (double x, double y) MeanShiftStep(
+        (double x, double y) center, List<(double x, double y)> points, double radius)
+    {
+        double wx = 0, wy = 0, wsum = 0;
+        foreach (var (px, py) in points)
+        {
+            if (Math.Sqrt(Math.Pow(px - center.x, 2) + Math.Pow(py - center.y, 2)) > radius)
+                continue;
+            wx += px;
+            wy += py;
+            wsum += 1;
+        }
+        return wsum == 0 ? center : (wx / wsum, wy / wsum);
+    }
+
+    // 1フレーム分のCAMShift更新: 収束後の中心・新しい半径・新しい向き(ラジアン)を返す
+    public static ((double x, double y) center, double radius, double theta) CamshiftStep(
+        (double x, double y) center, List<(double x, double y)> points,
+        double radius, int maxIter = 20)
+    {
+        for (int i = 0; i < maxIter; i++)
+        {
+            var next = MeanShiftStep(center, points, radius);
+            double moved = Math.Sqrt(Math.Pow(next.x - center.x, 2) + Math.Pow(next.y - center.y, 2));
+            center = next;
+            if (moved < 1e-4) break;
+        }
+        var m = ComputeMoments(points, center, radius);
+        if (m[0] == 0) return (center, radius, 0.0);
+        double xc = m[1] / m[0], yc = m[2] / m[0];
+        double mu20 = m[3] / m[0] - xc * xc;
+        double mu02 = m[4] / m[0] - yc * yc;
+        double mu11 = m[5] / m[0] - xc * yc;
+        double theta = 0.5 * Math.Atan2(2 * mu11, mu20 - mu02);
+        double newRadius = Math.Max(Math.Sqrt(m[0] / Math.PI), 1.0);
+        return (center, newRadius, theta);
+    }
+}
+```

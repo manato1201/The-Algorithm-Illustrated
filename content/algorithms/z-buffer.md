@@ -101,3 +101,146 @@ const b = render(12, 12, [[near, "B"], [far, "A"]]);
 console.log(a.join("\n"));
 console.log(JSON.stringify(a) === JSON.stringify(b)); // true: 描く順序に依存しない
 ```
+
+```cpp
+#include <array>
+#include <limits>
+#include <string>
+#include <utility>
+#include <vector>
+
+struct Vertex {
+    double x, y, z;
+};
+
+struct Triangle {
+    std::array<Vertex, 3> v;
+    char ch;
+};
+
+double edge(const Vertex& a, const Vertex& b, std::pair<double, double> p) {
+    return (b.x - a.x) * (p.second - a.y) - (b.y - a.y) * (p.first - a.x);
+}
+
+// triangles の各要素は頂点3つと文字。z が小さいほど手前
+std::vector<std::string> render(int width, int height,
+                                const std::vector<Triangle>& triangles) {
+    std::vector<std::string> color(height, std::string(width, '.'));
+    std::vector<std::vector<double>> depth(
+        height, std::vector<double>(width, std::numeric_limits<double>::infinity()));
+    for (const auto& tri : triangles) {
+        const auto& [v0, v1, v2] = tri.v;
+        double area = edge(v0, v1, {v2.x, v2.y});
+        if (area == 0) continue;
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                std::pair<double, double> p{x + 0.5, y + 0.5};  // ピクセルの中心
+                double w0 = edge(v1, v2, p) / area;
+                double w1 = edge(v2, v0, p) / area;
+                double w2 = edge(v0, v1, p) / area;
+                if (w0 < 0 || w1 < 0 || w2 < 0) continue;  // 三角形の外
+                double z = w0 * v0.z + w1 * v1.z + w2 * v2.z;  // 重心座標で深度を補間
+                if (z < depth[y][x]) {  // 深度テスト
+                    depth[y][x] = z;
+                    color[y][x] = tri.ch;
+                }
+            }
+        }
+    }
+    return color;
+}
+```
+
+```rust
+type V3 = [f64; 3];
+
+fn edge(a: &V3, b: &V3, p: [f64; 2]) -> f64 {
+    (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0])
+}
+
+// triangles の各要素は頂点3つと文字。z が小さいほど手前
+fn render(width: usize, height: usize, triangles: &[([V3; 3], char)]) -> Vec<String> {
+    let mut color = vec![vec!['.'; width]; height];
+    let mut depth = vec![vec![f64::INFINITY; width]; height];
+    for ([v0, v1, v2], ch) in triangles {
+        let area = edge(v0, v1, [v2[0], v2[1]]);
+        if area == 0.0 {
+            continue;
+        }
+        for y in 0..height {
+            for x in 0..width {
+                let p = [x as f64 + 0.5, y as f64 + 0.5]; // ピクセルの中心
+                let w0 = edge(v1, v2, p) / area;
+                let w1 = edge(v2, v0, p) / area;
+                let w2 = edge(v0, v1, p) / area;
+                if w0 < 0.0 || w1 < 0.0 || w2 < 0.0 {
+                    continue; // 三角形の外
+                }
+                let z = w0 * v0[2] + w1 * v1[2] + w2 * v2[2]; // 重心座標で深度を補間
+                if z < depth[y][x] {
+                    // 深度テスト
+                    depth[y][x] = z;
+                    color[y][x] = *ch;
+                }
+            }
+        }
+    }
+    color.iter().map(|row| row.iter().collect()).collect()
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+static class ZBuffer
+{
+    static double Edge((double x, double y, double z) a, (double x, double y, double z) b,
+                       (double x, double y) p)
+        => (b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x);
+
+    // triangles の各要素は頂点3つと文字。z が小さいほど手前
+    public static List<string> Render(
+        int width, int height,
+        List<((double x, double y, double z)[] v, char ch)> triangles)
+    {
+        var color = new char[height, width];
+        var depth = new double[height, width];
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+            {
+                color[y, x] = '.';
+                depth[y, x] = double.PositiveInfinity;
+            }
+        foreach (var (v, ch) in triangles)
+        {
+            var (v0, v1, v2) = (v[0], v[1], v[2]);
+            double area = Edge(v0, v1, (v2.x, v2.y));
+            if (area == 0) continue;
+            for (int y = 0; y < height; y++)
+                for (int x = 0; x < width; x++)
+                {
+                    var p = (x + 0.5, y + 0.5); // ピクセルの中心
+                    double w0 = Edge(v1, v2, p) / area;
+                    double w1 = Edge(v2, v0, p) / area;
+                    double w2 = Edge(v0, v1, p) / area;
+                    if (w0 < 0 || w1 < 0 || w2 < 0) continue; // 三角形の外
+                    double z = w0 * v0.z + w1 * v1.z + w2 * v2.z; // 重心座標で深度を補間
+                    if (z < depth[y, x]) // 深度テスト
+                    {
+                        depth[y, x] = z;
+                        color[y, x] = ch;
+                    }
+                }
+        }
+        var rows = new List<string>();
+        for (int y = 0; y < height; y++)
+        {
+            var row = new char[width];
+            for (int x = 0; x < width; x++) row[x] = color[y, x];
+            rows.Add(new string(row));
+        }
+        return rows;
+    }
+}
+```

@@ -111,3 +111,177 @@ function canFormTransitiveClosure(adj: bigint[], n: number): bigint[] {
   return reach;
 }
 ```
+
+```cpp
+#include <cstdint>
+#include <set>
+#include <vector>
+
+// 愚直なbool配列によるDP。dp[s] = 合計sを作れるか
+std::set<int> subset_sums_naive(const std::vector<int>& coins, int limit) {
+    std::vector<char> dp(limit + 1, 0);
+    dp[0] = 1;
+    for (int c : coins)
+        for (int s = limit; s >= c; s--)
+            if (dp[s - c]) dp[s] = 1;
+    std::set<int> result;
+    for (int s = 0; s <= limit; s++)
+        if (dp[s]) result.insert(s);
+    return result;
+}
+
+// 64ビットワード列をビットセットとして使う高速版。
+// ビットiが1 <=> 合計iを作れる。dp |= dp << c をワード単位でまとめて行う。
+std::set<int> subset_sums_bitset(const std::vector<int>& coins, int limit) {
+    int words = (limit + 64) / 64;
+    std::vector<std::uint64_t> dp(words, 0);
+    dp[0] = 1;  // ビット0だけが1 = 合計0は常に作れる
+    for (int c : coins) {
+        std::vector<std::uint64_t> prev = dp;  // 同じ硬貨を2回使わないよう旧状態からずらす
+        int word_shift = c / 64, bit_shift = c % 64;
+        for (int i = words - 1; i >= 0; i--) {
+            std::uint64_t shifted = 0;
+            if (i - word_shift >= 0) {
+                shifted = prev[i - word_shift] << bit_shift;
+                if (bit_shift && i - word_shift - 1 >= 0)
+                    shifted |= prev[i - word_shift - 1] >> (64 - bit_shift);
+            }
+            dp[i] |= shifted;
+        }
+        if ((limit + 1) % 64) dp[words - 1] &= (1ULL << ((limit + 1) % 64)) - 1;
+    }
+    std::set<int> result;
+    for (int s = 0; s <= limit; s++)
+        if ((dp[s / 64] >> (s % 64)) & 1ULL) result.insert(s);
+    return result;
+}
+
+// 隣接行列(各行をビット列 adj[v] として保持、n<=64)から到達可能性行列(推移閉包)を求める。
+// reach[v]のビットuが1 <=> vからuへ到達可能。
+std::vector<std::uint64_t> can_form_transitive_closure(std::vector<std::uint64_t> adj, int n) {
+    auto& reach = adj;
+    for (int k = 0; k < n; k++)
+        for (int v = 0; v < n; v++)
+            if ((reach[v] >> k) & 1ULL) reach[v] |= reach[k];
+    return reach;
+}
+```
+
+```rust
+use std::collections::BTreeSet;
+
+// 愚直なbool配列によるDP。dp[s] = 合計sを作れるか
+fn subset_sums_naive(coins: &[i32], limit: usize) -> BTreeSet<i32> {
+    let mut dp = vec![false; limit + 1];
+    dp[0] = true;
+    for &c in coins {
+        for s in (c as usize..=limit).rev() {
+            if dp[s - c as usize] {
+                dp[s] = true;
+            }
+        }
+    }
+    (0..=limit as i32).filter(|&s| dp[s as usize]).collect()
+}
+
+// 64ビットワード列をビットセットとして使う高速版。
+// ビットiが1 <=> 合計iを作れる。dp |= dp << c をワード単位でまとめて行う。
+fn subset_sums_bitset(coins: &[i32], limit: usize) -> BTreeSet<i32> {
+    let words = (limit + 64) / 64;
+    let mut dp = vec![0u64; words];
+    dp[0] = 1; // ビット0だけが1 = 合計0は常に作れる
+    for &c in coins {
+        let prev = dp.clone(); // 同じ硬貨を2回使わないよう旧状態からずらす
+        let (word_shift, bit_shift) = (c as usize / 64, c as u32 % 64);
+        for i in (0..words).rev() {
+            let mut shifted = 0u64;
+            if i >= word_shift {
+                shifted = prev[i - word_shift] << bit_shift;
+                if bit_shift > 0 && i > word_shift {
+                    shifted |= prev[i - word_shift - 1] >> (64 - bit_shift);
+                }
+            }
+            dp[i] |= shifted;
+        }
+        if (limit + 1) % 64 != 0 {
+            dp[words - 1] &= (1u64 << ((limit + 1) % 64)) - 1;
+        }
+    }
+    (0..=limit as i32)
+        .filter(|&s| (dp[s as usize / 64] >> (s % 64)) & 1 == 1)
+        .collect()
+}
+
+// 隣接行列(各行をビット列 adj[v] として保持、n<=64)から到達可能性行列(推移閉包)を求める。
+// reach[v]のビットuが1 <=> vからuへ到達可能。
+fn can_form_transitive_closure(adj: &[u64], n: usize) -> Vec<u64> {
+    let mut reach = adj.to_vec();
+    for k in 0..n {
+        for v in 0..n {
+            if (reach[v] >> k) & 1 == 1 {
+                reach[v] |= reach[k];
+            }
+        }
+    }
+    reach
+}
+```
+
+```csharp
+using System.Collections.Generic;
+
+// 愚直なbool配列によるDP。dp[s] = 合計sを作れるか
+public static SortedSet<int> SubsetSumsNaive(int[] coins, int limit)
+{
+    var dp = new bool[limit + 1];
+    dp[0] = true;
+    foreach (int c in coins)
+        for (int s = limit; s >= c; s--)
+            if (dp[s - c]) dp[s] = true;
+    var result = new SortedSet<int>();
+    for (int s = 0; s <= limit; s++)
+        if (dp[s]) result.Add(s);
+    return result;
+}
+
+// 64ビットワード列をビットセットとして使う高速版。
+// ビットiが1 <=> 合計iを作れる。dp |= dp << c をワード単位でまとめて行う。
+public static SortedSet<int> SubsetSumsBitset(int[] coins, int limit)
+{
+    int words = (limit + 64) / 64;
+    var dp = new ulong[words];
+    dp[0] = 1; // ビット0だけが1 = 合計0は常に作れる
+    foreach (int c in coins)
+    {
+        var prev = (ulong[])dp.Clone(); // 同じ硬貨を2回使わないよう旧状態からずらす
+        int wordShift = c / 64, bitShift = c % 64;
+        for (int i = words - 1; i >= 0; i--)
+        {
+            ulong shifted = 0;
+            if (i - wordShift >= 0)
+            {
+                shifted = prev[i - wordShift] << bitShift;
+                if (bitShift > 0 && i - wordShift - 1 >= 0)
+                    shifted |= prev[i - wordShift - 1] >> (64 - bitShift);
+            }
+            dp[i] |= shifted;
+        }
+        if ((limit + 1) % 64 != 0) dp[words - 1] &= (1UL << ((limit + 1) % 64)) - 1;
+    }
+    var result = new SortedSet<int>();
+    for (int s = 0; s <= limit; s++)
+        if (((dp[s / 64] >> (s % 64)) & 1UL) == 1) result.Add(s);
+    return result;
+}
+
+// 隣接行列(各行をビット列 adj[v] として保持、n<=64)から到達可能性行列(推移閉包)を求める。
+// reach[v]のビットuが1 <=> vからuへ到達可能。
+public static ulong[] CanFormTransitiveClosure(ulong[] adj, int n)
+{
+    var reach = (ulong[])adj.Clone();
+    for (int k = 0; k < n; k++)
+        for (int v = 0; v < n; v++)
+            if (((reach[v] >> k) & 1UL) == 1) reach[v] |= reach[k];
+    return reach;
+}
+```

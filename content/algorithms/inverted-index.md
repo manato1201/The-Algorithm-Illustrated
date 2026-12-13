@@ -132,3 +132,175 @@ const index = buildIndex(docs);
 console.log(index.get("algorithms")); // [0, 1, 3]
 console.log(searchAnd(index, "search algorithms")); // [3]
 ```
+
+```cpp
+#include <algorithm>
+#include <cctype>
+#include <set>
+#include <sstream>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+std::vector<std::string> tokenize(const std::string& text) {
+    std::string lower = text;
+    for (char& ch : lower) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+    std::vector<std::string> tokens;
+    std::istringstream in(lower);
+    std::string token;
+    while (in >> token) tokens.push_back(token);
+    return tokens;
+}
+
+std::unordered_map<std::string, std::vector<int>> buildIndex(
+    const std::vector<std::string>& docs) {
+    std::unordered_map<std::string, std::vector<int>> index;
+    for (int docId = 0; docId < static_cast<int>(docs.size()); ++docId) {
+        auto tokens = tokenize(docs[docId]);
+        // 文書内の重複を除く(setで昇順になるが、postingの順序には影響しない)
+        for (const auto& term : std::set<std::string>(tokens.begin(), tokens.end())) {
+            index[term].push_back(docId);  // docIdは昇順に追加されるので、リストは昇順
+        }
+    }
+    return index;
+}
+
+std::vector<int> intersectLists(const std::vector<int>& a, const std::vector<int>& b) {
+    std::vector<int> out;
+    std::size_t i = 0, j = 0;
+    while (i < a.size() && j < b.size()) {
+        if (a[i] == b[j]) {
+            out.push_back(a[i]);
+            ++i;
+            ++j;
+        } else if (a[i] < b[j]) {
+            ++i;
+        } else {
+            ++j;
+        }
+    }
+    return out;
+}
+
+std::vector<int> searchAnd(
+    const std::unordered_map<std::string, std::vector<int>>& index,
+    const std::string& query) {
+    std::vector<std::vector<int>> lists;
+    for (const auto& term : tokenize(query)) {
+        auto it = index.find(term);
+        lists.push_back(it == index.end() ? std::vector<int>{} : it->second);
+    }
+    std::sort(lists.begin(), lists.end(),
+              [](const auto& a, const auto& b) { return a.size() < b.size(); });  // 短いリストから
+    if (lists.empty()) return {};
+    std::vector<int> result = lists[0];
+    for (std::size_t i = 1; i < lists.size(); ++i) result = intersectLists(result, lists[i]);
+    return result;
+}
+```
+
+```rust
+use std::collections::{BTreeSet, HashMap};
+
+fn tokenize(text: &str) -> Vec<String> {
+    text.to_lowercase()
+        .split_whitespace()
+        .map(|t| t.to_string())
+        .collect()
+}
+
+fn build_index(docs: &[String]) -> HashMap<String, Vec<usize>> {
+    let mut index: HashMap<String, Vec<usize>> = HashMap::new();
+    for (doc_id, text) in docs.iter().enumerate() {
+        // 文書内の重複を除く(BTreeSetで昇順になるが、postingの順序には影響しない)
+        for term in tokenize(text).into_iter().collect::<BTreeSet<_>>() {
+            index.entry(term).or_default().push(doc_id); // doc_idは昇順に追加される
+        }
+    }
+    index
+}
+
+fn intersect(a: &[usize], b: &[usize]) -> Vec<usize> {
+    let mut out = Vec::new();
+    let (mut i, mut j) = (0, 0);
+    while i < a.len() && j < b.len() {
+        if a[i] == b[j] {
+            out.push(a[i]);
+            i += 1;
+            j += 1;
+        } else if a[i] < b[j] {
+            i += 1;
+        } else {
+            j += 1;
+        }
+    }
+    out
+}
+
+fn search_and(index: &HashMap<String, Vec<usize>>, query: &str) -> Vec<usize> {
+    let mut lists: Vec<Vec<usize>> = tokenize(query)
+        .iter()
+        .map(|t| index.get(t).cloned().unwrap_or_default())
+        .collect();
+    lists.sort_by_key(|l| l.len()); // 短いリストから
+    if lists.is_empty() {
+        return Vec::new();
+    }
+    let mut result = lists[0].clone();
+    for lst in &lists[1..] {
+        result = intersect(&result, lst);
+    }
+    result
+}
+```
+
+```csharp
+using System.Collections.Generic;
+using System.Linq;
+
+static List<string> Tokenize(string text) =>
+    text.ToLowerInvariant()
+        .Split((char[]?)null, System.StringSplitOptions.RemoveEmptyEntries)
+        .ToList();
+
+static Dictionary<string, List<int>> BuildIndex(List<string> docs)
+{
+    var index = new Dictionary<string, List<int>>();
+    for (int docId = 0; docId < docs.Count; docId++)
+    {
+        // 文書内の重複を除く(昇順になるが、postingの順序には影響しない)
+        foreach (var term in new SortedSet<string>(Tokenize(docs[docId])))
+        {
+            if (!index.TryGetValue(term, out var list))
+                index[term] = list = new List<int>();
+            list.Add(docId); // docIdは昇順に追加されるので、リストは昇順
+        }
+    }
+    return index;
+}
+
+static List<int> Intersect(List<int> a, List<int> b)
+{
+    var outList = new List<int>();
+    int i = 0, j = 0;
+    while (i < a.Count && j < b.Count)
+    {
+        if (a[i] == b[j]) { outList.Add(a[i]); i++; j++; }
+        else if (a[i] < b[j]) i++;
+        else j++;
+    }
+    return outList;
+}
+
+static List<int> SearchAnd(Dictionary<string, List<int>> index, string query)
+{
+    var lists = Tokenize(query)
+        .Select(t => index.TryGetValue(t, out var list) ? list : new List<int>())
+        .OrderBy(list => list.Count) // 短いリストから
+        .ToList();
+    if (lists.Count == 0) return new List<int>();
+    var result = lists[0];
+    foreach (var lst in lists.Skip(1)) result = Intersect(result, lst);
+    return result;
+}
+```

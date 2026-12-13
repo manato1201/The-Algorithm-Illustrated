@@ -142,3 +142,218 @@ function totalDrawCalls(batches: Map<string, InstanceBatch>): number {
   return total;
 }
 ```
+
+```cpp
+#include <array>
+#include <cmath>
+#include <map>
+#include <string>
+#include <utility>
+#include <vector>
+
+using Vec3 = std::array<double, 3>;
+using Mat4 = std::array<std::array<double, 4>, 4>;
+
+// 位置・Y軸回転・一様スケールから4x4のワールド変換行列を作る
+Mat4 make_transform_matrix(const Vec3& position, double rotation_y, double scale) {
+    double c = std::cos(rotation_y), s = std::sin(rotation_y);
+    return Mat4{{
+        {c * scale, 0.0, s * scale, position[0]},
+        {0.0, scale, 0.0, position[1]},
+        {-s * scale, 0.0, c * scale, position[2]},
+        {0.0, 0.0, 0.0, 1.0},
+    }};
+}
+
+struct SceneObject {
+    std::string mesh_id;
+    std::string material_id;
+    Vec3 position;
+    double rotation_y;
+    double scale;
+    Vec3 color;
+};
+
+// 同じメッシュ・マテリアルを共有するインスタンス群。1回のドローコールに相当する単位
+class InstanceBatch {
+public:
+    std::string mesh_id;
+    std::string material_id;
+    std::vector<Mat4> transforms;
+    std::vector<Vec3> colors;
+
+    InstanceBatch(std::string mesh, std::string material)
+        : mesh_id(std::move(mesh)), material_id(std::move(material)) {}
+
+    void add_instance(const Vec3& position, double rotation_y, double scale, const Vec3& color) {
+        transforms.push_back(make_transform_matrix(position, rotation_y, scale));
+        colors.push_back(color);
+    }
+
+    // インスタンシングを使う場合、インスタンス数に関わらずドローコールは常に1回
+    int draw_call_count() const { return transforms.empty() ? 0 : 1; }
+};
+
+// メッシュ・マテリアルの組ごとにオブジェクトをグルーピングし、バッチにまとめる
+std::map<std::pair<std::string, std::string>, InstanceBatch>
+build_instance_batches(const std::vector<SceneObject>& objects) {
+    std::map<std::pair<std::string, std::string>, InstanceBatch> batches;
+    for (const auto& obj : objects) {
+        auto key = std::make_pair(obj.mesh_id, obj.material_id);
+        auto [it, inserted] = batches.try_emplace(key, key.first, key.second);
+        it->second.add_instance(obj.position, obj.rotation_y, obj.scale, obj.color);
+    }
+    return batches;
+}
+
+// インスタンシングありなら、ドローコールは(メッシュ, マテリアル)の組み合わせ数だけで済む
+int total_draw_calls(const std::map<std::pair<std::string, std::string>, InstanceBatch>& batches) {
+    int total = 0;
+    for (const auto& [key, batch] : batches) total += batch.draw_call_count();
+    return total;
+}
+```
+
+```rust
+use std::collections::HashMap;
+
+type Vec3 = [f64; 3];
+type Mat4 = [[f64; 4]; 4];
+
+// 位置・Y軸回転・一様スケールから4x4のワールド変換行列を作る
+fn make_transform_matrix(position: Vec3, rotation_y: f64, scale: f64) -> Mat4 {
+    let (c, s) = (rotation_y.cos(), rotation_y.sin());
+    [
+        [c * scale, 0.0, s * scale, position[0]],
+        [0.0, scale, 0.0, position[1]],
+        [-s * scale, 0.0, c * scale, position[2]],
+        [0.0, 0.0, 0.0, 1.0],
+    ]
+}
+
+struct SceneObject {
+    mesh_id: String,
+    material_id: String,
+    position: Vec3,
+    rotation_y: f64,
+    scale: f64,
+    color: Vec3,
+}
+
+// 同じメッシュ・マテリアルを共有するインスタンス群。1回のドローコールに相当する単位
+struct InstanceBatch {
+    mesh_id: String,
+    material_id: String,
+    transforms: Vec<Mat4>,
+    colors: Vec<Vec3>,
+}
+
+impl InstanceBatch {
+    fn new(mesh_id: &str, material_id: &str) -> Self {
+        InstanceBatch {
+            mesh_id: mesh_id.to_string(),
+            material_id: material_id.to_string(),
+            transforms: Vec::new(),
+            colors: Vec::new(),
+        }
+    }
+
+    fn add_instance(&mut self, position: Vec3, rotation_y: f64, scale: f64, color: Vec3) {
+        self.transforms.push(make_transform_matrix(position, rotation_y, scale));
+        self.colors.push(color);
+    }
+
+    // インスタンシングを使う場合、インスタンス数に関わらずドローコールは常に1回
+    fn draw_call_count(&self) -> usize {
+        if self.transforms.is_empty() { 0 } else { 1 }
+    }
+}
+
+// メッシュ・マテリアルの組ごとにオブジェクトをグルーピングし、バッチにまとめる
+fn build_instance_batches(objects: &[SceneObject]) -> HashMap<(String, String), InstanceBatch> {
+    let mut batches: HashMap<(String, String), InstanceBatch> = HashMap::new();
+    for obj in objects {
+        let key = (obj.mesh_id.clone(), obj.material_id.clone());
+        batches
+            .entry(key.clone())
+            .or_insert_with(|| InstanceBatch::new(&key.0, &key.1))
+            .add_instance(obj.position, obj.rotation_y, obj.scale, obj.color);
+    }
+    batches
+}
+
+// インスタンシングありなら、ドローコールは(メッシュ, マテリアル)の組み合わせ数だけで済む
+fn total_draw_calls(batches: &HashMap<(String, String), InstanceBatch>) -> usize {
+    batches.values().map(|batch| batch.draw_call_count()).sum()
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// 位置・Y軸回転・一様スケールから4x4のワールド変換行列を作る
+static double[,] MakeTransformMatrix(double[] position, double rotationY, double scale)
+{
+    double c = Math.Cos(rotationY), s = Math.Sin(rotationY);
+    return new double[,]
+    {
+        { c * scale, 0.0, s * scale, position[0] },
+        { 0.0, scale, 0.0, position[1] },
+        { -s * scale, 0.0, c * scale, position[2] },
+        { 0.0, 0.0, 0.0, 1.0 },
+    };
+}
+
+record SceneObject(string MeshId, string MaterialId, double[] Position,
+                   double RotationY, double Scale, double[] Color);
+
+// 同じメッシュ・マテリアルを共有するインスタンス群。1回のドローコールに相当する単位
+class InstanceBatch
+{
+    public string MeshId { get; }
+    public string MaterialId { get; }
+    public List<double[,]> Transforms { get; } = new();
+    public List<double[]> Colors { get; } = new();
+
+    public InstanceBatch(string meshId, string materialId)
+    {
+        MeshId = meshId;
+        MaterialId = materialId;
+    }
+
+    public void AddInstance(double[] position, double rotationY, double scale, double[] color)
+    {
+        Transforms.Add(MakeTransformMatrix(position, rotationY, scale));
+        Colors.Add(color);
+    }
+
+    // インスタンシングを使う場合、インスタンス数に関わらずドローコールは常に1回
+    public int DrawCallCount() => Transforms.Count > 0 ? 1 : 0;
+}
+
+// メッシュ・マテリアルの組ごとにオブジェクトをグルーピングし、バッチにまとめる
+static Dictionary<(string, string), InstanceBatch> BuildInstanceBatches(List<SceneObject> objects)
+{
+    var batches = new Dictionary<(string, string), InstanceBatch>();
+    foreach (var obj in objects)
+    {
+        var key = (obj.MeshId, obj.MaterialId);
+        if (!batches.TryGetValue(key, out var batch))
+        {
+            batch = new InstanceBatch(obj.MeshId, obj.MaterialId);
+            batches[key] = batch;
+        }
+        batch.AddInstance(obj.Position, obj.RotationY, obj.Scale, obj.Color);
+    }
+    return batches;
+}
+
+// インスタンシングありなら、ドローコールは(メッシュ, マテリアル)の組み合わせ数だけで済む
+static int TotalDrawCalls(Dictionary<(string, string), InstanceBatch> batches)
+{
+    int total = 0;
+    foreach (var batch in batches.Values) total += batch.DrawCallCount();
+    return total;
+}
+```

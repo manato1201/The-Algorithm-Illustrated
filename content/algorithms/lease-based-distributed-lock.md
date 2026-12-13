@@ -124,3 +124,208 @@ class FencedResource {
   }
 }
 ```
+
+```cpp
+#include <optional>
+#include <string>
+
+struct AcquireResult {
+    bool ok;
+    int token;
+    double expires_at;
+};
+
+struct RenewResult {
+    bool ok;
+    double expires_at;
+};
+
+// 単一ノードでの簡略化実装。実運用ではこのサーバー自体をPaxos等で複製する
+class LeaseServer {
+public:
+    explicit LeaseServer(double lease_duration, double clock_skew_margin = 0.5)
+        : lease_duration_(lease_duration), clock_skew_margin_(clock_skew_margin) {}
+
+    // 取得成功なら (true, フェンシングトークン, サーバー側有効期限) を返す
+    AcquireResult acquire(const std::string& client_id, double now) {
+        if (holder_.has_value() && now < expires_at_ && *holder_ != client_id) {
+            return {false, fencing_token_, expires_at_};  // 既に他クライアントが保持中
+        }
+        holder_ = client_id;
+        expires_at_ = now + lease_duration_;
+        ++fencing_token_;
+        return {true, fencing_token_, expires_at_};
+    }
+
+    RenewResult renew(const std::string& client_id, double now) {
+        if (!holder_.has_value() || *holder_ != client_id || now >= expires_at_) {
+            return {false, expires_at_};  // 既に失効している、または保持者ではない
+        }
+        expires_at_ = now + lease_duration_;
+        return {true, expires_at_};
+    }
+
+    // クロックスキューを考慮し、クライアント側は保守的に早めの期限を採用する
+    double client_safe_deadline(double server_expires_at) const {
+        return server_expires_at - clock_skew_margin_;
+    }
+
+private:
+    double lease_duration_;
+    double clock_skew_margin_;
+    std::optional<std::string> holder_;
+    double expires_at_ = 0.0;
+    int fencing_token_ = 0;
+};
+
+// フェンシングトークンで古いリース保持者からの操作を拒否するリソース側の実装
+class FencedResource {
+public:
+    // 元の実装と同様、値は保持せずトークンの新旧だけを判定する
+    bool write(int fencing_token, const std::string& /*value*/) {
+        if (fencing_token < max_seen_token_) return false;  // 失効したリースからの古い操作を拒否
+        max_seen_token_ = fencing_token;
+        return true;
+    }
+
+private:
+    int max_seen_token_ = 0;
+};
+```
+
+```rust
+pub struct AcquireResult {
+    pub ok: bool,
+    pub token: i64,
+    pub expires_at: f64,
+}
+
+pub struct RenewResult {
+    pub ok: bool,
+    pub expires_at: f64,
+}
+
+/// 単一ノードでの簡略化実装。実運用ではこのサーバー自体をPaxos等で複製する。
+pub struct LeaseServer {
+    lease_duration: f64,
+    clock_skew_margin: f64,
+    holder: Option<String>,
+    expires_at: f64,
+    fencing_token: i64,
+}
+
+impl LeaseServer {
+    pub fn new(lease_duration: f64, clock_skew_margin: f64) -> Self {
+        LeaseServer {
+            lease_duration,
+            clock_skew_margin,
+            holder: None,
+            expires_at: 0.0,
+            fencing_token: 0,
+        }
+    }
+
+    /// 取得成功なら (true, フェンシングトークン, サーバー側有効期限) を返す。
+    pub fn acquire(&mut self, client_id: &str, now: f64) -> AcquireResult {
+        if let Some(holder) = &self.holder {
+            if now < self.expires_at && holder != client_id {
+                // 既に他クライアントが保持中
+                return AcquireResult { ok: false, token: self.fencing_token, expires_at: self.expires_at };
+            }
+        }
+        self.holder = Some(client_id.to_string());
+        self.expires_at = now + self.lease_duration;
+        self.fencing_token += 1;
+        AcquireResult { ok: true, token: self.fencing_token, expires_at: self.expires_at }
+    }
+
+    pub fn renew(&mut self, client_id: &str, now: f64) -> RenewResult {
+        if self.holder.as_deref() != Some(client_id) || now >= self.expires_at {
+            // 既に失効している、または保持者ではない
+            return RenewResult { ok: false, expires_at: self.expires_at };
+        }
+        self.expires_at = now + self.lease_duration;
+        RenewResult { ok: true, expires_at: self.expires_at }
+    }
+
+    /// クロックスキューを考慮し、クライアント側は保守的に早めの期限を採用する。
+    pub fn client_safe_deadline(&self, server_expires_at: f64) -> f64 {
+        server_expires_at - self.clock_skew_margin
+    }
+}
+
+/// フェンシングトークンで古いリース保持者からの操作を拒否するリソース側の実装。
+pub struct FencedResource {
+    max_seen_token: i64,
+}
+
+impl FencedResource {
+    pub fn new() -> Self {
+        FencedResource { max_seen_token: 0 }
+    }
+
+    // 元の実装と同様、値は保持せずトークンの新旧だけを判定する
+    pub fn write(&mut self, fencing_token: i64, _value: &str) -> bool {
+        if fencing_token < self.max_seen_token {
+            return false; // 失効したリースからの古い操作を拒否
+        }
+        self.max_seen_token = fencing_token;
+        true
+    }
+}
+```
+
+```csharp
+class LeaseServer
+{
+    // 単一ノードでの簡略化実装。実運用ではこのサーバー自体をPaxos等で複製する。
+    private readonly double _leaseDuration;
+    private readonly double _clockSkewMargin;
+    private string? _holder;
+    private double _expiresAt;
+    private int _fencingToken;
+
+    public LeaseServer(double leaseDuration, double clockSkewMargin = 0.5)
+    {
+        _leaseDuration = leaseDuration;
+        _clockSkewMargin = clockSkewMargin;
+    }
+
+    /// 取得成功なら (true, フェンシングトークン, サーバー側有効期限) を返す。
+    public (bool Ok, int Token, double ExpiresAt) Acquire(string clientId, double now)
+    {
+        if (_holder is not null && now < _expiresAt && _holder != clientId)
+            return (false, _fencingToken, _expiresAt); // 既に他クライアントが保持中
+        _holder = clientId;
+        _expiresAt = now + _leaseDuration;
+        _fencingToken += 1;
+        return (true, _fencingToken, _expiresAt);
+    }
+
+    public (bool Ok, double ExpiresAt) Renew(string clientId, double now)
+    {
+        if (_holder != clientId || now >= _expiresAt)
+            return (false, _expiresAt); // 既に失効している、または保持者ではない
+        _expiresAt = now + _leaseDuration;
+        return (true, _expiresAt);
+    }
+
+    /// クロックスキューを考慮し、クライアント側は保守的に早めの期限を採用する。
+    public double ClientSafeDeadline(double serverExpiresAt) =>
+        serverExpiresAt - _clockSkewMargin;
+}
+
+/// フェンシングトークンで古いリース保持者からの操作を拒否するリソース側の実装。
+class FencedResource
+{
+    private int _maxSeenToken;
+
+    // 元の実装と同様、値は保持せずトークンの新旧だけを判定する
+    public bool Write(int fencingToken, string value)
+    {
+        if (fencingToken < _maxSeenToken) return false; // 失効したリースからの古い操作を拒否
+        _maxSeenToken = fencingToken;
+        return true;
+    }
+}
+```

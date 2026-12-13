@@ -182,3 +182,268 @@ function marchVolume(
   return triangles;
 }
 ```
+
+```cpp
+#include <array>
+#include <cmath>
+#include <functional>
+#include <utility>
+#include <vector>
+
+using Vec3 = std::array<double, 3>;
+using Triangle = std::array<Vec3, 3>;
+
+// セルの8頂点のローカル座標オフセット(標準的なマーチングキューブの頂点順序)
+static const std::array<Vec3, 8> CUBE_CORNERS = {{
+    {0, 0, 0}, {1, 0, 0}, {1, 1, 0}, {0, 1, 0},
+    {0, 0, 1}, {1, 0, 1}, {1, 1, 1}, {0, 1, 1},
+}};
+
+// 頂点対で結ばれる12本のエッジ(頂点インデックスのペア)
+static const std::array<std::pair<int, int>, 12> CUBE_EDGES = {{
+    {0, 1}, {1, 2}, {2, 3}, {3, 0},
+    {4, 5}, {5, 6}, {6, 7}, {7, 4},
+    {0, 4}, {1, 5}, {2, 6}, {3, 7},
+}};
+
+// 辺の両端のスカラー値からiso_levelと一致する位置を線形補間で求める
+Vec3 interpolate_edge(const Vec3& p1, const Vec3& p2, double v1, double v2, double iso_level) {
+    if (std::abs(iso_level - v1) < 1e-6) return p1;
+    if (std::abs(iso_level - v2) < 1e-6) return p2;
+    double t = (iso_level - v1) / (v2 - v1);
+    Vec3 result;
+    for (int i = 0; i < 3; i++) result[i] = p1[i] + t * (p2[i] - p1[i]);
+    return result;
+}
+
+// 1つのセルについて、頂点の符号パターンからエッジ交差点を計算し、単純な扇形分割で三角形化する
+std::vector<Triangle> march_cube(
+    const Vec3& cell_origin, double cell_size,
+    const std::function<double(double, double, double)>& sample_fn, double iso_level) {
+    std::array<Vec3, 8> corners;
+    std::array<double, 8> values;
+    for (int i = 0; i < 8; i++) {
+        for (int axis = 0; axis < 3; axis++)
+            corners[i][axis] = cell_origin[axis] + CUBE_CORNERS[i][axis] * cell_size;
+        values[i] = sample_fn(corners[i][0], corners[i][1], corners[i][2]);
+    }
+
+    int index = 0;
+    for (int i = 0; i < 8; i++)
+        if (values[i] > iso_level) index |= (1 << i);
+
+    if (index == 0 || index == 255) return {};  // セル全体が内側か外側 → 等値面は通らない
+
+    std::vector<Vec3> edge_points;
+    for (const auto& [a, b] : CUBE_EDGES) {
+        bool a_inside = values[a] > iso_level;
+        bool b_inside = values[b] > iso_level;
+        if (a_inside != b_inside)
+            edge_points.push_back(
+                interpolate_edge(corners[a], corners[b], values[a], values[b], iso_level));
+    }
+
+    // 簡略化: 交差した辺の交点を扇形に三角形分割する(厳密な実装は256通りのトライアングルテーブルを使う)
+    std::vector<Triangle> triangles;
+    for (size_t i = 1; i + 1 < edge_points.size(); i++)
+        triangles.push_back({edge_points[0], edge_points[i], edge_points[i + 1]});
+    return triangles;
+}
+
+std::vector<Triangle> march_volume(
+    const std::array<int, 3>& grid_size, double cell_size,
+    const std::function<double(double, double, double)>& sample_fn, double iso_level) {
+    std::vector<Triangle> triangles;
+    for (int x = 0; x < grid_size[0]; x++)
+        for (int y = 0; y < grid_size[1]; y++)
+            for (int z = 0; z < grid_size[2]; z++) {
+                Vec3 origin = {x * cell_size, y * cell_size, z * cell_size};
+                auto cell = march_cube(origin, cell_size, sample_fn, iso_level);
+                triangles.insert(triangles.end(), cell.begin(), cell.end());
+            }
+    return triangles;
+}
+```
+
+```rust
+type Vec3 = [f64; 3];
+type Triangle = [Vec3; 3];
+
+// セルの8頂点のローカル座標オフセット(標準的なマーチングキューブの頂点順序)
+const CUBE_CORNERS: [Vec3; 8] = [
+    [0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0],
+    [0.0, 0.0, 1.0], [1.0, 0.0, 1.0], [1.0, 1.0, 1.0], [0.0, 1.0, 1.0],
+];
+
+// 頂点対で結ばれる12本のエッジ(頂点インデックスのペア)
+const CUBE_EDGES: [(usize, usize); 12] = [
+    (0, 1), (1, 2), (2, 3), (3, 0),
+    (4, 5), (5, 6), (6, 7), (7, 4),
+    (0, 4), (1, 5), (2, 6), (3, 7),
+];
+
+// 辺の両端のスカラー値からiso_levelと一致する位置を線形補間で求める
+fn interpolate_edge(p1: Vec3, p2: Vec3, v1: f64, v2: f64, iso_level: f64) -> Vec3 {
+    if (iso_level - v1).abs() < 1e-6 {
+        return p1;
+    }
+    if (iso_level - v2).abs() < 1e-6 {
+        return p2;
+    }
+    let t = (iso_level - v1) / (v2 - v1);
+    [
+        p1[0] + t * (p2[0] - p1[0]),
+        p1[1] + t * (p2[1] - p1[1]),
+        p1[2] + t * (p2[2] - p1[2]),
+    ]
+}
+
+// 1つのセルについて、頂点の符号パターンからエッジ交差点を計算し、単純な扇形分割で三角形化する
+fn march_cube(
+    cell_origin: Vec3,
+    cell_size: f64,
+    sample_fn: &dyn Fn(f64, f64, f64) -> f64,
+    iso_level: f64,
+) -> Vec<Triangle> {
+    let mut corners = [[0.0; 3]; 8];
+    let mut values = [0.0; 8];
+    for i in 0..8 {
+        for axis in 0..3 {
+            corners[i][axis] = cell_origin[axis] + CUBE_CORNERS[i][axis] * cell_size;
+        }
+        values[i] = sample_fn(corners[i][0], corners[i][1], corners[i][2]);
+    }
+
+    let mut index = 0usize;
+    for i in 0..8 {
+        if values[i] > iso_level {
+            index |= 1 << i;
+        }
+    }
+
+    if index == 0 || index == 255 {
+        return Vec::new(); // セル全体が内側か外側 → 等値面は通らない
+    }
+
+    let mut edge_points: Vec<Vec3> = Vec::new();
+    for &(a, b) in &CUBE_EDGES {
+        let a_inside = values[a] > iso_level;
+        let b_inside = values[b] > iso_level;
+        if a_inside != b_inside {
+            edge_points.push(interpolate_edge(
+                corners[a], corners[b], values[a], values[b], iso_level,
+            ));
+        }
+    }
+
+    // 簡略化: 交差した辺の交点を扇形に三角形分割する(厳密な実装は256通りのトライアングルテーブルを使う)
+    let mut triangles = Vec::new();
+    for i in 1..edge_points.len().saturating_sub(1) {
+        triangles.push([edge_points[0], edge_points[i], edge_points[i + 1]]);
+    }
+    triangles
+}
+
+fn march_volume(
+    grid_size: [usize; 3],
+    cell_size: f64,
+    sample_fn: &dyn Fn(f64, f64, f64) -> f64,
+    iso_level: f64,
+) -> Vec<Triangle> {
+    let mut triangles = Vec::new();
+    for x in 0..grid_size[0] {
+        for y in 0..grid_size[1] {
+            for z in 0..grid_size[2] {
+                let origin = [x as f64 * cell_size, y as f64 * cell_size, z as f64 * cell_size];
+                triangles.extend(march_cube(origin, cell_size, sample_fn, iso_level));
+            }
+        }
+    }
+    triangles
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// セルの8頂点のローカル座標オフセット(標準的なマーチングキューブの頂点順序)
+static readonly double[][] CubeCorners =
+{
+    new[] { 0.0, 0, 0 }, new[] { 1.0, 0, 0 }, new[] { 1.0, 1, 0 }, new[] { 0.0, 1, 0 },
+    new[] { 0.0, 0, 1 }, new[] { 1.0, 0, 1 }, new[] { 1.0, 1, 1 }, new[] { 0.0, 1, 1 },
+};
+
+// 頂点対で結ばれる12本のエッジ(頂点インデックスのペア)
+static readonly (int, int)[] CubeEdges =
+{
+    (0, 1), (1, 2), (2, 3), (3, 0),
+    (4, 5), (5, 6), (6, 7), (7, 4),
+    (0, 4), (1, 5), (2, 6), (3, 7),
+};
+
+// 辺の両端のスカラー値からisoLevelと一致する位置を線形補間で求める
+static double[] InterpolateEdge(double[] p1, double[] p2, double v1, double v2, double isoLevel)
+{
+    if (Math.Abs(isoLevel - v1) < 1e-6) return p1;
+    if (Math.Abs(isoLevel - v2) < 1e-6) return p2;
+    double t = (isoLevel - v1) / (v2 - v1);
+    return new[]
+    {
+        p1[0] + t * (p2[0] - p1[0]),
+        p1[1] + t * (p2[1] - p1[1]),
+        p1[2] + t * (p2[2] - p1[2]),
+    };
+}
+
+// 1つのセルについて、頂点の符号パターンからエッジ交差点を計算し、単純な扇形分割で三角形化する
+// 三角形は double[][] (3頂点 × xyz) で返す
+static List<double[][]> MarchCube(double[] cellOrigin, double cellSize,
+                                  Func<double, double, double, double> sampleFn, double isoLevel)
+{
+    var corners = new double[8][];
+    var values = new double[8];
+    for (int i = 0; i < 8; i++)
+    {
+        corners[i] = new double[3];
+        for (int axis = 0; axis < 3; axis++)
+            corners[i][axis] = cellOrigin[axis] + CubeCorners[i][axis] * cellSize;
+        values[i] = sampleFn(corners[i][0], corners[i][1], corners[i][2]);
+    }
+
+    int index = 0;
+    for (int i = 0; i < 8; i++)
+        if (values[i] > isoLevel) index |= 1 << i;
+
+    if (index == 0 || index == 255) return new List<double[][]>(); // 等値面は通らない
+
+    var edgePoints = new List<double[]>();
+    foreach (var (a, b) in CubeEdges)
+    {
+        bool aInside = values[a] > isoLevel;
+        bool bInside = values[b] > isoLevel;
+        if (aInside != bInside)
+            edgePoints.Add(InterpolateEdge(corners[a], corners[b], values[a], values[b], isoLevel));
+    }
+
+    // 簡略化: 交差した辺の交点を扇形に三角形分割する(厳密な実装は256通りのトライアングルテーブルを使う)
+    var triangles = new List<double[][]>();
+    for (int i = 1; i + 1 < edgePoints.Count; i++)
+        triangles.Add(new[] { edgePoints[0], edgePoints[i], edgePoints[i + 1] });
+    return triangles;
+}
+
+static List<double[][]> MarchVolume(int[] gridSize, double cellSize,
+                                    Func<double, double, double, double> sampleFn, double isoLevel)
+{
+    var triangles = new List<double[][]>();
+    for (int x = 0; x < gridSize[0]; x++)
+        for (int y = 0; y < gridSize[1]; y++)
+            for (int z = 0; z < gridSize[2]; z++)
+            {
+                var origin = new[] { x * cellSize, y * cellSize, z * cellSize };
+                triangles.AddRange(MarchCube(origin, cellSize, sampleFn, isoLevel));
+            }
+    return triangles;
+}
+```

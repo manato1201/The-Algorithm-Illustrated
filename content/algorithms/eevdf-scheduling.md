@@ -144,3 +144,242 @@ class EevdfScheduler {
   }
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <string>
+#include <utility>
+#include <vector>
+
+struct EevdfTask {
+    std::string name;
+    double weight;  // nice値から導かれる重み。大きいほど優先度が高い
+    double virtual_time = 0.0;      // このタスクの仮想時間(消費した実時間を重みで割ったもの)
+    double lag = 0.0;               // 理想配分との差分。0以上なら適格
+    double virtual_deadline = 0.0;
+};
+
+class EevdfScheduler {
+public:
+    void enqueue(EevdfTask& task, double requested_slice) {
+        // 要求スライス長(実時間換算)から仮想締切を計算してキューへ入れる
+        task.virtual_deadline = task.virtual_time + requested_slice / task.weight;
+        tasks_.push_back(&task);
+    }
+
+    // 適格なタスクの中で仮想締切が最も早いものを選ぶ。
+    EevdfTask* pick_next() {
+        std::vector<EevdfTask*> eligible;
+        for (auto* t : tasks_) {
+            if (is_eligible(*t)) eligible.push_back(t);
+        }
+        const std::vector<EevdfTask*>& pool = eligible.empty() ? tasks_ : eligible;
+        if (pool.empty()) return nullptr;
+        return *std::min_element(pool.begin(), pool.end(),
+                                 [](const EevdfTask* a, const EevdfTask* b) {
+                                     return a->virtual_deadline < b->virtual_deadline;
+                                 });
+    }
+
+    // actual_time分だけ実行し、仮想時間とラグを更新する。
+    void run(EevdfTask& task, double actual_time) {
+        const double base_weight = 1.0;  // nice=0の基準重み
+        double delta_virtual = actual_time * (base_weight / task.weight);
+        task.virtual_time += delta_virtual;
+        system_virtual_time_ += actual_time / std::max<size_t>(1, tasks_.size());
+        // 理想配分(system_virtual_time相当)との差を近似的にラグへ反映する
+        task.lag = system_virtual_time_ - task.virtual_time;
+    }
+
+    std::vector<std::string> simulate(std::vector<std::pair<EevdfTask*, double>>& tasks,
+                                      int ticks, double quantum = 1.0) {
+        for (auto& [task, req_slice] : tasks) enqueue(*task, req_slice);
+        std::vector<std::string> timeline;
+        for (int i = 0; i < ticks; i++) {
+            EevdfTask* current = pick_next();
+            if (current == nullptr) {
+                timeline.push_back("idle");
+                continue;
+            }
+            timeline.push_back(current->name);
+            run(*current, quantum);
+        }
+        return timeline;
+    }
+
+private:
+    std::vector<EevdfTask*> tasks_;
+    double system_virtual_time_ = 0.0;  // 全タスクの重み付き平均進行度の近似
+
+    bool is_eligible(const EevdfTask& task) const { return task.lag >= 0.0; }
+};
+```
+
+```rust
+struct EevdfTask {
+    name: String,
+    weight: f64,           // nice値から導かれる重み。大きいほど優先度が高い
+    virtual_time: f64,     // このタスクの仮想時間(消費した実時間を重みで割ったもの)
+    lag: f64,              // 理想配分との差分。0以上なら適格
+    virtual_deadline: f64,
+}
+
+impl EevdfTask {
+    fn new(name: &str, weight: f64) -> Self {
+        EevdfTask {
+            name: name.to_string(),
+            weight,
+            virtual_time: 0.0,
+            lag: 0.0,
+            virtual_deadline: 0.0,
+        }
+    }
+}
+
+struct EevdfScheduler {
+    tasks: Vec<EevdfTask>,
+    system_virtual_time: f64, // 全タスクの重み付き平均進行度の近似
+}
+
+impl EevdfScheduler {
+    fn new() -> Self {
+        EevdfScheduler { tasks: Vec::new(), system_virtual_time: 0.0 }
+    }
+
+    fn is_eligible(&self, task: &EevdfTask) -> bool {
+        task.lag >= 0.0
+    }
+
+    fn enqueue(&mut self, mut task: EevdfTask, requested_slice: f64) {
+        // 要求スライス長(実時間換算)から仮想締切を計算してキューへ入れる
+        task.virtual_deadline = task.virtual_time + requested_slice / task.weight;
+        self.tasks.push(task);
+    }
+
+    // 適格なタスクの中で仮想締切が最も早いものの添字を選ぶ(所有権のため添字で返す)。
+    fn pick_next(&self) -> Option<usize> {
+        let eligible: Vec<usize> = (0..self.tasks.len())
+            .filter(|&i| self.is_eligible(&self.tasks[i]))
+            .collect();
+        let pool: Vec<usize> = if eligible.is_empty() {
+            (0..self.tasks.len()).collect()
+        } else {
+            eligible
+        };
+        let mut best: Option<usize> = None;
+        for i in pool {
+            // 同値では先に現れたものを残す(Pythonのminに合わせる)
+            if best.map_or(true, |b| {
+                self.tasks[i].virtual_deadline < self.tasks[b].virtual_deadline
+            }) {
+                best = Some(i);
+            }
+        }
+        best
+    }
+
+    // actual_time分だけ実行し、仮想時間とラグを更新する。
+    fn run(&mut self, idx: usize, actual_time: f64) {
+        let base_weight = 1.0; // nice=0の基準重み
+        let n = self.tasks.len().max(1) as f64;
+        self.system_virtual_time += actual_time / n;
+        let system_virtual_time = self.system_virtual_time;
+        let task = &mut self.tasks[idx];
+        task.virtual_time += actual_time * (base_weight / task.weight);
+        // 理想配分(system_virtual_time相当)との差を近似的にラグへ反映する
+        task.lag = system_virtual_time - task.virtual_time;
+    }
+
+    fn simulate(
+        &mut self,
+        tasks: Vec<(EevdfTask, f64)>,
+        ticks: usize,
+        quantum: f64,
+    ) -> Vec<String> {
+        for (task, req_slice) in tasks {
+            self.enqueue(task, req_slice);
+        }
+        let mut timeline = Vec::new();
+        for _ in 0..ticks {
+            match self.pick_next() {
+                None => timeline.push("idle".to_string()),
+                Some(idx) => {
+                    timeline.push(self.tasks[idx].name.clone());
+                    self.run(idx, quantum);
+                }
+            }
+        }
+        timeline
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+class EevdfTask
+{
+    public string Name;
+    public double Weight; // nice値から導かれる重み。大きいほど優先度が高い
+    public double VirtualTime = 0.0;     // このタスクの仮想時間(消費した実時間を重みで割ったもの)
+    public double Lag = 0.0;             // 理想配分との差分。0以上なら適格
+    public double VirtualDeadline = 0.0;
+    public EevdfTask(string name, double weight) { Name = name; Weight = weight; }
+}
+
+class EevdfScheduler
+{
+    private readonly List<EevdfTask> _tasks = new();
+    private double _systemVirtualTime = 0.0; // 全タスクの重み付き平均進行度の近似
+
+    private bool IsEligible(EevdfTask task) => task.Lag >= 0.0;
+
+    public void Enqueue(EevdfTask task, double requestedSlice)
+    {
+        // 要求スライス長(実時間換算)から仮想締切を計算してキューへ入れる
+        task.VirtualDeadline = task.VirtualTime + requestedSlice / task.Weight;
+        _tasks.Add(task);
+    }
+
+    // 適格なタスクの中で仮想締切が最も早いものを選ぶ。
+    public EevdfTask? PickNext()
+    {
+        var eligible = _tasks.Where(IsEligible).ToList();
+        var pool = eligible.Count > 0 ? eligible : _tasks;
+        EevdfTask? best = null;
+        foreach (var t in pool)
+        {
+            // 同値では先に現れたものを残す(Pythonのminに合わせる)
+            if (best == null || t.VirtualDeadline < best.VirtualDeadline) best = t;
+        }
+        return best;
+    }
+
+    // actualTime分だけ実行し、仮想時間とラグを更新する。
+    public void Run(EevdfTask task, double actualTime)
+    {
+        const double baseWeight = 1.0; // nice=0の基準重み
+        double deltaVirtual = actualTime * (baseWeight / task.Weight);
+        task.VirtualTime += deltaVirtual;
+        _systemVirtualTime += actualTime / Math.Max(1, _tasks.Count);
+        // 理想配分(systemVirtualTime相当)との差を近似的にラグへ反映する
+        task.Lag = _systemVirtualTime - task.VirtualTime;
+    }
+
+    public List<string> Simulate(List<(EevdfTask, double)> tasks, int ticks, double quantum = 1.0)
+    {
+        foreach (var (task, reqSlice) in tasks) Enqueue(task, reqSlice);
+        var timeline = new List<string>();
+        for (int i = 0; i < ticks; i++)
+        {
+            var current = PickNext();
+            if (current == null) { timeline.Add("idle"); continue; }
+            timeline.Add(current.Name);
+            Run(current, quantum);
+        }
+        return timeline;
+    }
+}
+```

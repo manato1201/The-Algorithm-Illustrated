@@ -161,3 +161,265 @@ function poissonDiskSampling(
   return points;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <optional>
+#include <utility>
+#include <vector>
+
+// 固定シードの小さな自前乱数(再現できるようにする)
+struct Rng {
+    uint64_t state;
+    explicit Rng(uint64_t seed) : state(seed ? seed : 88172645463325252ULL) {}
+    uint64_t next() {  // xorshift64
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        return state;
+    }
+    double random() { return (next() >> 11) * (1.0 / 9007199254740992.0); }
+};
+
+// Bridsonのアルゴリズム。背景グリッドで近傍点のみを効率的に検証する
+std::vector<std::pair<double, double>> poissonDiskSampling(double width, double height,
+                                                           double minDist, int k = 30,
+                                                           uint64_t seed = 1) {
+    using Point = std::pair<double, double>;
+    Rng rng(seed);
+    double cellSize = minDist / std::sqrt(2.0);
+    int gridW = static_cast<int>(width / cellSize) + 1;
+    int gridH = static_cast<int>(height / cellSize) + 1;
+    std::vector<std::vector<std::optional<Point>>> grid(
+        gridW, std::vector<std::optional<Point>>(gridH));
+
+    auto gridCoords = [&](const Point& p) {
+        return std::pair<int, int>{static_cast<int>(p.first / cellSize),
+                                   static_cast<int>(p.second / cellSize)};
+    };
+    auto isValid = [&](const Point& p) {
+        if (!(0 <= p.first && p.first < width && 0 <= p.second && p.second < height))
+            return false;
+        auto [gx, gy] = gridCoords(p);
+        for (int nx = std::max(gx - 2, 0); nx < std::min(gx + 3, gridW); ++nx) {
+            for (int ny = std::max(gy - 2, 0); ny < std::min(gy + 3, gridH); ++ny) {
+                if (grid[nx][ny]) {
+                    const Point& neighbor = *grid[nx][ny];
+                    if (std::hypot(p.first - neighbor.first, p.second - neighbor.second) <
+                        minDist)
+                        return false;
+                }
+            }
+        }
+        return true;
+    };
+
+    Point first{rng.random() * width, rng.random() * height};
+    std::vector<Point> points{first};
+    std::vector<Point> active{first};
+    auto [fx, fy] = gridCoords(first);
+    grid[fx][fy] = first;
+
+    const double pi = std::acos(-1.0);
+    while (!active.empty()) {
+        size_t idx = static_cast<size_t>(rng.next() % active.size());
+        Point origin = active[idx];
+        bool found = false;
+
+        for (int i = 0; i < k; ++i) {
+            double angle = rng.random() * 2 * pi;
+            double radius = minDist + rng.random() * minDist;
+            Point candidate{origin.first + radius * std::cos(angle),
+                            origin.second + radius * std::sin(angle)};
+            if (isValid(candidate)) {
+                points.push_back(candidate);
+                active.push_back(candidate);
+                auto [cx, cy] = gridCoords(candidate);
+                grid[cx][cy] = candidate;
+                found = true;
+                break;
+            }
+        }
+        if (!found) active.erase(active.begin() + idx);  // もう有効な候補が見つからない
+    }
+    return points;
+}
+```
+
+```rust
+// 固定シードの小さな自前乱数(再現できるようにする)
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        // xorshift64
+        let mut x = if self.0 == 0 { 88172645463325252 } else { self.0 };
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.0 = x;
+        x
+    }
+    fn random(&mut self) -> f64 {
+        (self.next() >> 11) as f64 * (1.0 / 9007199254740992.0)
+    }
+}
+
+// Bridsonのアルゴリズム。背景グリッドで近傍点のみを効率的に検証する
+fn poisson_disk_sampling(
+    width: f64,
+    height: f64,
+    min_dist: f64,
+    k: usize,
+    seed: u64,
+) -> Vec<(f64, f64)> {
+    let mut rng = Rng(seed);
+    let cell_size = min_dist / std::f64::consts::SQRT_2;
+    let grid_w = (width / cell_size) as usize + 1;
+    let grid_h = (height / cell_size) as usize + 1;
+    let mut grid: Vec<Vec<Option<(f64, f64)>>> = vec![vec![None; grid_h]; grid_w];
+
+    let grid_coords = |p: (f64, f64)| ((p.0 / cell_size) as usize, (p.1 / cell_size) as usize);
+    let is_valid = |p: (f64, f64), grid: &Vec<Vec<Option<(f64, f64)>>>| {
+        if !(0.0 <= p.0 && p.0 < width && 0.0 <= p.1 && p.1 < height) {
+            return false;
+        }
+        let (gx, gy) = grid_coords(p);
+        for nx in gx.saturating_sub(2)..(gx + 3).min(grid_w) {
+            for ny in gy.saturating_sub(2)..(gy + 3).min(grid_h) {
+                if let Some(neighbor) = grid[nx][ny] {
+                    if (p.0 - neighbor.0).hypot(p.1 - neighbor.1) < min_dist {
+                        return false;
+                    }
+                }
+            }
+        }
+        true
+    };
+
+    let first = (rng.random() * width, rng.random() * height);
+    let mut points = vec![first];
+    let mut active = vec![first];
+    let (fx, fy) = grid_coords(first);
+    grid[fx][fy] = Some(first);
+
+    while !active.is_empty() {
+        let idx = (rng.next() % active.len() as u64) as usize;
+        let origin = active[idx];
+        let mut found = false;
+
+        for _ in 0..k {
+            let angle = rng.random() * 2.0 * std::f64::consts::PI;
+            let radius = min_dist + rng.random() * min_dist;
+            let candidate = (
+                origin.0 + radius * angle.cos(),
+                origin.1 + radius * angle.sin(),
+            );
+            if is_valid(candidate, &grid) {
+                points.push(candidate);
+                active.push(candidate);
+                let (cx, cy) = grid_coords(candidate);
+                grid[cx][cy] = Some(candidate);
+                found = true;
+                break;
+            }
+        }
+        if !found {
+            active.remove(idx); // このアクティブ点からはもう有効な候補が見つからない
+        }
+    }
+    points
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// 固定シードの小さな自前乱数(再現できるようにする)
+class Rng
+{
+    private ulong state;
+    public Rng(ulong seed) { state = seed != 0 ? seed : 88172645463325252UL; }
+    public ulong Next()
+    {
+        // xorshift64
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        return state;
+    }
+    public double Random() => (Next() >> 11) * (1.0 / 9007199254740992.0);
+}
+
+static class PoissonDiskSampling
+{
+    // Bridsonのアルゴリズム。背景グリッドで近傍点のみを効率的に検証する
+    public static List<(double, double)> Generate(
+        double width, double height, double minDist, int k = 30, ulong seed = 1)
+    {
+        var rng = new Rng(seed);
+        double cellSize = minDist / Math.Sqrt(2);
+        int gridW = (int)(width / cellSize) + 1;
+        int gridH = (int)(height / cellSize) + 1;
+        var grid = new (double, double)?[gridW, gridH];
+
+        (int, int) GridCoords((double, double) p) =>
+            ((int)(p.Item1 / cellSize), (int)(p.Item2 / cellSize));
+
+        bool IsValid((double, double) p)
+        {
+            if (!(0 <= p.Item1 && p.Item1 < width && 0 <= p.Item2 && p.Item2 < height))
+                return false;
+            var (gx, gy) = GridCoords(p);
+            for (int nx = Math.Max(gx - 2, 0); nx < Math.Min(gx + 3, gridW); nx++)
+            {
+                for (int ny = Math.Max(gy - 2, 0); ny < Math.Min(gy + 3, gridH); ny++)
+                {
+                    if (grid[nx, ny] is { } neighbor)
+                    {
+                        double dx = p.Item1 - neighbor.Item1;
+                        double dy = p.Item2 - neighbor.Item2;
+                        if (Math.Sqrt(dx * dx + dy * dy) < minDist) return false;
+                    }
+                }
+            }
+            return true;
+        }
+
+        var first = (rng.Random() * width, rng.Random() * height);
+        var points = new List<(double, double)> { first };
+        var active = new List<(double, double)> { first };
+        var (fx, fy) = GridCoords(first);
+        grid[fx, fy] = first;
+
+        while (active.Count > 0)
+        {
+            int idx = (int)(rng.Next() % (ulong)active.Count);
+            var origin = active[idx];
+            bool found = false;
+
+            for (int i = 0; i < k; i++)
+            {
+                double angle = rng.Random() * 2 * Math.PI;
+                double radius = minDist + rng.Random() * minDist;
+                var candidate = (origin.Item1 + radius * Math.Cos(angle),
+                                 origin.Item2 + radius * Math.Sin(angle));
+                if (IsValid(candidate))
+                {
+                    points.Add(candidate);
+                    active.Add(candidate);
+                    var (cx, cy) = GridCoords(candidate);
+                    grid[cx, cy] = candidate;
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) active.RemoveAt(idx); // もう有効な候補が見つからない
+        }
+        return points;
+    }
+}
+```

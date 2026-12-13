@@ -240,3 +240,352 @@ function dc3(arr: number[], n: number): number[] {
   return merged.filter((pos) => pos < n);
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <array>
+#include <map>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+std::vector<int> dc3(const std::vector<int>& arr, int n);  // 前方宣言(再帰用)
+
+std::vector<int> dc3_suffix_array(const std::string& s) {
+    // 文字を整数配列に変換し、番兵(0)を3つ追加して境界処理を単純化する
+    std::set<unsigned char> alphabet(s.begin(), s.end());
+    std::map<unsigned char, int> rank_map;
+    int r = 1;
+    for (unsigned char c : alphabet) rank_map[c] = r++;
+    std::vector<int> arr;
+    for (unsigned char c : s) arr.push_back(rank_map[c]);
+    arr.insert(arr.end(), {0, 0, 0});
+    return dc3(arr, static_cast<int>(s.size()));
+}
+
+std::vector<int> radix_sort(std::vector<int> indices, const std::vector<int>& arr,
+                            int key_len, int max_val) {
+    std::vector<int> result = indices;
+    for (int k = key_len - 1; k >= 0; k--) {
+        std::vector<std::vector<int>> buckets(max_val + 2);
+        for (int idx : result) {
+            int key = idx + k < static_cast<int>(arr.size()) ? arr[idx + k] : 0;
+            buckets[key].push_back(idx);
+        }
+        result.clear();
+        for (const auto& bucket : buckets)
+            result.insert(result.end(), bucket.begin(), bucket.end());
+    }
+    return result;
+}
+
+bool dc3_less(const std::vector<int>& arr, const std::vector<int>& rank_of,
+              int a, int b, int n) {
+    if (a % 3 == 1 || b % 3 == 1) {
+        // 両方とも(または片方が繰り上がって)B1として比較できる
+        return std::pair<int, int>{arr[a], rank_of[a + 1]} <
+               std::pair<int, int>{arr[b], rank_of[b + 1]};
+    }
+    auto key = [&](int i) {
+        return std::array<int, 3>{arr[i], i + 1 <= n ? arr[i + 1] : 0, rank_of[i + 2]};
+    };
+    return key(a) < key(b);
+}
+
+std::vector<int> dc3(const std::vector<int>& arr, int n) {
+    std::vector<int> b12;
+    for (int i = 0; i <= n; i++) if (i % 3 != 0) b12.push_back(i);
+    int max_val = arr.empty() ? 0 : *std::max_element(arr.begin(), arr.end());
+
+    std::vector<int> sorted12 = radix_sort(b12, arr, 3, max_val);
+
+    // トリプレットにランクを振る(重複があれば再帰、なければそのまま使う)
+    std::vector<int> rank(n + 1, 0);
+    int cur_rank = 0;
+    std::array<int, 3> prev_triple{-1, -1, -1};
+    bool has_duplicate = false;
+    for (int idx : sorted12) {
+        std::array<int, 3> triple{arr[idx], arr[idx + 1], arr[idx + 2]};
+        if (triple != prev_triple) {
+            cur_rank++;
+            prev_triple = triple;
+        } else {
+            has_duplicate = true;
+        }
+        rank[idx] = cur_rank;
+    }
+
+    std::vector<int> sorted_b12_positions;
+    if (has_duplicate) {
+        // トリプレットのランク列に対して再帰的にDC3を適用する
+        std::vector<int> reduced, idx_map;
+        for (int i = 1; i <= n; i += 3) { reduced.push_back(rank[i]); idx_map.push_back(i); }
+        for (int i = 2; i <= n; i += 3) { reduced.push_back(rank[i]); idx_map.push_back(i); }
+        std::vector<int> reduced_padded = reduced;
+        reduced_padded.insert(reduced_padded.end(), {0, 0, 0});
+        std::vector<int> sa_reduced = dc3(reduced_padded, static_cast<int>(reduced.size()));
+        for (int i : sa_reduced)
+            if (i < static_cast<int>(idx_map.size())) sorted_b12_positions.push_back(idx_map[i]);
+    } else {
+        sorted_b12_positions = sorted12;
+    }
+
+    std::vector<int> rank_of(n + 3, -1);
+    for (int r = 0; r < static_cast<int>(sorted_b12_positions.size()); r++) rank_of[sorted_b12_positions[r]] = r;
+
+    std::vector<int> b0;
+    for (int i = 0; i <= n; i += 3) b0.push_back(i);
+    std::sort(b0.begin(), b0.end(), [&](int x, int y) {
+        return std::pair<int, int>{arr[x], rank_of[x + 1]} <
+               std::pair<int, int>{arr[y], rank_of[y + 1]};
+    });
+
+    // B0とB12をマージする
+    std::vector<int> merged;
+    size_t i = 0, j = 0;
+    while (i < b0.size() && j < sorted_b12_positions.size()) {
+        int a = b0[i], b = sorted_b12_positions[j];
+        if (dc3_less(arr, rank_of, a, b, n)) { merged.push_back(a); i++; }
+        else { merged.push_back(b); j++; }
+    }
+    merged.insert(merged.end(), b0.begin() + i, b0.end());
+    merged.insert(merged.end(), sorted_b12_positions.begin() + j, sorted_b12_positions.end());
+
+    std::vector<int> result;
+    for (int pos : merged) if (pos < n) result.push_back(pos);
+    return result;
+}
+```
+
+```rust
+use std::collections::BTreeMap;
+
+fn dc3_suffix_array(s: &str) -> Vec<usize> {
+    // 文字を整数配列に変換し、番兵(0)を3つ追加して境界処理を単純化する
+    let mut alphabet: Vec<char> = s.chars().collect();
+    alphabet.sort_unstable();
+    alphabet.dedup();
+    let rank_map: BTreeMap<char, i32> = alphabet
+        .iter()
+        .enumerate()
+        .map(|(i, &c)| (c, i as i32 + 1))
+        .collect();
+    let mut arr: Vec<i32> = s.chars().map(|c| rank_map[&c]).collect();
+    arr.extend([0, 0, 0]);
+    dc3(&arr, s.chars().count())
+}
+
+fn radix_sort(indices: Vec<usize>, arr: &[i32], key_len: usize,
+              max_val: i32) -> Vec<usize> {
+    let mut result = indices;
+    for k in (0..key_len).rev() {
+        let mut buckets: Vec<Vec<usize>> = vec![Vec::new(); (max_val + 2) as usize];
+        for &idx in &result {
+            let key = if idx + k < arr.len() { arr[idx + k] } else { 0 };
+            buckets[key as usize].push(idx);
+        }
+        result = buckets.into_iter().flatten().collect();
+    }
+    result
+}
+
+fn dc3_less(arr: &[i32], rank_of: &[i64], a: usize, b: usize, n: usize) -> bool {
+    if a % 3 == 1 || b % 3 == 1 {
+        // 両方とも(または片方が繰り上がって)B1として比較できる
+        return (arr[a], rank_of[a + 1]) < (arr[b], rank_of[b + 1]);
+    }
+    let key = |i: usize| {
+        (arr[i], if i + 1 <= n { arr[i + 1] } else { 0 }, rank_of[i + 2])
+    };
+    key(a) < key(b)
+}
+
+fn dc3(arr: &[i32], n: usize) -> Vec<usize> {
+    let b12: Vec<usize> = (0..=n).filter(|i| i % 3 != 0).collect();
+    let max_val = arr.iter().copied().max().unwrap_or(0);
+
+    let sorted12 = radix_sort(b12, arr, 3, max_val);
+
+    // トリプレットにランクを振る(重複があれば再帰、なければそのまま使う)
+    let mut rank = vec![0i32; n + 1];
+    let mut cur_rank = 0;
+    let mut prev_triple: Option<(i32, i32, i32)> = None;
+    let mut has_duplicate = false;
+    for &idx in &sorted12 {
+        let triple = (arr[idx], arr[idx + 1], arr[idx + 2]);
+        if Some(triple) != prev_triple {
+            cur_rank += 1;
+            prev_triple = Some(triple);
+        } else {
+            has_duplicate = true;
+        }
+        rank[idx] = cur_rank;
+    }
+
+    let sorted_b12_positions: Vec<usize> = if has_duplicate {
+        // トリプレットのランク列に対して再帰的にDC3を適用する
+        let mut reduced = Vec::new();
+        let mut idx_map = Vec::new();
+        for i in (1..=n).step_by(3) {
+            reduced.push(rank[i]);
+            idx_map.push(i);
+        }
+        for i in (2..=n).step_by(3) {
+            reduced.push(rank[i]);
+            idx_map.push(i);
+        }
+        let mut reduced_padded = reduced.clone();
+        reduced_padded.extend([0, 0, 0]);
+        dc3(&reduced_padded, reduced.len())
+            .into_iter()
+            .filter(|&i| i < idx_map.len())
+            .map(|i| idx_map[i])
+            .collect()
+    } else {
+        sorted12
+    };
+
+    let mut rank_of = vec![-1i64; n + 3];
+    for (r, &pos) in sorted_b12_positions.iter().enumerate() {
+        rank_of[pos] = r as i64;
+    }
+
+    let mut b0: Vec<usize> = (0..=n).step_by(3).collect();
+    b0.sort_by_key(|&i| (arr[i], rank_of[i + 1]));
+
+    // B0とB12をマージする
+    let mut merged = Vec::new();
+    let (mut i, mut j) = (0, 0);
+    while i < b0.len() && j < sorted_b12_positions.len() {
+        let (a, b) = (b0[i], sorted_b12_positions[j]);
+        if dc3_less(arr, &rank_of, a, b, n) {
+            merged.push(a);
+            i += 1;
+        } else {
+            merged.push(b);
+            j += 1;
+        }
+    }
+    merged.extend_from_slice(&b0[i..]);
+    merged.extend_from_slice(&sorted_b12_positions[j..]);
+
+    merged.into_iter().filter(|&pos| pos < n).collect()
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+static List<int> Dc3SuffixArray(string s)
+{
+    // 文字を整数配列に変換し、番兵(0)を3つ追加して境界処理を単純化する
+    var alphabet = s.Distinct().OrderBy(c => c).ToList();
+    var rankMap = alphabet.Select((c, i) => (c, i + 1))
+        .ToDictionary(p => p.c, p => p.Item2);
+    var arr = s.Select(c => rankMap[c]).Concat(new[] { 0, 0, 0 }).ToList();
+    return Dc3(arr, s.Length);
+}
+
+static List<int> RadixSort(List<int> indices, List<int> arr,
+                           int keyLen, int maxVal)
+{
+    var result = indices;
+    for (int k = keyLen - 1; k >= 0; k--)
+    {
+        var buckets = Enumerable.Range(0, maxVal + 2)
+            .Select(_ => new List<int>()).ToList();
+        foreach (int idx in result)
+        {
+            int key = idx + k < arr.Count ? arr[idx + k] : 0;
+            buckets[key].Add(idx);
+        }
+        result = buckets.SelectMany(b => b).ToList();
+    }
+    return result;
+}
+
+static bool Dc3Less(List<int> arr, int[] rankOf, int a, int b, int n)
+{
+    if (a % 3 == 1 || b % 3 == 1)
+    {
+        // 両方とも(または片方が繰り上がって)B1として比較できる
+        return (arr[a], rankOf[a + 1]).CompareTo((arr[b], rankOf[b + 1])) < 0;
+    }
+    var ka = (arr[a], a + 1 <= n ? arr[a + 1] : 0, rankOf[a + 2]);
+    var kb = (arr[b], b + 1 <= n ? arr[b + 1] : 0, rankOf[b + 2]);
+    return ka.CompareTo(kb) < 0;
+}
+
+static List<int> Dc3(List<int> arr, int n)
+{
+    var b12 = Enumerable.Range(0, n + 1).Where(i => i % 3 != 0).ToList();
+    int maxVal = arr.Count > 0 ? arr.Max() : 0;
+
+    var sorted12 = RadixSort(b12, arr, 3, maxVal);
+
+    // トリプレットにランクを振る(重複があれば再帰、なければそのまま使う)
+    var rank = new int[n + 1];
+    int curRank = 0;
+    (int, int, int)? prevTriple = null;
+    bool hasDuplicate = false;
+    foreach (int idx in sorted12)
+    {
+        var triple = (arr[idx], arr[idx + 1], arr[idx + 2]);
+        if (triple != prevTriple)
+        {
+            curRank++;
+            prevTriple = triple;
+        }
+        else
+        {
+            hasDuplicate = true;
+        }
+        rank[idx] = curRank;
+    }
+
+    List<int> sortedB12Positions;
+    if (hasDuplicate)
+    {
+        // トリプレットのランク列に対して再帰的にDC3を適用する
+        var reduced = new List<int>();
+        var idxMap = new List<int>();
+        for (int i = 1; i <= n; i += 3) { reduced.Add(rank[i]); idxMap.Add(i); }
+        for (int i = 2; i <= n; i += 3) { reduced.Add(rank[i]); idxMap.Add(i); }
+        var reducedPadded = reduced.Concat(new[] { 0, 0, 0 }).ToList();
+        sortedB12Positions = Dc3(reducedPadded, reduced.Count)
+            .Where(i => i < idxMap.Count)
+            .Select(i => idxMap[i])
+            .ToList();
+    }
+    else
+    {
+        sortedB12Positions = sorted12;
+    }
+
+    var rankOf = new int[n + 3];
+    Array.Fill(rankOf, -1);
+    for (int r = 0; r < sortedB12Positions.Count; r++)
+        rankOf[sortedB12Positions[r]] = r;
+
+    var b0 = Enumerable.Range(0, n / 3 + 1).Select(i => i * 3).ToList();
+    b0.Sort((x, y) =>
+        (arr[x], rankOf[x + 1]).CompareTo((arr[y], rankOf[y + 1])));
+
+    // B0とB12をマージする
+    var merged = new List<int>();
+    int i2 = 0, j = 0;
+    while (i2 < b0.Count && j < sortedB12Positions.Count)
+    {
+        int a = b0[i2], b = sortedB12Positions[j];
+        if (Dc3Less(arr, rankOf, a, b, n)) { merged.Add(a); i2++; }
+        else { merged.Add(b); j++; }
+    }
+    merged.AddRange(b0.Skip(i2));
+    merged.AddRange(sortedB12Positions.Skip(j));
+
+    return merged.Where(pos => pos < n).ToList();
+}
+```

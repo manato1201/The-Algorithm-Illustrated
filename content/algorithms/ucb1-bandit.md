@@ -108,3 +108,126 @@ console.log(
 );
 console.log("リグレット:", (0.7 * 2000 - total).toFixed(1));
 ```
+
+```cpp
+#include <cmath>
+#include <cstdint>
+#include <vector>
+
+struct Ucb1Result {
+    std::vector<int> counts;
+    std::vector<double> means;
+    double total;
+};
+
+Ucb1Result ucb1(const std::vector<double>& arm_probs, int rounds, uint32_t seed = 0) {
+    // 固定シードの自前乱数(LCG)で再現できるようにする
+    uint32_t state = seed;
+    auto rng = [&]() {
+        state = state * 1664525u + 1013904223u;
+        return state / 4294967296.0;
+    };
+
+    int k = (int)arm_probs.size();
+    std::vector<int> counts(k, 0);
+    std::vector<double> means(k, 0.0);
+    double total = 0.0;
+    for (int t = 1; t <= rounds; t++) {
+        int arm = t - 1;  // まず全部の腕を1回ずつ
+        if (t > k) {
+            double best = -1e100;
+            for (int i = 0; i < k; i++) {
+                double score = means[i] + std::sqrt(2 * std::log((double)t) / counts[i]);
+                if (score > best) {
+                    best = score;
+                    arm = i;
+                }
+            }
+        }
+        double reward = rng() < arm_probs[arm] ? 1.0 : 0.0;
+        counts[arm]++;
+        means[arm] += (reward - means[arm]) / counts[arm];  // 平均の逐次更新
+        total += reward;
+    }
+    return {counts, means, total};
+}
+```
+
+```rust
+struct Ucb1Result {
+    counts: Vec<usize>,
+    means: Vec<f64>,
+    total: f64,
+}
+
+fn ucb1(arm_probs: &[f64], rounds: usize, seed: u32) -> Ucb1Result {
+    // 固定シードの自前乱数(LCG)で再現できるようにする
+    let mut state = seed;
+    let mut rng = move || {
+        state = state.wrapping_mul(1664525).wrapping_add(1013904223);
+        state as f64 / 4294967296.0
+    };
+
+    let k = arm_probs.len();
+    let mut counts = vec![0usize; k];
+    let mut means = vec![0.0f64; k];
+    let mut total = 0.0;
+    for t in 1..=rounds {
+        let mut arm = t - 1; // まず全部の腕を1回ずつ
+        if t > k {
+            let mut best = f64::NEG_INFINITY;
+            for i in 0..k {
+                let score = means[i] + (2.0 * (t as f64).ln() / counts[i] as f64).sqrt();
+                if score > best {
+                    best = score;
+                    arm = i;
+                }
+            }
+        }
+        let reward = if rng() < arm_probs[arm] { 1.0 } else { 0.0 };
+        counts[arm] += 1;
+        means[arm] += (reward - means[arm]) / counts[arm] as f64; // 平均の逐次更新
+        total += reward;
+    }
+    Ucb1Result { counts, means, total }
+}
+```
+
+```csharp
+using System;
+
+static (int[] counts, double[] means, double total) Ucb1(
+    double[] armProbs, int rounds, uint seed = 0)
+{
+    // 固定シードの自前乱数(LCG)で再現できるようにする
+    uint state = seed;
+    double Rng()
+    {
+        state = state * 1664525u + 1013904223u;
+        return state / 4294967296.0;
+    }
+
+    int k = armProbs.Length;
+    int[] counts = new int[k];
+    double[] means = new double[k];
+    double total = 0.0;
+    for (int t = 1; t <= rounds; t++)
+    {
+        int arm = t - 1; // まず全部の腕を1回ずつ
+        if (t > k)
+        {
+            double best = double.NegativeInfinity;
+            for (int i = 0; i < k; i++)
+            {
+                double score = means[i] + Math.Sqrt(2 * Math.Log(t) / counts[i]);
+                if (score > best) { best = score; arm = i; }
+            }
+        }
+        double reward = Rng() < armProbs[arm] ? 1.0 : 0.0;
+        counts[arm]++;
+        means[arm] += (reward - means[arm]) / counts[arm]; // 平均の逐次更新
+        total += reward;
+    }
+    return (counts, means, total);
+}
+```

@@ -106,3 +106,135 @@ function waveshapeWithOversampling(
   return downsampleAverage(Float64Array.from(shaped), oversample);
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+double hard_clip(double x, double threshold = 0.7) {
+    return std::max(-threshold, std::min(threshold, x));
+}
+
+double soft_clip_tanh(double x, double drive = 3.0) {
+    return std::tanh(drive * x) / std::tanh(drive);
+}
+
+std::vector<double> upsample_linear(const std::vector<double>& x, int factor) {
+    std::vector<double> out;
+    for (size_t i = 0; i + 1 < x.size(); i++) {
+        out.push_back(x[i]);
+        for (int k = 1; k < factor; k++) {
+            double t = static_cast<double>(k) / factor;
+            out.push_back(x[i] * (1 - t) + x[i + 1] * t);
+        }
+    }
+    out.push_back(x.back());
+    return out;
+}
+
+std::vector<double> downsample_average(const std::vector<double>& x, int factor) {
+    std::vector<double> out;
+    for (size_t i = 0; i + factor <= x.size(); i += factor) {
+        double sum = 0.0;
+        for (int k = 0; k < factor; k++) sum += x[i + k];
+        out.push_back(sum / factor);
+    }
+    return out;
+}
+
+std::vector<double> waveshape_with_oversampling(
+    const std::vector<double>& x, double drive = 3.0, int oversample = 4) {
+    auto up = upsample_linear(x, oversample);
+    std::vector<double> shaped;
+    for (double s : up) shaped.push_back(soft_clip_tanh(s, drive));
+    return downsample_average(shaped, oversample);
+}
+```
+
+```rust
+fn hard_clip(x: f64, threshold: f64) -> f64 {
+    (-threshold).max(threshold.min(x))
+}
+
+fn soft_clip_tanh(x: f64, drive: f64) -> f64 {
+    (drive * x).tanh() / drive.tanh()
+}
+
+fn upsample_linear(x: &[f64], factor: usize) -> Vec<f64> {
+    let mut out = Vec::new();
+    for i in 0..x.len() - 1 {
+        out.push(x[i]);
+        for k in 1..factor {
+            let t = k as f64 / factor as f64;
+            out.push(x[i] * (1.0 - t) + x[i + 1] * t);
+        }
+    }
+    out.push(*x.last().unwrap());
+    out
+}
+
+fn downsample_average(x: &[f64], factor: usize) -> Vec<f64> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i + factor <= x.len() {
+        out.push(x[i..i + factor].iter().sum::<f64>() / factor as f64);
+        i += factor;
+    }
+    out
+}
+
+fn waveshape_with_oversampling(x: &[f64], drive: f64, oversample: usize) -> Vec<f64> {
+    let up = upsample_linear(x, oversample);
+    let shaped: Vec<f64> = up.iter().map(|s| soft_clip_tanh(*s, drive)).collect();
+    downsample_average(&shaped, oversample)
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+static double HardClip(double x, double threshold = 0.7)
+    => Math.Max(-threshold, Math.Min(threshold, x));
+
+static double SoftClipTanh(double x, double drive = 3.0)
+    => Math.Tanh(drive * x) / Math.Tanh(drive);
+
+static List<double> UpsampleLinear(List<double> x, int factor)
+{
+    var outList = new List<double>();
+    for (int i = 0; i < x.Count - 1; i++)
+    {
+        outList.Add(x[i]);
+        for (int k = 1; k < factor; k++)
+        {
+            double t = (double)k / factor;
+            outList.Add(x[i] * (1 - t) + x[i + 1] * t);
+        }
+    }
+    outList.Add(x[x.Count - 1]);
+    return outList;
+}
+
+static List<double> DownsampleAverage(List<double> x, int factor)
+{
+    var outList = new List<double>();
+    for (int i = 0; i + factor <= x.Count; i += factor)
+    {
+        double sum = 0.0;
+        for (int k = 0; k < factor; k++) sum += x[i + k];
+        outList.Add(sum / factor);
+    }
+    return outList;
+}
+
+static List<double> WaveshapeWithOversampling(
+    List<double> x, double drive = 3.0, int oversample = 4)
+{
+    var up = UpsampleLinear(x, oversample);
+    var shaped = new List<double>();
+    foreach (double s in up) shaped.Add(SoftClipTanh(s, drive));
+    return DownsampleAverage(shaped, oversample);
+}
+```

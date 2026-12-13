@@ -147,3 +147,214 @@ function computeHinfGain(a: Matrix, bu: Matrix, bw: Matrix, q: Matrix, gamma: nu
   return matScale(matMul(but, p), -1);
 }
 ```
+
+```cpp
+#include <vector>
+
+using Matrix = std::vector<std::vector<double>>;
+
+Matrix mat_mul(const Matrix& a, const Matrix& b) {
+    int n = (int)a.size(), m = (int)b.size(), p = (int)b[0].size();
+    Matrix r(n, std::vector<double>(p, 0.0));
+    for (int i = 0; i < n; i++)
+        for (int j = 0; j < p; j++) {
+            double s = 0.0;
+            for (int k = 0; k < m; k++) s += a[i][k] * b[k][j];
+            r[i][j] = s;
+        }
+    return r;
+}
+
+Matrix mat_transpose(const Matrix& a) {
+    int rows = (int)a.size(), cols = (int)a[0].size();
+    Matrix t(cols, std::vector<double>(rows, 0.0));
+    for (int i = 0; i < rows; i++)
+        for (int j = 0; j < cols; j++) t[j][i] = a[i][j];
+    return t;
+}
+
+Matrix mat_add(const Matrix& a, const Matrix& b) {
+    Matrix r = a;
+    for (size_t i = 0; i < a.size(); i++)
+        for (size_t j = 0; j < a[0].size(); j++) r[i][j] = a[i][j] + b[i][j];
+    return r;
+}
+
+Matrix mat_sub(const Matrix& a, const Matrix& b) {
+    Matrix r = a;
+    for (size_t i = 0; i < a.size(); i++)
+        for (size_t j = 0; j < a[0].size(); j++) r[i][j] = a[i][j] - b[i][j];
+    return r;
+}
+
+Matrix mat_scale(const Matrix& a, double s) {
+    Matrix r = a;
+    for (size_t i = 0; i < a.size(); i++)
+        for (size_t j = 0; j < a[0].size(); j++) r[i][j] = a[i][j] * s;
+    return r;
+}
+
+// リカッチ方程式の右辺をP方向の勾配とみなし、P <- P + dt*(勾配)で数値的に定常解へ収束させる
+Matrix solve_hinf_riccati(const Matrix& a, const Matrix& bu, const Matrix& bw,
+                          const Matrix& q, double gamma,
+                          int iterations = 3000, double dt = 1e-3) {
+    int n = (int)a.size();
+    Matrix p(n, std::vector<double>(n, 0.0));
+    Matrix at = mat_transpose(a);
+    Matrix bu_but = mat_mul(bu, mat_transpose(bu));
+    Matrix bw_bwt = mat_mul(bw, mat_transpose(bw));
+    Matrix disturbance_term = mat_scale(bw_bwt, 1.0 / (gamma * gamma));
+    for (int iter = 0; iter < iterations; iter++) {
+        Matrix pa = mat_mul(p, a);
+        Matrix p_mid = mat_sub(disturbance_term, bu_but);
+        Matrix p_p_mid_p = mat_mul(mat_mul(p, p_mid), p);
+        Matrix residual = mat_add(mat_add(mat_mul(at, p), pa), mat_add(p_p_mid_p, q));
+        p = mat_add(p, mat_scale(residual, dt));
+    }
+    return p;
+}
+
+// フィードバックゲイン K = -BuT P (制御則 u = Kx) を計算する
+Matrix compute_hinf_gain(const Matrix& a, const Matrix& bu, const Matrix& bw,
+                         const Matrix& q, double gamma) {
+    Matrix p = solve_hinf_riccati(a, bu, bw, q, gamma);
+    return mat_scale(mat_mul(mat_transpose(bu), p), -1.0);
+}
+```
+
+```rust
+type Matrix = Vec<Vec<f64>>;
+
+fn mat_mul(a: &Matrix, b: &Matrix) -> Matrix {
+    let (n, m, p) = (a.len(), b.len(), b[0].len());
+    let mut r = vec![vec![0.0; p]; n];
+    for i in 0..n {
+        for j in 0..p {
+            let mut s = 0.0;
+            for k in 0..m {
+                s += a[i][k] * b[k][j];
+            }
+            r[i][j] = s;
+        }
+    }
+    r
+}
+
+fn mat_transpose(a: &Matrix) -> Matrix {
+    let (rows, cols) = (a.len(), a[0].len());
+    let mut t = vec![vec![0.0; rows]; cols];
+    for i in 0..rows {
+        for j in 0..cols {
+            t[j][i] = a[i][j];
+        }
+    }
+    t
+}
+
+fn mat_add(a: &Matrix, b: &Matrix) -> Matrix {
+    a.iter().zip(b).map(|(ra, rb)| ra.iter().zip(rb).map(|(x, y)| x + y).collect()).collect()
+}
+
+fn mat_sub(a: &Matrix, b: &Matrix) -> Matrix {
+    a.iter().zip(b).map(|(ra, rb)| ra.iter().zip(rb).map(|(x, y)| x - y).collect()).collect()
+}
+
+fn mat_scale(a: &Matrix, s: f64) -> Matrix {
+    a.iter().map(|row| row.iter().map(|v| v * s).collect()).collect()
+}
+
+// リカッチ方程式の右辺をP方向の勾配とみなし、P <- P + dt*(勾配)で数値的に定常解へ収束させる
+fn solve_hinf_riccati(a: &Matrix, bu: &Matrix, bw: &Matrix, q: &Matrix,
+                      gamma: f64, iterations: usize, dt: f64) -> Matrix {
+    let n = a.len();
+    let mut p = vec![vec![0.0; n]; n];
+    let at = mat_transpose(a);
+    let bu_but = mat_mul(bu, &mat_transpose(bu));
+    let bw_bwt = mat_mul(bw, &mat_transpose(bw));
+    let disturbance_term = mat_scale(&bw_bwt, 1.0 / (gamma * gamma));
+    for _ in 0..iterations {
+        let pa = mat_mul(&p, a);
+        let p_mid = mat_sub(&disturbance_term, &bu_but);
+        let p_p_mid_p = mat_mul(&mat_mul(&p, &p_mid), &p);
+        let residual = mat_add(&mat_add(&mat_mul(&at, &p), &pa), &mat_add(&p_p_mid_p, q));
+        p = mat_add(&p, &mat_scale(&residual, dt));
+    }
+    p
+}
+
+// フィードバックゲイン K = -BuT P (制御則 u = Kx) を計算する
+fn compute_hinf_gain(a: &Matrix, bu: &Matrix, bw: &Matrix, q: &Matrix, gamma: f64) -> Matrix {
+    let p = solve_hinf_riccati(a, bu, bw, q, gamma, 3000, 1e-3);
+    mat_scale(&mat_mul(&mat_transpose(bu), &p), -1.0)
+}
+```
+
+```csharp
+using System.Linq;
+
+static double[][] MatMul(double[][] a, double[][] b)
+{
+    int n = a.Length, m = b.Length, p = b[0].Length;
+    var r = new double[n][];
+    for (int i = 0; i < n; i++)
+    {
+        r[i] = new double[p];
+        for (int j = 0; j < p; j++)
+        {
+            double s = 0;
+            for (int k = 0; k < m; k++) s += a[i][k] * b[k][j];
+            r[i][j] = s;
+        }
+    }
+    return r;
+}
+
+static double[][] MatTranspose(double[][] a)
+{
+    int rows = a.Length, cols = a[0].Length;
+    var t = new double[cols][];
+    for (int j = 0; j < cols; j++) t[j] = new double[rows];
+    for (int i = 0; i < rows; i++)
+        for (int j = 0; j < cols; j++) t[j][i] = a[i][j];
+    return t;
+}
+
+static double[][] MatAdd(double[][] a, double[][] b) =>
+    a.Select((row, i) => row.Select((v, j) => v + b[i][j]).ToArray()).ToArray();
+
+static double[][] MatSub(double[][] a, double[][] b) =>
+    a.Select((row, i) => row.Select((v, j) => v - b[i][j]).ToArray()).ToArray();
+
+static double[][] MatScale(double[][] a, double s) =>
+    a.Select(row => row.Select(v => v * s).ToArray()).ToArray();
+
+// リカッチ方程式の右辺をP方向の勾配とみなし、P <- P + dt*(勾配)で数値的に定常解へ収束させる
+static double[][] SolveHinfRiccati(double[][] a, double[][] bu, double[][] bw,
+                                   double[][] q, double gamma,
+                                   int iterations = 3000, double dt = 1e-3)
+{
+    int n = a.Length;
+    var p = Enumerable.Range(0, n).Select(_ => new double[n]).ToArray();
+    var at = MatTranspose(a);
+    var buBut = MatMul(bu, MatTranspose(bu));
+    var bwBwt = MatMul(bw, MatTranspose(bw));
+    var disturbanceTerm = MatScale(bwBwt, 1.0 / (gamma * gamma));
+    for (int iter = 0; iter < iterations; iter++)
+    {
+        var pa = MatMul(p, a);
+        var pMid = MatSub(disturbanceTerm, buBut);
+        var pPMidP = MatMul(MatMul(p, pMid), p);
+        var residual = MatAdd(MatAdd(MatMul(at, p), pa), MatAdd(pPMidP, q));
+        p = MatAdd(p, MatScale(residual, dt));
+    }
+    return p;
+}
+
+// フィードバックゲイン K = -BuT P (制御則 u = Kx) を計算する
+static double[][] ComputeHinfGain(double[][] a, double[][] bu, double[][] bw,
+                                  double[][] q, double gamma)
+{
+    var p = SolveHinfRiccati(a, bu, bw, q, gamma);
+    return MatScale(MatMul(MatTranspose(bu), p), -1.0);
+}
+```

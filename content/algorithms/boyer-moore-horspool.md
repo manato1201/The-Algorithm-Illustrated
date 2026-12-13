@@ -72,3 +72,115 @@ function horspool(text: string, pattern: string): number[] {
 
 console.log(horspool("ABABDABACDABABCABAB", "ABABCABAB")); // [10]
 ```
+
+```cpp
+#include <cstdint>
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+// Python版の文字単位の添字に合わせ、UTF-8をコードポイント列に直す
+static std::vector<char32_t> decode_utf8(const std::string& s) {
+    std::vector<char32_t> result;
+    for (size_t i = 0; i < s.size();) {
+        unsigned char c = static_cast<unsigned char>(s[i]);
+        if (c < 0x80) {
+            result.push_back(c);
+            i += 1;
+        } else {
+            int len = (c >= 0xF0) ? 4 : (c >= 0xE0) ? 3 : (c >= 0xC0) ? 2 : 1;
+            if (len == 1 || i + len > s.size()) {  // 不正なバイト列はそのまま1文字扱い
+                result.push_back(c);
+                i += 1;
+                continue;
+            }
+            char32_t cp = c & (0x7F >> len);
+            for (int j = 1; j < len; j++) {
+                cp = (cp << 6) | (static_cast<unsigned char>(s[i + j]) & 0x3F);
+            }
+            result.push_back(cp);
+            i += len;
+        }
+    }
+    return result;
+}
+
+std::vector<size_t> horspool(const std::string& text, const std::string& pattern) {
+    std::vector<char32_t> t = decode_utf8(text);
+    std::vector<char32_t> p = decode_utf8(pattern);
+    size_t n = t.size(), m = p.size();
+    if (m == 0 || m > n) return {};
+    // ずらし表: 末尾の文字を除く各文字について、右端からの距離
+    std::unordered_map<char32_t, size_t> shift;
+    for (size_t i = 0; i + 1 < m; i++) shift[p[i]] = m - 1 - i;
+    std::vector<size_t> found;
+    size_t s = 0;
+    while (s <= n - m) {
+        long long j = static_cast<long long>(m) - 1;
+        while (j >= 0 && p[j] == t[s + j]) j--;
+        if (j < 0) found.push_back(s);
+        auto it = shift.find(t[s + m - 1]);
+        s += (it == shift.end()) ? m : it->second;
+    }
+    return found;
+}
+```
+
+```rust
+use std::collections::HashMap;
+
+fn horspool(text: &str, pattern: &str) -> Vec<usize> {
+    // Python版の文字単位の添字に合わせ、char(コードポイント)列で扱う
+    let t: Vec<char> = text.chars().collect();
+    let p: Vec<char> = pattern.chars().collect();
+    let (n, m) = (t.len(), p.len());
+    if m == 0 || m > n {
+        return Vec::new();
+    }
+    // ずらし表: 末尾の文字を除く各文字について、右端からの距離
+    let mut shift: HashMap<char, usize> = HashMap::new();
+    for i in 0..m - 1 {
+        shift.insert(p[i], m - 1 - i);
+    }
+    let mut found = Vec::new();
+    let mut s = 0usize;
+    while s <= n - m {
+        let mut j = m as isize - 1;
+        while j >= 0 && p[j as usize] == t[s + j as usize] {
+            j -= 1;
+        }
+        if j < 0 {
+            found.push(s);
+        }
+        s += shift.get(&t[s + m - 1]).copied().unwrap_or(m);
+    }
+    found
+}
+```
+
+```csharp
+using System.Collections.Generic;
+using System.Linq;
+
+static List<int> Horspool(string text, string pattern)
+{
+    // Python版の文字単位の添字に合わせ、Rune(コードポイント)列で扱う
+    var t = text.EnumerateRunes().Select(r => r.Value).ToList();
+    var p = pattern.EnumerateRunes().Select(r => r.Value).ToList();
+    int n = t.Count, m = p.Count;
+    var found = new List<int>();
+    if (m == 0 || m > n) return found;
+    // ずらし表: 末尾の文字を除く各文字について、右端からの距離
+    var shift = new Dictionary<int, int>();
+    for (int i = 0; i < m - 1; i++) shift[p[i]] = m - 1 - i;
+    int s = 0;
+    while (s <= n - m)
+    {
+        int j = m - 1;
+        while (j >= 0 && p[j] == t[s + j]) j--;
+        if (j < 0) found.Add(s);
+        s += shift.TryGetValue(t[s + m - 1], out int d) ? d : m;
+    }
+    return found;
+}
+```

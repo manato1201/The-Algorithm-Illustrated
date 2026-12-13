@@ -87,3 +87,104 @@ function bm25PlusScore(
   return score;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <string>
+#include <vector>
+
+double bm25_plus_score(const std::vector<std::string>& query,
+                       const std::vector<std::string>& doc,
+                       const std::vector<std::vector<std::string>>& corpus,
+                       double k1 = 1.5, double b = 0.75, double delta = 1.0) {
+    double n = static_cast<double>(corpus.size());
+    double total_len = 0.0;
+    for (const auto& d : corpus) total_len += static_cast<double>(d.size());
+    double avgdl = total_len / n;
+    double doc_len = static_cast<double>(doc.size());
+
+    double score = 0.0;
+    for (const auto& term : query) {
+        int df = 0;
+        for (const auto& d : corpus) {
+            if (std::find(d.begin(), d.end(), term) != d.end()) ++df;
+        }
+        if (df == 0) continue;
+        double idf = std::log((n + 1) / df);
+        double f = static_cast<double>(std::count(doc.begin(), doc.end(), term));
+        if (f == 0) continue;
+        // deltaが、長い文書でも一致の寄与に下限を与える
+        double normalized_tf =
+            (f * (k1 + 1)) / (f + k1 * (1 - b + b * doc_len / avgdl));
+        score += idf * (normalized_tf + delta);
+    }
+    return score;
+}
+```
+
+```rust
+fn bm25_plus_score(
+    query: &[String],
+    doc: &[String],
+    corpus: &[Vec<String>],
+    k1: f64,
+    b: f64,
+    delta: f64,
+) -> f64 {
+    let n = corpus.len() as f64;
+    let avgdl = corpus.iter().map(|d| d.len()).sum::<usize>() as f64 / n;
+    let doc_len = doc.len() as f64;
+
+    let mut score = 0.0;
+    for term in query {
+        let df = corpus.iter().filter(|d| d.contains(term)).count();
+        if df == 0 {
+            continue;
+        }
+        let idf = ((n + 1.0) / df as f64).ln();
+        let f = doc.iter().filter(|w| *w == term).count() as f64;
+        if f == 0.0 {
+            continue;
+        }
+        // deltaが、長い文書でも一致の寄与に下限を与える
+        let normalized_tf = (f * (k1 + 1.0)) / (f + k1 * (1.0 - b + b * doc_len / avgdl));
+        score += idf * (normalized_tf + delta);
+    }
+    score
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+static double Bm25PlusScore(
+    List<string> query,
+    List<string> doc,
+    List<List<string>> corpus,
+    double k1 = 1.5,
+    double b = 0.75,
+    double delta = 1.0)
+{
+    double n = corpus.Count;
+    double avgdl = corpus.Sum(d => d.Count) / n;
+    double docLen = doc.Count;
+
+    double score = 0.0;
+    foreach (var term in query)
+    {
+        int df = corpus.Count(d => d.Contains(term));
+        if (df == 0) continue;
+        double idf = Math.Log((n + 1) / df);
+        double f = doc.Count(w => w == term);
+        if (f == 0) continue;
+        // deltaが、長い文書でも一致の寄与に下限を与える
+        double normalizedTf =
+            (f * (k1 + 1)) / (f + k1 * (1 - b + b * docLen / avgdl));
+        score += idf * (normalizedTf + delta);
+    }
+    return score;
+}
+```

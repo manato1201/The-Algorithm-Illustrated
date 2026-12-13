@@ -110,3 +110,67 @@ console.log(
 );
 console.log("推定した速度:", velocity.toFixed(2));
 ```
+
+```cpp
+#include <utility>
+#include <vector>
+
+std::pair<std::vector<double>, double> alpha_beta_filter(
+    const std::vector<double>& measurements, double dt = 1.0, double alpha = 0.5,
+    double beta = 0.2, double x0 = 0.0, double v0 = 0.0) {
+    double x = x0, v = v0;
+    std::vector<double> estimates;
+    for (double z : measurements) {
+        double x_pred = x + v * dt;  // 等速運動で予測
+        double r = z - x_pred;       // 残差
+        x = x_pred + alpha * r;      // 位置の補正
+        v = v + (beta / dt) * r;     // 速度の補正
+        estimates.push_back(x);
+    }
+    return {estimates, v};
+}
+```
+
+```rust
+fn alpha_beta_filter(
+    measurements: &[f64],
+    dt: f64,
+    alpha: f64,
+    beta: f64,
+    x0: f64,
+    v0: f64,
+) -> (Vec<f64>, f64) {
+    let mut x = x0;
+    let mut v = v0;
+    let mut estimates = Vec::new();
+    for &z in measurements {
+        let x_pred = x + v * dt; // 等速運動で予測
+        let r = z - x_pred; // 残差
+        x = x_pred + alpha * r; // 位置の補正
+        v = v + (beta / dt) * r; // 速度の補正
+        estimates.push(x);
+    }
+    (estimates, v)
+}
+```
+
+```csharp
+using System.Collections.Generic;
+
+static (List<double> estimates, double velocity) AlphaBetaFilter(
+    IEnumerable<double> measurements, double dt = 1.0, double alpha = 0.5,
+    double beta = 0.2, double x0 = 0.0, double v0 = 0.0)
+{
+    double x = x0, v = v0;
+    var estimates = new List<double>();
+    foreach (double z in measurements)
+    {
+        double xPred = x + v * dt; // 等速運動で予測
+        double r = z - xPred;      // 残差
+        x = xPred + alpha * r;     // 位置の補正
+        v = v + (beta / dt) * r;  // 速度の補正
+        estimates.Add(x);
+    }
+    return (estimates, v);
+}
+```

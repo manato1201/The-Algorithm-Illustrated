@@ -169,3 +169,276 @@ function computeSSAO(
   return 1 - occluded / kernel.length;
 }
 ```
+
+```cpp
+#include <array>
+#include <cmath>
+#include <cstdint>
+#include <functional>
+#include <vector>
+
+using Vec3 = std::array<double, 3>;
+
+// 固定シードの小さな乱数(xorshift32)。再現できるようにする
+struct SimpleRng {
+    uint32_t state;
+    explicit SimpleRng(uint32_t seed) : state(seed == 0 ? 1 : seed) {}
+    double uniform() {  // [0, 1)
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        return state / 4294967296.0;
+    }
+};
+
+double dot3(const Vec3& a, const Vec3& b) {
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+Vec3 normalize3(const Vec3& v) {
+    double length = std::sqrt(dot3(v, v));
+    if (length == 0.0) length = 1e-9;
+    return {v[0] / length, v[1] / length, v[2] / length};
+}
+
+// 法線+Z方向を軸とする半球内にランダムなサンプルベクトルを生成する。近いほど密にする
+std::vector<Vec3> generate_hemisphere_kernel(int sample_count = 16, uint32_t seed = 12345) {
+    SimpleRng rng(seed);
+    std::vector<Vec3> kernel;
+    for (int i = 0; i < sample_count; i++) {
+        Vec3 sample = {
+            rng.uniform() * 2 - 1,
+            rng.uniform() * 2 - 1,
+            rng.uniform(),  // 半球なのでz(法線方向)は正のみ
+        };
+        sample = normalize3(sample);
+        double ratio = static_cast<double>(i) / sample_count;
+        double scale = ratio * ratio;  // 原点付近に密なサンプル分布にする
+        kernel.push_back({sample[0] * scale, sample[1] * scale, sample[2] * scale});
+    }
+    return kernel;
+}
+
+// 半球サンプルを実際のピクセルの法線方向に合わせて簡易的に回転(法線基底への射影)する
+Vec3 align_kernel_to_normal(const Vec3& sample, const Vec3& normal) {
+    Vec3 up = std::abs(normal[1]) < 0.99 ? Vec3{0.0, 1.0, 0.0} : Vec3{1.0, 0.0, 0.0};
+    Vec3 tangent_raw;
+    for (int i = 0; i < 3; i++) tangent_raw[i] = up[i] - normal[i] * dot3(up, normal);
+    Vec3 tangent = normalize3(tangent_raw);
+    Vec3 bitangent = {
+        normal[1] * tangent[2] - normal[2] * tangent[1],
+        normal[2] * tangent[0] - normal[0] * tangent[2],
+        normal[0] * tangent[1] - normal[1] * tangent[0],
+    };
+    Vec3 result;
+    for (int i = 0; i < 3; i++)
+        result[i] = tangent[i] * sample[0] + bitangent[i] * sample[1] + normal[i] * sample[2];
+    return result;
+}
+
+// sample_depth_lookup: (view_pos) -> 深度バッファ上の実際のview空間Z値
+double compute_ssao(const Vec3& pixel_view_pos, const Vec3& pixel_normal,
+                    const std::vector<Vec3>& kernel,
+                    const std::function<double(const Vec3&)>& sample_depth_lookup,
+                    double radius = 0.5, double bias = 0.025) {
+    double occluded = 0.0;
+    for (const Vec3& raw_sample : kernel) {
+        Vec3 offset = align_kernel_to_normal(raw_sample, pixel_normal);
+        Vec3 sample_pos;
+        for (int i = 0; i < 3; i++) sample_pos[i] = pixel_view_pos[i] + offset[i] * radius;
+
+        double scene_depth = sample_depth_lookup(sample_pos);
+        double range_check = std::abs(pixel_view_pos[2] - scene_depth) < radius ? 1.0 : 0.0;
+
+        if (scene_depth >= sample_pos[2] + bias) occluded += range_check;
+    }
+    return 1.0 - (occluded / static_cast<double>(kernel.size()));
+}
+```
+
+```rust
+type Vec3 = [f64; 3];
+
+// 固定シードの小さな乱数(xorshift32)。再現できるようにする
+struct SimpleRng {
+    state: u32,
+}
+
+impl SimpleRng {
+    fn new(seed: u32) -> Self {
+        SimpleRng { state: if seed == 0 { 1 } else { seed } }
+    }
+    fn uniform(&mut self) -> f64 {
+        // [0, 1)
+        self.state ^= self.state << 13;
+        self.state ^= self.state >> 17;
+        self.state ^= self.state << 5;
+        self.state as f64 / 4294967296.0
+    }
+}
+
+fn dot3(a: Vec3, b: Vec3) -> f64 {
+    a[0] * b[0] + a[1] * b[1] + a[2] * b[2]
+}
+
+fn normalize3(v: Vec3) -> Vec3 {
+    let mut length = dot3(v, v).sqrt();
+    if length == 0.0 {
+        length = 1e-9;
+    }
+    [v[0] / length, v[1] / length, v[2] / length]
+}
+
+// 法線+Z方向を軸とする半球内にランダムなサンプルベクトルを生成する。近いほど密にする
+fn generate_hemisphere_kernel(sample_count: usize, seed: u32) -> Vec<Vec3> {
+    let mut rng = SimpleRng::new(seed);
+    let mut kernel = Vec::new();
+    for i in 0..sample_count {
+        let sample = [
+            rng.uniform() * 2.0 - 1.0,
+            rng.uniform() * 2.0 - 1.0,
+            rng.uniform(), // 半球なのでz(法線方向)は正のみ
+        ];
+        let sample = normalize3(sample);
+        let ratio = i as f64 / sample_count as f64;
+        let scale = ratio * ratio; // 原点付近に密なサンプル分布にする
+        kernel.push([sample[0] * scale, sample[1] * scale, sample[2] * scale]);
+    }
+    kernel
+}
+
+// 半球サンプルを実際のピクセルの法線方向に合わせて簡易的に回転(法線基底への射影)する
+fn align_kernel_to_normal(sample: Vec3, normal: Vec3) -> Vec3 {
+    let up: Vec3 = if normal[1].abs() < 0.99 { [0.0, 1.0, 0.0] } else { [1.0, 0.0, 0.0] };
+    let tangent = normalize3([
+        up[0] - normal[0] * dot3(up, normal),
+        up[1] - normal[1] * dot3(up, normal),
+        up[2] - normal[2] * dot3(up, normal),
+    ]);
+    let bitangent = [
+        normal[1] * tangent[2] - normal[2] * tangent[1],
+        normal[2] * tangent[0] - normal[0] * tangent[2],
+        normal[0] * tangent[1] - normal[1] * tangent[0],
+    ];
+    [
+        tangent[0] * sample[0] + bitangent[0] * sample[1] + normal[0] * sample[2],
+        tangent[1] * sample[0] + bitangent[1] * sample[1] + normal[1] * sample[2],
+        tangent[2] * sample[0] + bitangent[2] * sample[1] + normal[2] * sample[2],
+    ]
+}
+
+// sample_depth_lookup: (view_pos) -> 深度バッファ上の実際のview空間Z値
+fn compute_ssao(
+    pixel_view_pos: Vec3,
+    pixel_normal: Vec3,
+    kernel: &[Vec3],
+    sample_depth_lookup: &dyn Fn(&Vec3) -> f64,
+    radius: f64,
+    bias: f64,
+) -> f64 {
+    let mut occluded = 0.0;
+    for raw_sample in kernel {
+        let offset = align_kernel_to_normal(*raw_sample, pixel_normal);
+        let sample_pos = [
+            pixel_view_pos[0] + offset[0] * radius,
+            pixel_view_pos[1] + offset[1] * radius,
+            pixel_view_pos[2] + offset[2] * radius,
+        ];
+
+        let scene_depth = sample_depth_lookup(&sample_pos);
+        let range_check = if (pixel_view_pos[2] - scene_depth).abs() < radius {
+            1.0
+        } else {
+            0.0
+        };
+
+        if scene_depth >= sample_pos[2] + bias {
+            occluded += range_check;
+        }
+    }
+    1.0 - (occluded / kernel.len() as f64)
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+static double Dot3(double[] a, double[] b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+static double[] Normalize3(double[] v)
+{
+    double length = Math.Sqrt(Dot3(v, v));
+    if (length == 0.0) length = 1e-9;
+    return new[] { v[0] / length, v[1] / length, v[2] / length };
+}
+
+// 法線+Z方向を軸とする半球内にランダムなサンプルベクトルを生成する。近いほど密にする
+// 乱数は固定シードの小さな自前乱数(xorshift32)にして、再現できるようにする
+static List<double[]> GenerateHemisphereKernel(int sampleCount = 16, uint seed = 12345)
+{
+    uint state = seed == 0 ? 1 : seed;
+    double Uniform() // [0, 1)
+    {
+        state ^= state << 13;
+        state ^= state >> 17;
+        state ^= state << 5;
+        return state / 4294967296.0;
+    }
+
+    var kernel = new List<double[]>();
+    for (int i = 0; i < sampleCount; i++)
+    {
+        var sample = new[]
+        {
+            Uniform() * 2 - 1,
+            Uniform() * 2 - 1,
+            Uniform(), // 半球なのでz(法線方向)は正のみ
+        };
+        sample = Normalize3(sample);
+        double ratio = (double)i / sampleCount;
+        double scale = ratio * ratio; // 原点付近に密なサンプル分布にする
+        kernel.Add(new[] { sample[0] * scale, sample[1] * scale, sample[2] * scale });
+    }
+    return kernel;
+}
+
+// 半球サンプルを実際のピクセルの法線方向に合わせて簡易的に回転(法線基底への射影)する
+static double[] AlignKernelToNormal(double[] sample, double[] normal)
+{
+    var up = Math.Abs(normal[1]) < 0.99 ? new[] { 0.0, 1, 0 } : new[] { 1.0, 0, 0 };
+    var tangentRaw = new double[3];
+    for (int i = 0; i < 3; i++) tangentRaw[i] = up[i] - normal[i] * Dot3(up, normal);
+    var tangent = Normalize3(tangentRaw);
+    var bitangent = new[]
+    {
+        normal[1] * tangent[2] - normal[2] * tangent[1],
+        normal[2] * tangent[0] - normal[0] * tangent[2],
+        normal[0] * tangent[1] - normal[1] * tangent[0],
+    };
+    var result = new double[3];
+    for (int i = 0; i < 3; i++)
+        result[i] = tangent[i] * sample[0] + bitangent[i] * sample[1] + normal[i] * sample[2];
+    return result;
+}
+
+// sampleDepthLookup: (viewPos) -> 深度バッファ上の実際のview空間Z値
+static double ComputeSsao(double[] pixelViewPos, double[] pixelNormal,
+                          List<double[]> kernel, Func<double[], double> sampleDepthLookup,
+                          double radius = 0.5, double bias = 0.025)
+{
+    double occluded = 0.0;
+    foreach (var rawSample in kernel)
+    {
+        var offset = AlignKernelToNormal(rawSample, pixelNormal);
+        var samplePos = new double[3];
+        for (int i = 0; i < 3; i++) samplePos[i] = pixelViewPos[i] + offset[i] * radius;
+
+        double sceneDepth = sampleDepthLookup(samplePos);
+        double rangeCheck = Math.Abs(pixelViewPos[2] - sceneDepth) < radius ? 1.0 : 0.0;
+
+        if (sceneDepth >= samplePos[2] + bias) occluded += rangeCheck;
+    }
+    return 1.0 - (occluded / kernel.Count);
+}
+```

@@ -150,3 +150,187 @@ console.log(playIteratedGame(new TitForTat(), new AlwaysDefect(), 10)); // [9, 1
 // しっぺ返し同士は初手から協調が続き、繰り返し回数に比例して高い利得を得る
 console.log(playIteratedGame(new TitForTat(), new TitForTat(), 10)); // [30, 30]
 ```
+
+```cpp
+#include <optional>
+#include <utility>
+
+enum class Move { Cooperate, Defect };
+
+struct Strategy {
+    virtual ~Strategy() = default;
+    virtual Move next_move() = 0;
+    virtual void observe(Move opponent_move) = 0;
+};
+
+class TitForTat : public Strategy {
+public:
+    // しっぺ返し戦略: 初手は協調、以降は相手の直前の手をそのまま真似る
+    Move next_move() override {
+        return opponent_last_move_.value_or(Move::Cooperate);
+    }
+    void observe(Move opponent_move) override {
+        opponent_last_move_ = opponent_move;
+    }
+
+private:
+    std::optional<Move> opponent_last_move_;
+};
+
+class AlwaysDefect : public Strategy {
+public:
+    // 常に裏切る戦略。しっぺ返しの「報復性」を確認するための比較対象
+    Move next_move() override { return Move::Defect; }
+    void observe(Move) override {}
+};
+
+std::pair<int, int> payoff(Move a, Move b) {
+    if (a == Move::Cooperate) {
+        return b == Move::Cooperate ? std::pair{3, 3} : std::pair{0, 5};
+    }
+    return b == Move::Cooperate ? std::pair{5, 0} : std::pair{1, 1};
+}
+
+std::pair<int, int> play_iterated_game(Strategy& strategy_a, Strategy& strategy_b, int rounds) {
+    int score_a = 0, score_b = 0;
+    for (int i = 0; i < rounds; ++i) {
+        Move move_a = strategy_a.next_move();
+        Move move_b = strategy_b.next_move();
+        auto [payoff_a, payoff_b] = payoff(move_a, move_b);
+        score_a += payoff_a;
+        score_b += payoff_b;
+        strategy_a.observe(move_b);
+        strategy_b.observe(move_a);
+    }
+    return {score_a, score_b};
+}
+```
+
+```rust
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Move {
+    Cooperate,
+    Defect,
+}
+
+trait Strategy {
+    fn next_move(&mut self) -> Move;
+    fn observe(&mut self, opponent_move: Move);
+}
+
+// しっぺ返し戦略: 初手は協調、以降は相手の直前の手をそのまま真似る
+struct TitForTat {
+    opponent_last_move: Option<Move>,
+}
+
+impl TitForTat {
+    fn new() -> Self {
+        TitForTat { opponent_last_move: None }
+    }
+}
+
+impl Strategy for TitForTat {
+    fn next_move(&mut self) -> Move {
+        self.opponent_last_move.unwrap_or(Move::Cooperate)
+    }
+    fn observe(&mut self, opponent_move: Move) {
+        self.opponent_last_move = Some(opponent_move);
+    }
+}
+
+// 常に裏切る戦略。しっぺ返しの「報復性」を確認するための比較対象
+struct AlwaysDefect;
+
+impl Strategy for AlwaysDefect {
+    fn next_move(&mut self) -> Move {
+        Move::Defect
+    }
+    fn observe(&mut self, _opponent_move: Move) {}
+}
+
+fn payoff(a: Move, b: Move) -> (i64, i64) {
+    match (a, b) {
+        (Move::Cooperate, Move::Cooperate) => (3, 3),
+        (Move::Cooperate, Move::Defect) => (0, 5),
+        (Move::Defect, Move::Cooperate) => (5, 0),
+        (Move::Defect, Move::Defect) => (1, 1),
+    }
+}
+
+fn play_iterated_game(
+    strategy_a: &mut dyn Strategy,
+    strategy_b: &mut dyn Strategy,
+    rounds: usize,
+) -> (i64, i64) {
+    let (mut score_a, mut score_b) = (0, 0);
+    for _ in 0..rounds {
+        let move_a = strategy_a.next_move();
+        let move_b = strategy_b.next_move();
+        let (payoff_a, payoff_b) = payoff(move_a, move_b);
+        score_a += payoff_a;
+        score_b += payoff_b;
+        strategy_a.observe(move_b);
+        strategy_b.observe(move_a);
+    }
+    (score_a, score_b)
+}
+```
+
+```csharp
+enum Move
+{
+    Cooperate,
+    Defect,
+}
+
+interface IStrategy
+{
+    Move NextMove();
+    void Observe(Move opponentMove);
+}
+
+class TitForTat : IStrategy
+{
+    // しっぺ返し戦略: 初手は協調、以降は相手の直前の手をそのまま真似る
+    private Move? _opponentLastMove;
+
+    public Move NextMove() => _opponentLastMove ?? Move.Cooperate;
+
+    public void Observe(Move opponentMove) => _opponentLastMove = opponentMove;
+}
+
+class AlwaysDefect : IStrategy
+{
+    // 常に裏切る戦略。しっぺ返しの「報復性」を確認するための比較対象
+    public Move NextMove() => Move.Defect;
+
+    public void Observe(Move opponentMove) { }
+}
+
+static class IteratedPrisonersDilemma
+{
+    public static (int, int) Payoff(Move a, Move b) => (a, b) switch
+    {
+        (Move.Cooperate, Move.Cooperate) => (3, 3),
+        (Move.Cooperate, Move.Defect) => (0, 5),
+        (Move.Defect, Move.Cooperate) => (5, 0),
+        _ => (1, 1),
+    };
+
+    public static (int, int) PlayIteratedGame(IStrategy strategyA, IStrategy strategyB, int rounds)
+    {
+        int scoreA = 0, scoreB = 0;
+        for (int i = 0; i < rounds; i++)
+        {
+            Move moveA = strategyA.NextMove();
+            Move moveB = strategyB.NextMove();
+            var (payoffA, payoffB) = Payoff(moveA, moveB);
+            scoreA += payoffA;
+            scoreB += payoffB;
+            strategyA.Observe(moveB);
+            strategyB.Observe(moveA);
+        }
+        return (scoreA, scoreB);
+    }
+}
+```

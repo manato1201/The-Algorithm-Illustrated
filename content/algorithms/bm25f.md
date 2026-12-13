@@ -160,3 +160,190 @@ const weights = { title: 3.0, body: 1.0 };
 const bParams = { title: 0.0, body: 0.75 };
 console.log(bm25fScore(["python"], doc, corpus, weights, bParams));
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <string>
+#include <vector>
+
+using FieldDoc = std::map<std::string, std::vector<std::string>>;
+
+double bm25f_score(const std::vector<std::string>& query,
+                   const FieldDoc& doc_fields,
+                   const std::vector<FieldDoc>& corpus_fields,
+                   const std::map<std::string, double>& field_weights,
+                   const std::map<std::string, double>& field_b,
+                   double k1 = 1.5) {
+    double n = static_cast<double>(corpus_fields.size());
+    std::map<std::string, double> avg_len;
+    for (const auto& [field, weight] : field_weights) {
+        double total = 0.0;
+        for (const auto& doc : corpus_fields) {
+            auto it = doc.find(field);
+            if (it != doc.end()) total += static_cast<double>(it->second.size());
+        }
+        avg_len[field] = total / n;
+    }
+
+    double score = 0.0;
+    for (const auto& term : query) {
+        int df = 0;
+        for (const auto& doc : corpus_fields) {
+            bool found = false;
+            for (const auto& [field, weight] : field_weights) {
+                auto it = doc.find(field);
+                if (it != doc.end() &&
+                    std::find(it->second.begin(), it->second.end(), term) != it->second.end()) {
+                    found = true;
+                    break;
+                }
+            }
+            if (found) ++df;
+        }
+        if (df == 0) continue;
+        double idf = std::log((n - df + 0.5) / (df + 0.5) + 1);
+
+        // フィールドごとに正規化し、重み付きで合算してから飽和させる
+        double tilde_tf = 0.0;
+        for (const auto& [field, weight] : field_weights) {
+            auto it = doc_fields.find(field);
+            if (it == doc_fields.end() || it->second.empty() || avg_len[field] == 0) continue;
+            const auto& tokens = it->second;
+            double tf = static_cast<double>(std::count(tokens.begin(), tokens.end(), term));
+            if (tf == 0) continue;
+            double b = field_b.at(field);
+            double norm_tf = tf / (1 - b + b * static_cast<double>(tokens.size()) / avg_len[field]);
+            tilde_tf += weight * norm_tf;
+        }
+
+        if (tilde_tf == 0) continue;
+        double weight = tilde_tf * (k1 + 1) / (tilde_tf + k1);
+        score += idf * weight;
+    }
+    return score;
+}
+```
+
+```rust
+use std::collections::BTreeMap;
+
+type FieldDoc = BTreeMap<String, Vec<String>>;
+
+fn bm25f_score(
+    query: &[String],
+    doc_fields: &FieldDoc,
+    corpus_fields: &[FieldDoc],
+    field_weights: &BTreeMap<String, f64>,
+    field_b: &BTreeMap<String, f64>,
+    k1: f64,
+) -> f64 {
+    let n = corpus_fields.len() as f64;
+    let mut avg_len: BTreeMap<String, f64> = BTreeMap::new();
+    for field in field_weights.keys() {
+        let total: usize = corpus_fields
+            .iter()
+            .map(|doc| doc.get(field).map_or(0, |tokens| tokens.len()))
+            .sum();
+        avg_len.insert(field.clone(), total as f64 / n);
+    }
+
+    let doc_freq = |term: &str| -> usize {
+        corpus_fields
+            .iter()
+            .filter(|doc| {
+                field_weights.keys().any(|field| {
+                    doc.get(field)
+                        .map_or(false, |tokens| tokens.iter().any(|w| w == term))
+                })
+            })
+            .count()
+    };
+
+    let mut score = 0.0;
+    for term in query {
+        let df = doc_freq(term);
+        if df == 0 {
+            continue;
+        }
+        let idf = ((n - df as f64 + 0.5) / (df as f64 + 0.5) + 1.0).ln();
+
+        // フィールドごとに正規化し、重み付きで合算してから飽和させる
+        let mut tilde_tf = 0.0;
+        for (field, weight) in field_weights {
+            let tokens = match doc_fields.get(field) {
+                Some(tokens) if !tokens.is_empty() && avg_len[field] != 0.0 => tokens,
+                _ => continue,
+            };
+            let tf = tokens.iter().filter(|w| *w == term).count() as f64;
+            if tf == 0.0 {
+                continue;
+            }
+            let b = field_b[field];
+            let norm_tf = tf / (1.0 - b + b * tokens.len() as f64 / avg_len[field]);
+            tilde_tf += weight * norm_tf;
+        }
+
+        if tilde_tf == 0.0 {
+            continue;
+        }
+        let weight = tilde_tf * (k1 + 1.0) / (tilde_tf + k1);
+        score += idf * weight;
+    }
+    score
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+static double Bm25fScore(
+    List<string> query,
+    Dictionary<string, List<string>> docFields,
+    List<Dictionary<string, List<string>>> corpusFields,
+    Dictionary<string, double> fieldWeights,
+    Dictionary<string, double> fieldB,
+    double k1 = 1.5)
+{
+    double n = corpusFields.Count;
+    var fieldNames = fieldWeights.Keys.ToList();
+    var avgLen = new Dictionary<string, double>();
+    foreach (var f in fieldNames)
+    {
+        avgLen[f] = corpusFields.Sum(
+            doc => doc.TryGetValue(f, out var tokens) ? tokens.Count : 0) / n;
+    }
+
+    int DocFreq(string term) => corpusFields.Count(doc =>
+        fieldNames.Any(f => doc.TryGetValue(f, out var tokens) && tokens.Contains(term)));
+
+    double score = 0.0;
+    foreach (var term in query)
+    {
+        int df = DocFreq(term);
+        if (df == 0) continue;
+        double idf = Math.Log((n - df + 0.5) / (df + 0.5) + 1);
+
+        // フィールドごとに正規化し、重み付きで合算してから飽和させる
+        double tildeTf = 0.0;
+        foreach (var f in fieldNames)
+        {
+            if (!docFields.TryGetValue(f, out var tokens) ||
+                tokens.Count == 0 || avgLen[f] == 0) continue;
+            double tf = tokens.Count(w => w == term);
+            if (tf == 0) continue;
+            double b = fieldB[f];
+            double normTf = tf / (1 - b + b * tokens.Count / avgLen[f]);
+            tildeTf += fieldWeights[f] * normTf;
+        }
+
+        if (tildeTf == 0) continue;
+        double weight = tildeTf * (k1 + 1) / (tildeTf + k1);
+        score += idf * weight;
+    }
+    return score;
+}
+```

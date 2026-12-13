@@ -162,3 +162,233 @@ function generateBuilding(
 const building = generateBuilding(20, 15, 10, 3, 2);
 console.log(`${building.length}枚の終端パネル(壁/窓)を生成`);
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+// 固定シードで再現できる小さな自前乱数(線形合同法)
+struct SimpleRng {
+    uint32_t state;
+    explicit SimpleRng(uint32_t seed) : state(seed ? seed : 1) {}
+    double random() {  // 0以上1未満
+        state = state * 1664525u + 1013904223u;
+        return state / 4294967296.0;
+    }
+};
+
+// 軸並行な直方体としての建築形状。symbolは未展開の規則名、
+// terminal=trueなら描画対象の終端形状
+struct Shape {
+    double x, y, z;
+    double w;  // 幅
+    double h;  // 高さ
+    double d;  // 奥行き
+    std::string symbol;
+    bool terminal = false;
+};
+
+// Mass規則: 建物の塊を、指定した階高でFloorへ繰り返し分割する(repeat操作)
+std::vector<Shape> split_floors(const Shape& mass, double floor_height) {
+    int n_floors = std::max(1, static_cast<int>(std::floor(mass.h / floor_height)));
+    std::vector<Shape> floors;
+    for (int i = 0; i < n_floors; ++i) {
+        floors.push_back({mass.x, mass.y + i * floor_height, mass.z,
+                          mass.w, floor_height, mass.d, "Floor", false});
+    }
+    return floors;
+}
+
+// Floor規則: 1フロアのファサードを指定幅のパネルへ繰り返し分割する(split操作)。
+// 各パネルはwindow_ratioの確率でWindow、それ以外はWallという終端記号になる
+std::vector<Shape> split_facade(SimpleRng& rng, const Shape& floor,
+                                double panel_width, double window_ratio = 0.4) {
+    int n_panels = std::max(1, static_cast<int>(std::floor(floor.w / panel_width)));
+    double actual_width = floor.w / n_panels;
+    std::vector<Shape> panels;
+    for (int i = 0; i < n_panels; ++i) {
+        std::string symbol = rng.random() < window_ratio ? "Window" : "Wall";
+        panels.push_back({floor.x + i * actual_width, floor.y, floor.z,
+                          actual_width, floor.h, floor.d, symbol, true});
+    }
+    return panels;
+}
+
+// Mass -> Floor* -> (Wall|Window)* という規則を根から終端記号まで適用する
+std::vector<Shape> generate_building(double width, double height, double depth,
+                                     double floor_height, double panel_width,
+                                     uint32_t seed = 0) {
+    SimpleRng rng(seed);
+    Shape mass{0, 0, 0, width, height, depth, "Mass", false};
+    std::vector<Shape> terminals;
+    for (const Shape& floor : split_floors(mass, floor_height)) {
+        auto panels = split_facade(rng, floor, panel_width);
+        terminals.insert(terminals.end(), panels.begin(), panels.end());
+    }
+    return terminals;
+}
+```
+
+```rust
+// 固定シードで再現できる小さな自前乱数(線形合同法)
+struct SimpleRng {
+    state: u32,
+}
+
+impl SimpleRng {
+    fn new(seed: u32) -> Self {
+        SimpleRng { state: if seed == 0 { 1 } else { seed } }
+    }
+    fn random(&mut self) -> f64 {
+        // 0以上1未満
+        self.state = self.state.wrapping_mul(1664525).wrapping_add(1013904223);
+        self.state as f64 / 4294967296.0
+    }
+}
+
+// 軸並行な直方体としての建築形状。symbolは未展開の規則名、
+// terminal=trueなら描画対象の終端形状
+#[derive(Clone)]
+struct Shape {
+    x: f64,
+    y: f64,
+    z: f64,
+    w: f64, // 幅
+    h: f64, // 高さ
+    d: f64, // 奥行き
+    symbol: String,
+    terminal: bool,
+}
+
+// Mass規則: 建物の塊を、指定した階高でFloorへ繰り返し分割する(repeat操作)
+fn split_floors(mass: &Shape, floor_height: f64) -> Vec<Shape> {
+    let n_floors = ((mass.h / floor_height).floor() as i32).max(1);
+    (0..n_floors)
+        .map(|i| Shape {
+            x: mass.x,
+            y: mass.y + i as f64 * floor_height,
+            z: mass.z,
+            w: mass.w,
+            h: floor_height,
+            d: mass.d,
+            symbol: "Floor".to_string(),
+            terminal: false,
+        })
+        .collect()
+}
+
+// Floor規則: 1フロアのファサードを指定幅のパネルへ繰り返し分割する(split操作)。
+// 各パネルはwindow_ratioの確率でWindow、それ以外はWallという終端記号になる
+fn split_facade(rng: &mut SimpleRng, floor: &Shape, panel_width: f64,
+                window_ratio: f64) -> Vec<Shape> {
+    let n_panels = ((floor.w / panel_width).floor() as i32).max(1);
+    let actual_width = floor.w / n_panels as f64;
+    (0..n_panels)
+        .map(|i| Shape {
+            x: floor.x + i as f64 * actual_width,
+            y: floor.y,
+            z: floor.z,
+            w: actual_width,
+            h: floor.h,
+            d: floor.d,
+            symbol: if rng.random() < window_ratio { "Window" } else { "Wall" }.to_string(),
+            terminal: true,
+        })
+        .collect()
+}
+
+// Mass -> Floor* -> (Wall|Window)* という規則を根から終端記号まで適用する
+fn generate_building(width: f64, height: f64, depth: f64,
+                     floor_height: f64, panel_width: f64, seed: u32) -> Vec<Shape> {
+    let mut rng = SimpleRng::new(seed);
+    let mass = Shape { x: 0.0, y: 0.0, z: 0.0, w: width, h: height, d: depth,
+                       symbol: "Mass".to_string(), terminal: false };
+    let mut terminals = Vec::new();
+    for floor in split_floors(&mass, floor_height) {
+        terminals.extend(split_facade(&mut rng, &floor, panel_width, 0.4));
+    }
+    terminals
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+static class ShapeGrammar
+{
+    // 固定シードで再現できる小さな自前乱数(線形合同法)
+    public class SimpleRng
+    {
+        private uint _state;
+        public SimpleRng(uint seed) { _state = seed == 0 ? 1u : seed; }
+        public double Random() // 0以上1未満
+        {
+            _state = _state * 1664525u + 1013904223u;
+            return _state / 4294967296.0;
+        }
+    }
+
+    // 軸並行な直方体としての建築形状。Symbolは未展開の規則名、
+    // Terminal=trueなら描画対象の終端形状
+    public class Shape
+    {
+        public double X, Y, Z;
+        public double W; // 幅
+        public double H; // 高さ
+        public double D; // 奥行き
+        public string Symbol;
+        public bool Terminal;
+        public Shape(double x, double y, double z, double w, double h, double d,
+                     string symbol, bool terminal = false)
+        {
+            X = x; Y = y; Z = z; W = w; H = h; D = d;
+            Symbol = symbol; Terminal = terminal;
+        }
+    }
+
+    // Mass規則: 建物の塊を、指定した階高でFloorへ繰り返し分割する(repeat操作)
+    public static List<Shape> SplitFloors(Shape mass, double floorHeight)
+    {
+        int nFloors = Math.Max(1, (int)Math.Floor(mass.H / floorHeight));
+        var floors = new List<Shape>();
+        for (int i = 0; i < nFloors; i++)
+            floors.Add(new Shape(mass.X, mass.Y + i * floorHeight, mass.Z,
+                                 mass.W, floorHeight, mass.D, "Floor"));
+        return floors;
+    }
+
+    // Floor規則: 1フロアのファサードを指定幅のパネルへ繰り返し分割する(split操作)。
+    // 各パネルはwindowRatioの確率でWindow、それ以外はWallという終端記号になる
+    public static List<Shape> SplitFacade(SimpleRng rng, Shape floor,
+                                          double panelWidth, double windowRatio = 0.4)
+    {
+        int nPanels = Math.Max(1, (int)Math.Floor(floor.W / panelWidth));
+        double actualWidth = floor.W / nPanels;
+        var panels = new List<Shape>();
+        for (int i = 0; i < nPanels; i++)
+        {
+            string symbol = rng.Random() < windowRatio ? "Window" : "Wall";
+            panels.Add(new Shape(floor.X + i * actualWidth, floor.Y, floor.Z,
+                                 actualWidth, floor.H, floor.D, symbol, terminal: true));
+        }
+        return panels;
+    }
+
+    // Mass -> Floor* -> (Wall|Window)* という規則を根から終端記号まで適用する
+    public static List<Shape> GenerateBuilding(double width, double height, double depth,
+                                               double floorHeight, double panelWidth,
+                                               uint seed = 0)
+    {
+        var rng = new SimpleRng(seed);
+        var mass = new Shape(0, 0, 0, width, height, depth, "Mass");
+        var terminals = new List<Shape>();
+        foreach (var floor in SplitFloors(mass, floorHeight))
+            terminals.AddRange(SplitFacade(rng, floor, panelWidth));
+        return terminals;
+    }
+}
+```

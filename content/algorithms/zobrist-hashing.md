@@ -107,3 +107,182 @@ function makeMoveHash(
   return h;
 }
 ```
+
+```cpp
+#include <cstdint>
+#include <optional>
+#include <unordered_map>
+
+constexpr int BOARD_SIZE = 8;
+constexpr int NUM_PIECE_TYPES = 12;  // 6種 x 2色
+
+struct ZobristTable {
+    std::uint64_t table[BOARD_SIZE * BOARD_SIZE][NUM_PIECE_TYPES];
+    std::uint64_t side_to_move;
+
+    ZobristTable() {
+        // 固定シードの splitmix64 で、実行のたびに同じ乱数表を作る
+        std::uint64_t state = 42;
+        auto next = [&state]() {
+            state += 0x9e3779b97f4a7c15ULL;
+            std::uint64_t z = state;
+            z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
+            z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
+            return z ^ (z >> 31);
+        };
+        for (auto& row : table) {
+            for (auto& value : row) value = next();
+        }
+        side_to_move = next();
+    }
+};
+
+inline const ZobristTable& zobrist_table() {
+    static const ZobristTable table;
+    return table;
+}
+
+// board: {マス目インデックス: 駒種インデックス} の疎な表現から初期ハッシュを計算
+std::uint64_t compute_hash(const std::unordered_map<int, int>& board, bool white_to_move) {
+    const ZobristTable& z = zobrist_table();
+    std::uint64_t h = 0;
+    for (const auto& [square, piece] : board) {
+        h ^= z.table[square][piece];
+    }
+    if (white_to_move) h ^= z.side_to_move;
+    return h;
+}
+
+// 駒がfrom→toへ移動した際、盤面全体を見ずにハッシュを差分更新する
+std::uint64_t make_move_hash(std::uint64_t h, int from_square, int to_square, int piece,
+                             std::optional<int> captured_piece) {
+    const ZobristTable& z = zobrist_table();
+    h ^= z.table[from_square][piece];  // 移動元から消える
+    if (captured_piece) {
+        h ^= z.table[to_square][*captured_piece];  // 取られた駒が消える
+    }
+    h ^= z.table[to_square][piece];  // 移動先に現れる
+    h ^= z.side_to_move;             // 手番交代
+    return h;
+}
+```
+
+```rust
+use std::collections::HashMap;
+
+const BOARD_SIZE: usize = 8;
+const NUM_PIECE_TYPES: usize = 12; // 6種 x 2色
+
+struct Zobrist {
+    // (マス目, 駒種)ごとの固定乱数テーブル
+    table: [[u64; NUM_PIECE_TYPES]; BOARD_SIZE * BOARD_SIZE],
+    side_to_move: u64,
+}
+
+impl Zobrist {
+    fn new() -> Self {
+        // 固定シードの splitmix64 で、実行のたびに同じ乱数表を作る
+        let mut state: u64 = 42;
+        let mut next = || {
+            state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
+            let mut z = state;
+            z = (z ^ (z >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+            z = (z ^ (z >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+            z ^ (z >> 31)
+        };
+        let mut table = [[0u64; NUM_PIECE_TYPES]; BOARD_SIZE * BOARD_SIZE];
+        for row in table.iter_mut() {
+            for value in row.iter_mut() {
+                *value = next();
+            }
+        }
+        Zobrist { table, side_to_move: next() }
+    }
+
+    // board: マス目インデックス -> 駒種インデックス の疎な表現から初期ハッシュを計算
+    fn compute_hash(&self, board: &HashMap<usize, usize>, white_to_move: bool) -> u64 {
+        let mut h = 0u64;
+        for (&square, &piece) in board {
+            h ^= self.table[square][piece];
+        }
+        if white_to_move {
+            h ^= self.side_to_move;
+        }
+        h
+    }
+
+    // 駒がfrom→toへ移動した際、盤面全体を見ずにハッシュを差分更新する
+    fn make_move_hash(
+        &self,
+        mut h: u64,
+        from_square: usize,
+        to_square: usize,
+        piece: usize,
+        captured_piece: Option<usize>,
+    ) -> u64 {
+        h ^= self.table[from_square][piece]; // 移動元から消える
+        if let Some(captured) = captured_piece {
+            h ^= self.table[to_square][captured]; // 取られた駒が消える
+        }
+        h ^= self.table[to_square][piece]; // 移動先に現れる
+        h ^= self.side_to_move; // 手番交代
+        h
+    }
+}
+```
+
+```csharp
+using System.Collections.Generic;
+
+static class Zobrist
+{
+    public const int BoardSize = 8;
+    public const int NumPieceTypes = 12; // 6種 x 2色
+
+    // (マス目, 駒種)ごとの固定乱数テーブル
+    private static readonly ulong[,] Table = new ulong[BoardSize * BoardSize, NumPieceTypes];
+    private static readonly ulong SideToMove;
+
+    static Zobrist()
+    {
+        // 固定シードの splitmix64 で、実行のたびに同じ乱数表を作る
+        ulong state = 42;
+        ulong Next()
+        {
+            unchecked
+            {
+                state += 0x9e3779b97f4a7c15UL;
+                ulong z = state;
+                z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9UL;
+                z = (z ^ (z >> 27)) * 0x94d049bb133111ebUL;
+                return z ^ (z >> 31);
+            }
+        }
+        for (int square = 0; square < BoardSize * BoardSize; square++)
+        {
+            for (int piece = 0; piece < NumPieceTypes; piece++) Table[square, piece] = Next();
+        }
+        SideToMove = Next();
+    }
+
+    // board: マス目インデックス -> 駒種インデックス の疎な表現から初期ハッシュを計算
+    public static ulong ComputeHash(IReadOnlyDictionary<int, int> board, bool whiteToMove)
+    {
+        ulong h = 0;
+        foreach (var (square, piece) in board) h ^= Table[square, piece];
+        if (whiteToMove) h ^= SideToMove;
+        return h;
+    }
+
+    // 駒がfrom→toへ移動した際、盤面全体を見ずにハッシュを差分更新する
+    public static ulong MakeMoveHash(
+        ulong h, int fromSquare, int toSquare, int piece, int? capturedPiece)
+    {
+        h ^= Table[fromSquare, piece]; // 移動元から消える
+        if (capturedPiece.HasValue) h ^= Table[toSquare, capturedPiece.Value]; // 取られた駒が消える
+        h ^= Table[toSquare, piece]; // 移動先に現れる
+        h ^= SideToMove; // 手番交代
+        return h;
+    }
+}
+```

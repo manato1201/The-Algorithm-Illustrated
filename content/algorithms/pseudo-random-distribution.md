@@ -114,3 +114,194 @@ function estimateDeltaC(targetChance: number, trials = 200_000): number {
   return (lo + hi) / 2;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cstdint>
+
+class PseudoRandomDistribution {
+public:
+    // targetChance: 長期的に収束させたい当選率(0〜1)。
+    // deltaC: 1回外れるごとの確率増分。事前にシミュレーションで求めておく値。
+    PseudoRandomDistribution(double targetChance, double deltaC)
+        : targetChance_(targetChance), deltaC_(deltaC) {}
+
+    double targetChance() const { return targetChance_; }
+
+    double currentProbability() const {
+        return std::min(1.0, deltaC_ * (missStreak_ + 1));
+    }
+
+    // randomValueは呼び出し側が生成した[0,1)の乱数。当たりならtrueを返す。
+    bool roll(double randomValue) {
+        bool isHit = randomValue < currentProbability();
+        missStreak_ = isHit ? 0 : missStreak_ + 1;
+        return isHit;
+    }
+
+private:
+    double targetChance_;
+    double deltaC_;
+    int missStreak_ = 0;
+};
+
+// 目標当選率targetChanceに対して、長期平均が一致するdeltaCを二分探索で近似する。
+// 再現できるよう、固定シードの小さな自前の乱数(SplitMix64)を使う。
+double estimateDeltaC(double targetChance, int trials = 200000) {
+    uint64_t state = 42;
+    auto nextRandom = [&state]() {
+        state += 0x9E3779B97F4A7C15ULL;
+        uint64_t z = state;
+        z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9ULL;
+        z = (z ^ (z >> 27)) * 0x94D049BB133111EBULL;
+        z = z ^ (z >> 31);
+        return (z >> 11) * (1.0 / (1ULL << 53));
+    };
+    auto simulate = [&](double deltaC) {
+        PseudoRandomDistribution prd(targetChance, deltaC);
+        int hits = 0;
+        for (int i = 0; i < trials; i++) {
+            if (prd.roll(nextRandom())) hits++;
+        }
+        return static_cast<double>(hits) / trials;
+    };
+
+    double lo = 0.0, hi = 1.0;
+    for (int i = 0; i < 30; i++) {
+        double mid = (lo + hi) / 2;
+        if (simulate(mid) < targetChance) lo = mid;
+        else hi = mid;
+    }
+    return (lo + hi) / 2;
+}
+```
+
+```rust
+struct PseudoRandomDistribution {
+    // 長期的に収束させたい当選率(0〜1)。判定自体には使わない
+    #[allow(dead_code)]
+    target_chance: f64,
+    // 1回外れるごとの確率増分。事前にシミュレーションで求めておく値
+    delta_c: f64,
+    miss_streak: u32,
+}
+
+impl PseudoRandomDistribution {
+    fn new(target_chance: f64, delta_c: f64) -> Self {
+        PseudoRandomDistribution { target_chance, delta_c, miss_streak: 0 }
+    }
+
+    fn current_probability(&self) -> f64 {
+        (self.delta_c * (self.miss_streak + 1) as f64).min(1.0)
+    }
+
+    // random_valueは呼び出し側が生成した[0,1)の乱数。当たりならtrueを返す。
+    fn roll(&mut self, random_value: f64) -> bool {
+        let is_hit = random_value < self.current_probability();
+        self.miss_streak = if is_hit { 0 } else { self.miss_streak + 1 };
+        is_hit
+    }
+}
+
+// 目標当選率target_chanceに対して、長期平均が一致するdelta_cを二分探索で近似する。
+// 再現できるよう、固定シードの小さな自前の乱数(SplitMix64)を使う。
+fn estimate_delta_c(target_chance: f64, trials: usize) -> f64 {
+    let mut state: u64 = 42;
+    let mut next_random = move || {
+        state = state.wrapping_add(0x9E3779B97F4A7C15);
+        let mut z = state;
+        z = (z ^ (z >> 30)).wrapping_mul(0xBF58476D1CE4E5B9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94D049BB133111EB);
+        z = z ^ (z >> 31);
+        (z >> 11) as f64 * (1.0 / (1u64 << 53) as f64)
+    };
+    let mut simulate = |delta_c: f64| {
+        let mut prd = PseudoRandomDistribution::new(target_chance, delta_c);
+        let hits = (0..trials).filter(|_| prd.roll(next_random())).count();
+        hits as f64 / trials as f64
+    };
+
+    let (mut lo, mut hi) = (0.0, 1.0);
+    for _ in 0..30 {
+        let mid = (lo + hi) / 2.0;
+        if simulate(mid) < target_chance {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    (lo + hi) / 2.0
+}
+```
+
+```csharp
+using System;
+
+class PseudoRandomDistribution
+{
+    // 長期的に収束させたい当選率(0〜1)。判定自体には使わない
+    private readonly double _targetChance;
+    // 1回外れるごとの確率増分。事前にシミュレーションで求めておく値
+    private readonly double _deltaC;
+    private int _missStreak;
+
+    public PseudoRandomDistribution(double targetChance, double deltaC)
+    {
+        _targetChance = targetChance;
+        _deltaC = deltaC;
+    }
+
+    public double TargetChance => _targetChance;
+
+    public double CurrentProbability()
+    {
+        return Math.Min(1.0, _deltaC * (_missStreak + 1));
+    }
+
+    // randomValueは呼び出し側が生成した[0,1)の乱数。当たりならtrueを返す。
+    public bool Roll(double randomValue)
+    {
+        bool isHit = randomValue < CurrentProbability();
+        _missStreak = isHit ? 0 : _missStreak + 1;
+        return isHit;
+    }
+}
+
+// 目標当選率targetChanceに対して、長期平均が一致するdeltaCを二分探索で近似する。
+// 再現できるよう、固定シードの小さな自前の乱数(SplitMix64)を使う。
+static double EstimateDeltaC(double targetChance, int trials = 200000)
+{
+    ulong state = 42;
+    double NextRandom()
+    {
+        unchecked
+        {
+            state += 0x9E3779B97F4A7C15UL;
+            ulong z = state;
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+            z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+            z = z ^ (z >> 31);
+            return (z >> 11) * (1.0 / (1UL << 53));
+        }
+    }
+    double Simulate(double deltaC)
+    {
+        var prd = new PseudoRandomDistribution(targetChance, deltaC);
+        int hits = 0;
+        for (int i = 0; i < trials; i++)
+        {
+            if (prd.Roll(NextRandom())) hits++;
+        }
+        return (double)hits / trials;
+    }
+
+    double lo = 0.0, hi = 1.0;
+    for (int i = 0; i < 30; i++)
+    {
+        double mid = (lo + hi) / 2;
+        if (Simulate(mid) < targetChance) lo = mid;
+        else hi = mid;
+    }
+    return (lo + hi) / 2;
+}
+```

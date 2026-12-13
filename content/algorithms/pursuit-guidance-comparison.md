@@ -107,3 +107,118 @@ function spiralApproach(start: Vec2, targets: Vec2[], speed: number, offsetRad: 
   return path;
 }
 ```
+
+```cpp
+#include <cmath>
+#include <utility>
+#include <vector>
+
+using Vec2 = std::pair<double, double>;
+
+Vec2 move_toward(Vec2 pos, Vec2 aim, double speed, double rotate_rad = 0.0) {
+    double dx = aim.first - pos.first, dy = aim.second - pos.second;
+    if (std::hypot(dx, dy) <= speed && rotate_rad == 0.0)
+        return aim;  // 届く距離なら標的に到達
+    double angle = std::atan2(dy, dx) + rotate_rad;
+    return {pos.first + std::cos(angle) * speed,
+            pos.second + std::sin(angle) * speed};
+}
+
+std::vector<Vec2> pure_pursuit(Vec2 start, const std::vector<Vec2>& targets,
+                               double speed) {
+    // 単純な追尾: 毎ステップ、標的の現在位置へ向かう
+    std::vector<Vec2> path = {start};
+    for (size_t i = 1; i < targets.size(); i++)
+        path.push_back(move_toward(path.back(), targets[i], speed));
+    return path;
+}
+
+std::vector<Vec2> spiral_approach(Vec2 start, const std::vector<Vec2>& targets,
+                                  double speed, double offset_rad) {
+    // 螺旋: 標的方向からずらした向きに進み、ずれを歩数に応じて小さくする
+    int steps = static_cast<int>(targets.size()) - 1;
+    std::vector<Vec2> path = {start};
+    for (int k = 0; k < steps; k++) {
+        double rotate = offset_rad * (1 - static_cast<double>(k) / steps);
+        path.push_back(move_toward(path.back(), targets[k + 1], speed, rotate));
+    }
+    return path;
+}
+```
+
+```rust
+type Vec2 = (f64, f64);
+
+fn move_toward(pos: Vec2, aim: Vec2, speed: f64, rotate_rad: f64) -> Vec2 {
+    let dx = aim.0 - pos.0;
+    let dy = aim.1 - pos.1;
+    if dx.hypot(dy) <= speed && rotate_rad == 0.0 {
+        return aim; // 届く距離なら標的に到達
+    }
+    let angle = dy.atan2(dx) + rotate_rad;
+    (pos.0 + angle.cos() * speed, pos.1 + angle.sin() * speed)
+}
+
+fn pure_pursuit(start: Vec2, targets: &[Vec2], speed: f64) -> Vec<Vec2> {
+    // 単純な追尾: 毎ステップ、標的の現在位置へ向かう
+    let mut path = vec![start];
+    for &target in &targets[1..] {
+        let next = move_toward(*path.last().unwrap(), target, speed, 0.0);
+        path.push(next);
+    }
+    path
+}
+
+fn spiral_approach(start: Vec2, targets: &[Vec2], speed: f64, offset_rad: f64) -> Vec<Vec2> {
+    // 螺旋: 標的方向からずらした向きに進み、ずれを歩数に応じて小さくする
+    let steps = targets.len() - 1;
+    let mut path = vec![start];
+    for (k, &target) in targets[1..].iter().enumerate() {
+        let rotate = offset_rad * (1.0 - k as f64 / steps as f64);
+        let next = move_toward(*path.last().unwrap(), target, speed, rotate);
+        path.push(next);
+    }
+    path
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+static (double, double) MoveToward((double x, double y) pos,
+                                   (double x, double y) aim, double speed,
+                                   double rotateRad = 0.0)
+{
+    double dx = aim.x - pos.x, dy = aim.y - pos.y;
+    if (Math.Sqrt(dx * dx + dy * dy) <= speed && rotateRad == 0.0)
+        return aim; // 届く距離なら標的に到達
+    double angle = Math.Atan2(dy, dx) + rotateRad;
+    return (pos.x + Math.Cos(angle) * speed, pos.y + Math.Sin(angle) * speed);
+}
+
+static List<(double, double)> PurePursuit(
+    (double, double) start, List<(double, double)> targets, double speed)
+{
+    // 単純な追尾: 毎ステップ、標的の現在位置へ向かう
+    var path = new List<(double, double)> { start };
+    for (int i = 1; i < targets.Count; i++)
+        path.Add(MoveToward(path[path.Count - 1], targets[i], speed));
+    return path;
+}
+
+static List<(double, double)> SpiralApproach(
+    (double, double) start, List<(double, double)> targets, double speed,
+    double offsetRad)
+{
+    // 螺旋: 標的方向からずらした向きに進み、ずれを歩数に応じて小さくする
+    int steps = targets.Count - 1;
+    var path = new List<(double, double)> { start };
+    for (int k = 0; k < steps; k++)
+    {
+        double rotate = offsetRad * (1 - (double)k / steps);
+        path.Add(MoveToward(path[path.Count - 1], targets[k + 1], speed, rotate));
+    }
+    return path;
+}
+```

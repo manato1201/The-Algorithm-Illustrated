@@ -109,3 +109,171 @@ async function parallelQuicksort(arr: number[]): Promise<number[]> {
   return result;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cstdint>
+#include <future>
+#include <utility>
+#include <vector>
+
+namespace {
+constexpr int kThreshold = 2000;
+
+// 固定シードの小さな乱数(区間から決まるので並列でも競合せず再現できる)
+int pivotIndex(int lo, int hi) {
+    std::uint32_t x = 0x9e3779b9u ^ (static_cast<std::uint32_t>(lo) * 2654435761u) ^
+                      (static_cast<std::uint32_t>(hi) * 40503u);
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    return lo + static_cast<int>(x % static_cast<std::uint32_t>(hi - lo + 1));
+}
+
+int partition(std::vector<int>& arr, int lo, int hi) {
+    std::swap(arr[pivotIndex(lo, hi)], arr[hi]);
+    int pivot = arr[hi];
+    int i = lo;
+    for (int j = lo; j < hi; j++) {
+        if (arr[j] < pivot) std::swap(arr[i++], arr[j]);
+    }
+    std::swap(arr[i], arr[hi]);
+    return i;
+}
+
+void parallelQuicksortRange(std::vector<int>& arr, int lo, int hi) {
+    if (hi <= lo) return;
+    if (hi - lo <= kThreshold) {
+        std::sort(arr.begin() + lo, arr.begin() + hi + 1);  // 基底ケース: 逐次ソート
+        return;
+    }
+    int p = partition(arr, lo, hi);
+    // 左側を別タスクへフォークし、自スレッドは右側を担当する
+    auto left = std::async(std::launch::async, [&arr, lo, p] {
+        parallelQuicksortRange(arr, lo, p - 1);
+    });
+    parallelQuicksortRange(arr, p + 1, hi);
+    left.get();  // ジョイン
+}
+}  // namespace
+
+std::vector<int> parallelQuicksort(std::vector<int> arr) {
+    if (!arr.empty())
+        parallelQuicksortRange(arr, 0, static_cast<int>(arr.size()) - 1);
+    return arr;
+}
+```
+
+```rust
+const THRESHOLD: usize = 2000;
+
+// 固定シードの小さな乱数(区間から決まるので並列でも競合せず再現できる)
+fn pivot_index(len: usize, seed: u32) -> usize {
+    let mut x = 0x9e3779b9u32 ^ seed.wrapping_mul(2654435761);
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    (x % len as u32) as usize
+}
+
+fn partition(arr: &mut [i32], seed: u32) -> usize {
+    let hi = arr.len() - 1;
+    arr.swap(pivot_index(arr.len(), seed), hi);
+    let pivot = arr[hi];
+    let mut i = 0;
+    for j in 0..hi {
+        if arr[j] < pivot {
+            arr.swap(i, j);
+            i += 1;
+        }
+    }
+    arr.swap(i, hi);
+    i
+}
+
+fn parallel_quicksort_range(arr: &mut [i32], seed: u32) {
+    if arr.len() <= 1 {
+        return;
+    }
+    if arr.len() - 1 <= THRESHOLD {
+        arr.sort_unstable(); // 基底ケース: 逐次ソートに切り替える
+        return;
+    }
+    let p = partition(arr, seed);
+    let (left, rest) = arr.split_at_mut(p);
+    let right = &mut rest[1..]; // ピボット位置pは確定済み
+    std::thread::scope(|scope| {
+        // 左側を別スレッドへフォークし、自スレッドは右側を担当する
+        let handle = scope.spawn(move || parallel_quicksort_range(left, seed ^ 0x85ebca6b));
+        parallel_quicksort_range(right, seed ^ 0xc2b2ae35);
+        handle.join().unwrap(); // ジョイン
+    });
+}
+
+fn parallel_quicksort(arr: &[i32]) -> Vec<i32> {
+    let mut result = arr.to_vec();
+    parallel_quicksort_range(&mut result, 42);
+    result
+}
+```
+
+```csharp
+using System;
+using System.Threading.Tasks;
+
+// 並列クイックソート: 分割した左右を独立したタスクとして同時実行する。
+static class ParallelQuicksort
+{
+    private const int Threshold = 2000;
+
+    // 固定シードの小さな乱数(区間から決まるので並列でも競合せず再現できる)
+    private static int PivotIndex(int lo, int hi)
+    {
+        uint x = 0x9e3779b9u ^ ((uint)lo * 2654435761u) ^ ((uint)hi * 40503u);
+        x ^= x << 13;
+        x ^= x >> 17;
+        x ^= x << 5;
+        return lo + (int)(x % (uint)(hi - lo + 1));
+    }
+
+    private static int Partition(int[] arr, int lo, int hi)
+    {
+        int pivotIdx = PivotIndex(lo, hi);
+        (arr[pivotIdx], arr[hi]) = (arr[hi], arr[pivotIdx]);
+        int pivot = arr[hi];
+        int i = lo;
+        for (int j = lo; j < hi; j++)
+        {
+            if (arr[j] < pivot)
+            {
+                (arr[i], arr[j]) = (arr[j], arr[i]);
+                i++;
+            }
+        }
+        (arr[i], arr[hi]) = (arr[hi], arr[i]);
+        return i;
+    }
+
+    private static void SortRange(int[] arr, int lo, int hi)
+    {
+        if (hi <= lo) return;
+        if (hi - lo <= Threshold)
+        {
+            Array.Sort(arr, lo, hi - lo + 1); // 基底ケース: 逐次ソートに切り替える
+            return;
+        }
+        int p = Partition(arr, lo, hi);
+        // 左側を別タスクへフォークし、自スレッドは右側を担当する
+        Task left = Task.Run(() => SortRange(arr, lo, p - 1));
+        SortRange(arr, p + 1, hi);
+        left.Wait(); // ジョイン
+    }
+
+    public static int[] Sort(int[] arr)
+    {
+        int[] result = (int[])arr.Clone();
+        SortRange(result, 0, result.Length - 1);
+        return result;
+    }
+}
+```

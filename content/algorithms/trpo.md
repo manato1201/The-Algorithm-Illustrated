@@ -175,3 +175,234 @@ function trpoUpdateStep(
   return theta;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <vector>
+
+// クリッピングなしの素のTRPO代理目的関数
+double surrogate_objective(const std::vector<double>& old_probs,
+                           const std::vector<double>& new_probs,
+                           const std::vector<double>& advantages) {
+    double total = 0.0;
+    for (size_t i = 0; i < advantages.size(); i++) {
+        double ratio = new_probs[i] / std::max(old_probs[i], 1e-8);
+        total += ratio * advantages[i];
+    }
+    return total / (double)advantages.size();
+}
+
+// 離散行動分布間の平均KLダイバージェンス KL(old || new)
+double kl_divergence(const std::vector<std::vector<double>>& old_probs,
+                     const std::vector<std::vector<double>>& new_probs) {
+    double total = 0.0;
+    for (size_t t = 0; t < old_probs.size(); t++)
+        for (size_t k = 0; k < old_probs[t].size(); k++) {
+            double p_old = old_probs[t][k], p_new = new_probs[t][k];
+            if (p_old > 1e-8)
+                total += p_old * std::log(std::max(p_old, 1e-8) / std::max(p_new, 1e-8));
+        }
+    return total / (double)old_probs.size();
+}
+
+// 直線探索による簡略化したTRPO更新(共役勾配法の代わりに数値勾配を使う説明用実装)
+std::vector<double> trpo_update_step(
+    const std::vector<double>& theta, const std::vector<double>& old_action_probs,
+    const std::vector<std::vector<double>>& old_full_dists,
+    const std::vector<int>& actions_taken, const std::vector<double>& advantages,
+    const std::function<std::vector<std::vector<double>>(const std::vector<double>&)>&
+        compute_dists,
+    double delta = 0.01, int max_backtracks = 10) {
+    auto taken_probs = [&](const std::vector<std::vector<double>>& dists) {
+        std::vector<double> probs;
+        for (size_t t = 0; t < actions_taken.size(); t++)
+            probs.push_back(dists[t][actions_taken[t]]);
+        return probs;
+    };
+
+    const double h = 1e-4;
+    std::vector<double> grad(theta.size(), 0.0);
+    for (size_t i = 0; i < theta.size(); i++) {
+        auto theta_plus = theta, theta_minus = theta;
+        theta_plus[i] += h;
+        theta_minus[i] -= h;
+        double obj_plus = surrogate_objective(
+            old_action_probs, taken_probs(compute_dists(theta_plus)), advantages);
+        double obj_minus = surrogate_objective(
+            old_action_probs, taken_probs(compute_dists(theta_minus)), advantages);
+        grad[i] = (obj_plus - obj_minus) / (2 * h);
+    }
+
+    double step_size = 1.0;
+    double base_obj = surrogate_objective(old_action_probs,
+                                          taken_probs(compute_dists(theta)), advantages);
+    for (int b = 0; b < max_backtracks; b++) {
+        std::vector<double> candidate(theta.size());
+        for (size_t i = 0; i < theta.size(); i++) candidate[i] = theta[i] + step_size * grad[i];
+        auto candidate_dists = compute_dists(candidate);
+        double new_obj = surrogate_objective(old_action_probs, taken_probs(candidate_dists),
+                                             advantages);
+        double kl = kl_divergence(old_full_dists, candidate_dists);
+        if (new_obj > base_obj && kl <= delta) return candidate;
+        step_size *= 0.5;
+    }
+    return theta;  // 条件を満たす更新が見つからなければ据え置き
+}
+```
+
+```rust
+// クリッピングなしの素のTRPO代理目的関数
+fn surrogate_objective(old_probs: &[f64], new_probs: &[f64], advantages: &[f64]) -> f64 {
+    let mut total = 0.0;
+    for i in 0..advantages.len() {
+        let ratio = new_probs[i] / old_probs[i].max(1e-8);
+        total += ratio * advantages[i];
+    }
+    total / advantages.len() as f64
+}
+
+// 離散行動分布間の平均KLダイバージェンス KL(old || new)
+fn kl_divergence(old_probs: &[Vec<f64>], new_probs: &[Vec<f64>]) -> f64 {
+    let mut total = 0.0;
+    for t in 0..old_probs.len() {
+        for k in 0..old_probs[t].len() {
+            let (p_old, p_new) = (old_probs[t][k], new_probs[t][k]);
+            if p_old > 1e-8 {
+                total += p_old * (p_old.max(1e-8) / p_new.max(1e-8)).ln();
+            }
+        }
+    }
+    total / old_probs.len() as f64
+}
+
+// 直線探索による簡略化したTRPO更新(共役勾配法の代わりに数値勾配を使う説明用実装)
+fn trpo_update_step<F>(
+    theta: &[f64],
+    old_action_probs: &[f64],
+    old_full_dists: &[Vec<f64>],
+    actions_taken: &[usize],
+    advantages: &[f64],
+    compute_dists: F,
+    delta: f64,
+    max_backtracks: usize,
+) -> Vec<f64>
+where
+    F: Fn(&[f64]) -> Vec<Vec<f64>>,
+{
+    let taken_probs = |dists: &[Vec<f64>]| -> Vec<f64> {
+        actions_taken
+            .iter()
+            .enumerate()
+            .map(|(t, &a)| dists[t][a])
+            .collect()
+    };
+
+    let h = 1e-4;
+    let mut grad = vec![0.0; theta.len()];
+    for i in 0..theta.len() {
+        let mut theta_plus = theta.to_vec();
+        theta_plus[i] += h;
+        let mut theta_minus = theta.to_vec();
+        theta_minus[i] -= h;
+        let obj_plus =
+            surrogate_objective(old_action_probs, &taken_probs(&compute_dists(&theta_plus)), advantages);
+        let obj_minus =
+            surrogate_objective(old_action_probs, &taken_probs(&compute_dists(&theta_minus)), advantages);
+        grad[i] = (obj_plus - obj_minus) / (2.0 * h);
+    }
+
+    let mut step_size = 1.0;
+    let base_obj =
+        surrogate_objective(old_action_probs, &taken_probs(&compute_dists(theta)), advantages);
+    for _ in 0..max_backtracks {
+        let candidate: Vec<f64> = theta
+            .iter()
+            .zip(&grad)
+            .map(|(t, g)| t + step_size * g)
+            .collect();
+        let candidate_dists = compute_dists(&candidate);
+        let new_obj = surrogate_objective(
+            old_action_probs,
+            &taken_probs(&candidate_dists),
+            advantages,
+        );
+        let kl = kl_divergence(old_full_dists, &candidate_dists);
+        if new_obj > base_obj && kl <= delta {
+            return candidate;
+        }
+        step_size *= 0.5;
+    }
+    theta.to_vec() // 条件を満たす更新が見つからなければ据え置き
+}
+```
+
+```csharp
+using System;
+using System.Linq;
+
+// クリッピングなしの素のTRPO代理目的関数
+static double SurrogateObjective(double[] oldProbs, double[] newProbs, double[] advantages)
+{
+    double total = 0.0;
+    for (int i = 0; i < advantages.Length; i++)
+    {
+        double ratio = newProbs[i] / Math.Max(oldProbs[i], 1e-8);
+        total += ratio * advantages[i];
+    }
+    return total / advantages.Length;
+}
+
+// 離散行動分布間の平均KLダイバージェンス KL(old || new)
+static double KlDivergence(double[][] oldProbs, double[][] newProbs)
+{
+    double total = 0.0;
+    for (int t = 0; t < oldProbs.Length; t++)
+        for (int k = 0; k < oldProbs[t].Length; k++)
+        {
+            double pOld = oldProbs[t][k], pNew = newProbs[t][k];
+            if (pOld > 1e-8)
+                total += pOld * Math.Log(Math.Max(pOld, 1e-8) / Math.Max(pNew, 1e-8));
+        }
+    return total / oldProbs.Length;
+}
+
+// 直線探索による簡略化したTRPO更新(共役勾配法の代わりに数値勾配を使う説明用実装)
+static double[] TrpoUpdateStep(
+    double[] theta, double[] oldActionProbs, double[][] oldFullDists,
+    int[] actionsTaken, double[] advantages,
+    Func<double[], double[][]> computeDists, double delta = 0.01, int maxBacktracks = 10)
+{
+    double[] TakenProbs(double[][] dists) =>
+        actionsTaken.Select((a, t) => dists[t][a]).ToArray();
+
+    const double h = 1e-4;
+    double[] grad = new double[theta.Length];
+    for (int i = 0; i < theta.Length; i++)
+    {
+        double[] thetaPlus = (double[])theta.Clone(); thetaPlus[i] += h;
+        double[] thetaMinus = (double[])theta.Clone(); thetaMinus[i] -= h;
+        double objPlus = SurrogateObjective(oldActionProbs,
+            TakenProbs(computeDists(thetaPlus)), advantages);
+        double objMinus = SurrogateObjective(oldActionProbs,
+            TakenProbs(computeDists(thetaMinus)), advantages);
+        grad[i] = (objPlus - objMinus) / (2 * h);
+    }
+
+    double stepSize = 1.0;
+    double baseObj = SurrogateObjective(oldActionProbs,
+        TakenProbs(computeDists(theta)), advantages);
+    for (int b = 0; b < maxBacktracks; b++)
+    {
+        double[] candidate = theta.Select((t, i) => t + stepSize * grad[i]).ToArray();
+        double[][] candidateDists = computeDists(candidate);
+        double newObj = SurrogateObjective(oldActionProbs,
+            TakenProbs(candidateDists), advantages);
+        double kl = KlDivergence(oldFullDists, candidateDists);
+        if (newObj > baseObj && kl <= delta) return candidate;
+        stepSize *= 0.5;
+    }
+    return theta; // 条件を満たす更新が見つからなければ据え置き
+}
+```

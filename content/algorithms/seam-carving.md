@@ -135,3 +135,197 @@ const seam = findSeam(img);
 console.log(seam);
 console.log(removeSeam(img, seam));
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+using Image = std::vector<std::vector<double>>;
+
+// 各画素のエネルギー(左右・上下の輝度差の絶対値の和)
+Image energy(const Image& img) {
+    int h = static_cast<int>(img.size()), w = static_cast<int>(img[0].size());
+    Image e(h, std::vector<double>(w, 0));
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            double dx = std::abs(img[y][std::min(x + 1, w - 1)] - img[y][std::max(x - 1, 0)]);
+            double dy = std::abs(img[std::min(y + 1, h - 1)][x] - img[std::max(y - 1, 0)][x]);
+            e[y][x] = dx + dy;
+        }
+    }
+    return e;
+}
+
+// 動的計画法でエネルギーの累積が最小の縦シームを探す
+// 戻り値 seam[y] は y 行目で取り除く列
+std::vector<int> find_seam(const Image& img) {
+    Image m = energy(img);
+    int h = static_cast<int>(m.size()), w = static_cast<int>(m[0].size());
+    for (int y = 1; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            double best = m[y - 1][std::max(x - 1, 0)];
+            for (int i = std::max(x - 1, 0); i < std::min(x + 2, w); i++)
+                best = std::min(best, m[y - 1][i]);
+            m[y][x] += best;
+        }
+    }
+    int x = 0;
+    for (int i = 1; i < w; i++)
+        if (m[h - 1][i] < m[h - 1][x]) x = i;
+    std::vector<int> seam = {x};
+    for (int y = h - 2; y >= 0; y--) {
+        int lo = std::max(x - 1, 0), hi = std::min(x + 2, w);
+        x = lo;
+        for (int i = lo; i < hi; i++)
+            if (m[y][i] < m[y][x]) x = i;
+        seam.push_back(x);
+    }
+    std::reverse(seam.begin(), seam.end());
+    return seam;
+}
+
+Image remove_seam(const Image& img, const std::vector<int>& seam) {
+    Image out;
+    for (std::size_t y = 0; y < img.size(); y++) {
+        std::vector<double> row;
+        for (int x = 0; x < static_cast<int>(img[y].size()); x++)
+            if (x != seam[y]) row.push_back(img[y][x]);
+        out.push_back(row);
+    }
+    return out;
+}
+```
+
+```rust
+// 各画素のエネルギー(左右・上下の輝度差の絶対値の和)
+fn energy(img: &[Vec<f64>]) -> Vec<Vec<f64>> {
+    let (h, w) = (img.len(), img[0].len());
+    (0..h)
+        .map(|y| {
+            (0..w)
+                .map(|x| {
+                    let dx = (img[y][(x + 1).min(w - 1)] - img[y][x.saturating_sub(1)]).abs();
+                    let dy = (img[(y + 1).min(h - 1)][x] - img[y.saturating_sub(1)][x]).abs();
+                    dx + dy
+                })
+                .collect()
+        })
+        .collect()
+}
+
+// 動的計画法でエネルギーの累積が最小の縦シームを探す
+// 戻り値 seam[y] は y 行目で取り除く列
+fn find_seam(img: &[Vec<f64>]) -> Vec<usize> {
+    let mut m = energy(img);
+    let (h, w) = (m.len(), m[0].len());
+    for y in 1..h {
+        for x in 0..w {
+            let lo = x.saturating_sub(1);
+            let hi = (x + 2).min(w);
+            let best = m[y - 1][lo..hi].iter().cloned().fold(f64::INFINITY, f64::min);
+            m[y][x] += best;
+        }
+    }
+    // 同点のときは小さい列を優先する(Python の min と同じ)
+    let argmin = |row: &[f64], lo: usize, hi: usize| {
+        let mut best = lo;
+        for i in lo..hi {
+            if row[i] < row[best] {
+                best = i;
+            }
+        }
+        best
+    };
+    let mut x = argmin(&m[h - 1], 0, w);
+    let mut seam = vec![x];
+    for y in (0..h - 1).rev() {
+        x = argmin(&m[y], x.saturating_sub(1), (x + 2).min(w));
+        seam.push(x);
+    }
+    seam.reverse();
+    seam
+}
+
+fn remove_seam(img: &[Vec<f64>], seam: &[usize]) -> Vec<Vec<f64>> {
+    img.iter()
+        .zip(seam)
+        .map(|(row, &x)| {
+            row.iter()
+                .enumerate()
+                .filter(|(i, _)| *i != x)
+                .map(|(_, &v)| v)
+                .collect()
+        })
+        .collect()
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// 各画素のエネルギー(左右・上下の輝度差の絶対値の和)
+static double[][] Energy(double[][] img)
+{
+    int h = img.Length, w = img[0].Length;
+    var e = new double[h][];
+    for (int y = 0; y < h; y++)
+    {
+        e[y] = new double[w];
+        for (int x = 0; x < w; x++)
+        {
+            double dx = Math.Abs(img[y][Math.Min(x + 1, w - 1)] - img[y][Math.Max(x - 1, 0)]);
+            double dy = Math.Abs(img[Math.Min(y + 1, h - 1)][x] - img[Math.Max(y - 1, 0)][x]);
+            e[y][x] = dx + dy;
+        }
+    }
+    return e;
+}
+
+// 動的計画法でエネルギーの累積が最小の縦シームを探す
+// 戻り値 seam[y] は y 行目で取り除く列
+static int[] FindSeam(double[][] img)
+{
+    double[][] m = Energy(img);
+    int h = m.Length, w = m[0].Length;
+    for (int y = 1; y < h; y++)
+    {
+        for (int x = 0; x < w; x++)
+        {
+            double best = double.PositiveInfinity;
+            for (int i = Math.Max(x - 1, 0); i < Math.Min(x + 2, w); i++)
+                best = Math.Min(best, m[y - 1][i]);
+            m[y][x] += best;
+        }
+    }
+    int x0 = 0;
+    for (int i = 1; i < w; i++)
+        if (m[h - 1][i] < m[h - 1][x0]) x0 = i;
+    var seam = new List<int> { x0 };
+    int curX = x0;
+    for (int y = h - 2; y >= 0; y--)
+    {
+        int lo = Math.Max(curX - 1, 0), hi = Math.Min(curX + 2, w);
+        curX = lo;
+        for (int i = lo; i < hi; i++)
+            if (m[y][i] < m[y][curX]) curX = i;
+        seam.Add(curX);
+    }
+    seam.Reverse();
+    return seam.ToArray();
+}
+
+static double[][] RemoveSeam(double[][] img, int[] seam)
+{
+    var outImg = new double[img.Length][];
+    for (int y = 0; y < img.Length; y++)
+    {
+        var row = new List<double>();
+        for (int x = 0; x < img[y].Length; x++)
+            if (x != seam[y]) row.Add(img[y][x]);
+        outImg[y] = row.ToArray();
+    }
+    return outImg;
+}
+```

@@ -120,3 +120,189 @@ const pool = new ObjectPool(() => new Connection(), 2);
 for (let i = 0; i < 5; i++) pool.lease((c) => c.queryCount++);
 console.log("生成数:", Connection.created); // 2
 ```
+
+```cpp
+#include <cstddef>
+#include <functional>
+#include <memory>
+#include <stdexcept>
+#include <type_traits>
+#include <utility>
+#include <vector>
+
+class Connection {
+public:
+    static inline int created = 0;
+    int id;
+    int query_count = 0;
+
+    Connection() : id(++created) {}
+
+    void reset() { query_count = 0; }
+};
+
+template <typename T>
+class ObjectPool {
+public:
+    ObjectPool(std::function<std::unique_ptr<T>()> factory, std::size_t size) {
+        for (std::size_t i = 0; i < size; ++i) free_.push_back(factory());
+    }
+
+    std::unique_ptr<T> acquire() {
+        if (free_.empty()) {
+            throw std::runtime_error("プールが空です(全て貸し出し中)");
+        }
+        auto obj = std::move(free_.back());
+        free_.pop_back();
+        return obj;
+    }
+
+    void release(std::unique_ptr<T> obj) {
+        obj->reset();  // 前の利用者の状態を持ち越さない
+        free_.push_back(std::move(obj));
+    }
+
+    template <typename F>
+    auto lease(F&& use) -> decltype(use(std::declval<T&>())) {
+        auto obj = acquire();
+        try {
+            if constexpr (std::is_void_v<decltype(use(*obj))>) {
+                use(*obj);
+                release(std::move(obj));
+            } else {
+                auto result = use(*obj);
+                release(std::move(obj));
+                return result;
+            }
+        } catch (...) {
+            if (obj) release(std::move(obj));  // 例外が起きても必ず返す
+            throw;
+        }
+    }
+
+private:
+    std::vector<std::unique_ptr<T>> free_;
+};
+```
+
+```rust
+use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+static CREATED: AtomicUsize = AtomicUsize::new(0);
+
+struct Connection {
+    id: usize,
+    query_count: i32,
+}
+
+impl Connection {
+    fn new() -> Self {
+        Connection {
+            id: CREATED.fetch_add(1, Ordering::SeqCst) + 1,
+            query_count: 0,
+        }
+    }
+}
+
+trait Reset {
+    fn reset(&mut self);
+}
+
+impl Reset for Connection {
+    fn reset(&mut self) {
+        self.query_count = 0;
+    }
+}
+
+struct ObjectPool<T: Reset> {
+    free: Vec<T>,
+}
+
+impl<T: Reset> ObjectPool<T> {
+    fn new<F: FnMut() -> T>(mut factory: F, size: usize) -> Self {
+        ObjectPool {
+            free: (0..size).map(|_| factory()).collect(),
+        }
+    }
+
+    fn acquire(&mut self) -> Result<T, &'static str> {
+        self.free.pop().ok_or("プールが空です(全て貸し出し中)")
+    }
+
+    fn release(&mut self, mut obj: T) {
+        obj.reset(); // 前の利用者の状態を持ち越さない
+        self.free.push(obj);
+    }
+
+    fn lease<R, F: FnOnce(&mut T) -> R>(&mut self, use_fn: F) -> Result<R, &'static str> {
+        let mut obj = self.acquire()?;
+        // パニックが起きても必ず返す
+        let result = catch_unwind(AssertUnwindSafe(|| use_fn(&mut obj)));
+        self.release(obj);
+        match result {
+            Ok(value) => Ok(value),
+            Err(payload) => resume_unwind(payload),
+        }
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+interface IResettable
+{
+    void Reset();
+}
+
+class Connection : IResettable
+{
+    public static int Created = 0;
+    public int Id { get; }
+    public int QueryCount = 0;
+
+    public Connection() => Id = ++Created;
+
+    public void Reset() => QueryCount = 0;
+}
+
+class ObjectPool<T> where T : class, IResettable
+{
+    private readonly List<T> _free = new();
+
+    public ObjectPool(Func<T> factory, int size)
+    {
+        for (int i = 0; i < size; i++) _free.Add(factory());
+    }
+
+    public T Acquire()
+    {
+        if (_free.Count == 0)
+            throw new InvalidOperationException("プールが空です(全て貸し出し中)");
+        var obj = _free[_free.Count - 1];
+        _free.RemoveAt(_free.Count - 1);
+        return obj;
+    }
+
+    public void Release(T obj)
+    {
+        obj.Reset(); // 前の利用者の状態を持ち越さない
+        _free.Add(obj);
+    }
+
+    public R Lease<R>(Func<T, R> use)
+    {
+        var obj = Acquire();
+        try
+        {
+            return use(obj);
+        }
+        finally
+        {
+            Release(obj); // 例外が起きても必ず返す
+        }
+    }
+}
+```

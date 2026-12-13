@@ -174,3 +174,290 @@ function simulateTwoLevel(jobs: Job[], memoryCapacity: number, ticks: number): s
   return timeline;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <deque>
+#include <memory>
+#include <string>
+#include <vector>
+
+struct Job {
+    std::string name;
+    std::string kind;  // "cpu" または "io"
+    int remaining;
+};
+
+// residentとreadyで同じJobを共有するためshared_ptrで持つ
+using JobPtr = std::shared_ptr<Job>;
+
+// メモリに空きができたとき、ジョブプールからCPU/IOバランスを見てadmitする
+class LongTermScheduler {
+public:
+    explicit LongTermScheduler(int memory_capacity)
+        : memory_capacity_(memory_capacity) {}
+
+    void submit(JobPtr job) { job_pool_.push_back(job); }
+
+    JobPtr admit(const std::vector<JobPtr>& resident) {
+        if (static_cast<int>(resident.size()) >= memory_capacity_ ||
+            job_pool_.empty())
+            return nullptr;
+        int cpu_count = 0;
+        for (const auto& j : resident)
+            if (j->kind == "cpu") cpu_count += 1;
+        int io_count = static_cast<int>(resident.size()) - cpu_count;
+        // 現在のミックスで不足している種類を優先的に選ぶ
+        std::string preferred_kind = cpu_count > io_count ? "io" : "cpu";
+        for (auto it = job_pool_.begin(); it != job_pool_.end(); ++it) {
+            if ((*it)->kind == preferred_kind) {
+                JobPtr job = *it;
+                job_pool_.erase(it);
+                return job;
+            }
+        }
+        JobPtr job = job_pool_.front();
+        job_pool_.pop_front();
+        return job;
+    }
+
+private:
+    int memory_capacity_;
+    std::deque<JobPtr> job_pool_;
+};
+
+// メモリ上の実行可能プロセスにラウンドロビンでCPUティックを配る
+class ShortTermScheduler {
+public:
+    explicit ShortTermScheduler(int quantum = 1) : quantum_(quantum) {}
+
+    void add(JobPtr job) { ready_.push_back(job); }
+
+    std::string run_tick() {
+        if (ready_.empty()) return "idle";
+        JobPtr job = ready_.front();
+        ready_.pop_front();
+        int run = std::min(quantum_, job->remaining);
+        job->remaining -= run;
+        std::string label = job->name;
+        if (job->remaining > 0) ready_.push_back(job);
+        return label;
+    }
+
+private:
+    int quantum_;
+    std::deque<JobPtr> ready_;
+};
+
+std::vector<std::string> simulate_two_level(const std::vector<JobPtr>& jobs,
+                                            int memory_capacity, int ticks) {
+    LongTermScheduler long_term(memory_capacity);
+    for (const auto& j : jobs) long_term.submit(j);
+    ShortTermScheduler short_term;
+    std::vector<JobPtr> resident;
+    std::vector<std::string> timeline;
+
+    for (int i = 0; i < ticks; i++) {
+        JobPtr admitted = long_term.admit(resident);
+        if (admitted) {
+            resident.push_back(admitted);
+            short_term.add(admitted);
+        }
+        timeline.push_back(short_term.run_tick());
+        resident.erase(std::remove_if(resident.begin(), resident.end(),
+                                      [](const JobPtr& j) {
+                                          return j->remaining <= 0;
+                                      }),
+                       resident.end());
+    }
+    return timeline;
+}
+```
+
+```rust
+use std::cell::RefCell;
+use std::collections::VecDeque;
+use std::rc::Rc;
+
+pub struct Job {
+    pub name: String,
+    pub kind: String, // "cpu" または "io"
+    pub remaining: i32,
+}
+
+// residentとreadyで同じJobを共有するためRc<RefCell<..>>で持つ
+type JobRef = Rc<RefCell<Job>>;
+
+// メモリに空きができたとき、ジョブプールからCPU/IOバランスを見てadmitする
+struct LongTermScheduler {
+    memory_capacity: usize,
+    job_pool: VecDeque<JobRef>,
+}
+
+impl LongTermScheduler {
+    fn new(memory_capacity: usize) -> Self {
+        LongTermScheduler { memory_capacity, job_pool: VecDeque::new() }
+    }
+
+    fn submit(&mut self, job: JobRef) {
+        self.job_pool.push_back(job);
+    }
+
+    fn admit(&mut self, resident: &[JobRef]) -> Option<JobRef> {
+        if resident.len() >= self.memory_capacity || self.job_pool.is_empty() {
+            return None;
+        }
+        let cpu_count = resident.iter().filter(|j| j.borrow().kind == "cpu").count();
+        let io_count = resident.len() - cpu_count;
+        // 現在のミックスで不足している種類を優先的に選ぶ
+        let preferred_kind = if cpu_count > io_count { "io" } else { "cpu" };
+        if let Some(pos) = self.job_pool.iter().position(|j| j.borrow().kind == preferred_kind) {
+            return self.job_pool.remove(pos);
+        }
+        self.job_pool.pop_front()
+    }
+}
+
+// メモリ上の実行可能プロセスにラウンドロビンでCPUティックを配る
+struct ShortTermScheduler {
+    quantum: i32,
+    ready: VecDeque<JobRef>,
+}
+
+impl ShortTermScheduler {
+    fn new(quantum: i32) -> Self {
+        ShortTermScheduler { quantum, ready: VecDeque::new() }
+    }
+
+    fn add(&mut self, job: JobRef) {
+        self.ready.push_back(job);
+    }
+
+    fn run_tick(&mut self) -> String {
+        let Some(job) = self.ready.pop_front() else {
+            return "idle".to_string();
+        };
+        let (label, remaining) = {
+            let mut j = job.borrow_mut();
+            let run = self.quantum.min(j.remaining);
+            j.remaining -= run;
+            (j.name.clone(), j.remaining)
+        };
+        if remaining > 0 {
+            self.ready.push_back(job);
+        }
+        label
+    }
+}
+
+fn simulate_two_level(jobs: Vec<Job>, memory_capacity: usize, ticks: usize) -> Vec<String> {
+    let mut long_term = LongTermScheduler::new(memory_capacity);
+    for job in jobs {
+        long_term.submit(Rc::new(RefCell::new(job)));
+    }
+    let mut short_term = ShortTermScheduler::new(1);
+    let mut resident: Vec<JobRef> = Vec::new();
+    let mut timeline: Vec<String> = Vec::new();
+
+    for _ in 0..ticks {
+        if let Some(admitted) = long_term.admit(&resident) {
+            resident.push(admitted.clone());
+            short_term.add(admitted);
+        }
+        timeline.push(short_term.run_tick());
+        resident.retain(|j| j.borrow().remaining > 0);
+    }
+    timeline
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+class Job
+{
+    public string Name;
+    public string Kind; // "cpu" または "io"
+    public int Remaining;
+    public Job(string name, string kind, int remaining)
+    {
+        Name = name; Kind = kind; Remaining = remaining;
+    }
+}
+
+// メモリに空きができたとき、ジョブプールからCPU/IOバランスを見てadmitする
+class LongTermScheduler
+{
+    private readonly int _memoryCapacity;
+    private readonly List<Job> _jobPool = new();
+
+    public LongTermScheduler(int memoryCapacity) { _memoryCapacity = memoryCapacity; }
+
+    public void Submit(Job job) { _jobPool.Add(job); }
+
+    public Job? Admit(List<Job> resident)
+    {
+        if (resident.Count >= _memoryCapacity || _jobPool.Count == 0) return null;
+        int cpuCount = resident.Count(j => j.Kind == "cpu");
+        int ioCount = resident.Count - cpuCount;
+        // 現在のミックスで不足している種類を優先的に選ぶ
+        string preferredKind = cpuCount > ioCount ? "io" : "cpu";
+        int idx = _jobPool.FindIndex(j => j.Kind == preferredKind);
+        if (idx >= 0)
+        {
+            var job = _jobPool[idx];
+            _jobPool.RemoveAt(idx);
+            return job;
+        }
+        var first = _jobPool[0];
+        _jobPool.RemoveAt(0);
+        return first;
+    }
+}
+
+// メモリ上の実行可能プロセスにラウンドロビンでCPUティックを配る
+class ShortTermScheduler
+{
+    private readonly int _quantum;
+    private readonly Queue<Job> _ready = new();
+
+    public ShortTermScheduler(int quantum = 1) { _quantum = quantum; }
+
+    public void Add(Job job) { _ready.Enqueue(job); }
+
+    public string RunTick()
+    {
+        if (_ready.Count == 0) return "idle";
+        var job = _ready.Dequeue();
+        int run = Math.Min(_quantum, job.Remaining);
+        job.Remaining -= run;
+        string label = job.Name;
+        if (job.Remaining > 0) _ready.Enqueue(job);
+        return label;
+    }
+}
+
+static List<string> SimulateTwoLevel(List<Job> jobs, int memoryCapacity, int ticks)
+{
+    var longTerm = new LongTermScheduler(memoryCapacity);
+    foreach (var j in jobs) longTerm.Submit(j);
+    var shortTerm = new ShortTermScheduler();
+    var resident = new List<Job>();
+    var timeline = new List<string>();
+
+    for (int i = 0; i < ticks; i++)
+    {
+        var admitted = longTerm.Admit(resident);
+        if (admitted != null)
+        {
+            resident.Add(admitted);
+            shortTerm.Add(admitted);
+        }
+        timeline.Add(shortTerm.RunTick());
+        resident.RemoveAll(j => j.Remaining <= 0);
+    }
+    return timeline;
+}
+```

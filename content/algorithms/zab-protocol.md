@@ -160,3 +160,270 @@ class ZabEnsemble {
   }
 }
 ```
+
+```cpp
+#include <map>
+#include <optional>
+#include <string>
+#include <tuple>
+#include <vector>
+
+struct ZabNode {
+    int id;
+    int epoch = 0;
+    std::vector<std::tuple<int, int, std::string>> log;        // (epoch, txn_id, command)
+    std::vector<std::tuple<int, int, std::string>> committed;
+    bool alive = true;
+    explicit ZabNode(int node_id) : id(node_id) {}
+};
+
+class ZabEnsemble {
+public:
+    std::map<int, ZabNode> nodes;
+    std::optional<int> leader_id;
+
+    explicit ZabEnsemble(const std::vector<int>& ids) {
+        for (int i : ids) nodes.emplace(i, ZabNode(i));
+    }
+
+    // 発見フェーズ: 新しいエポック番号を提案し、過半数の支持を得れば
+    // プライマリになる。プライマリは新エポックを全フォロワーに反映させる。
+    std::optional<int> elect_primary(int candidate_id) {
+        int new_epoch = nodes.at(candidate_id).epoch + 1;
+        int votes = 1;
+        for (const auto& [id, n] : nodes) {
+            if (id == candidate_id || !n.alive) continue;
+            if (new_epoch > n.epoch) ++votes;
+        }
+        int majority = alive_count() / 2 + 1;
+        if (votes < majority) return std::nullopt;
+
+        leader_id = candidate_id;
+        for (auto& [id, n] : nodes) {
+            if (n.alive) n.epoch = new_epoch;
+        }
+        return candidate_id;
+    }
+
+    // ブロードキャストフェーズ: プライマリが zxid (epoch, txn_id) 付きの提案を
+    // フォロワーに送信し、過半数の ACK でコミットする。
+    bool broadcast(const std::string& command) {
+        ZabNode& leader = nodes.at(*leader_id);
+        ++next_txn_id_;
+        auto proposal = std::make_tuple(leader.epoch, next_txn_id_, command);
+        leader.log.push_back(proposal);
+
+        int acks = 1;  // プライマリ自身
+        for (auto& [id, n] : nodes) {
+            if (id == leader.id || !n.alive) continue;
+            n.log.push_back(proposal);
+            ++acks;
+        }
+        if (acks >= alive_count() / 2 + 1) {
+            for (auto& [id, n] : nodes) {
+                if (n.alive) n.committed.push_back(proposal);
+            }
+            return true;
+        }
+        return false;
+    }
+
+private:
+    int next_txn_id_ = 0;
+
+    int alive_count() const {
+        int count = 0;
+        for (const auto& [id, n] : nodes) {
+            if (n.alive) ++count;
+        }
+        return count;
+    }
+};
+```
+
+```rust
+use std::collections::BTreeMap;
+
+// (epoch, txn_id, command)
+type Proposal = (i32, i32, String);
+
+struct ZabNode {
+    id: i32,
+    epoch: i32,
+    log: Vec<Proposal>,
+    committed: Vec<Proposal>,
+    alive: bool,
+}
+
+struct ZabEnsemble {
+    nodes: BTreeMap<i32, ZabNode>,
+    leader_id: Option<i32>,
+    next_txn_id: i32,
+}
+
+impl ZabEnsemble {
+    fn new(ids: &[i32]) -> Self {
+        let nodes = ids
+            .iter()
+            .map(|&i| {
+                (
+                    i,
+                    ZabNode {
+                        id: i,
+                        epoch: 0,
+                        log: Vec::new(),
+                        committed: Vec::new(),
+                        alive: true,
+                    },
+                )
+            })
+            .collect();
+        ZabEnsemble {
+            nodes,
+            leader_id: None,
+            next_txn_id: 0,
+        }
+    }
+
+    fn alive_count(&self) -> usize {
+        self.nodes.values().filter(|n| n.alive).count()
+    }
+
+    // 発見フェーズ: 新しいエポック番号を提案し、過半数の支持を得れば
+    // プライマリになる。プライマリは新エポックを全フォロワーに反映させる。
+    fn elect_primary(&mut self, candidate_id: i32) -> Option<i32> {
+        let new_epoch = self.nodes[&candidate_id].epoch + 1;
+        let mut votes = 1;
+        for n in self.nodes.values() {
+            if n.id == candidate_id || !n.alive {
+                continue;
+            }
+            if new_epoch > n.epoch {
+                votes += 1;
+            }
+        }
+        let majority = self.alive_count() / 2 + 1;
+        if votes < majority {
+            return None;
+        }
+        self.leader_id = Some(candidate_id);
+        for n in self.nodes.values_mut() {
+            if n.alive {
+                n.epoch = new_epoch;
+            }
+        }
+        Some(candidate_id)
+    }
+
+    // ブロードキャストフェーズ: プライマリが zxid (epoch, txn_id) 付きの提案を
+    // フォロワーに送信し、過半数の ACK でコミットする。
+    fn broadcast(&mut self, command: &str) -> bool {
+        let leader_id = self.leader_id.unwrap();
+        self.next_txn_id += 1;
+        let epoch = self.nodes[&leader_id].epoch;
+        let proposal: Proposal = (epoch, self.next_txn_id, command.to_string());
+        self.nodes.get_mut(&leader_id).unwrap().log.push(proposal.clone());
+
+        let mut acks = 1; // プライマリ自身
+        for n in self.nodes.values_mut() {
+            if n.id == leader_id || !n.alive {
+                continue;
+            }
+            n.log.push(proposal.clone());
+            acks += 1;
+        }
+        if acks >= self.alive_count() / 2 + 1 {
+            for n in self.nodes.values_mut() {
+                if n.alive {
+                    n.committed.push(proposal.clone());
+                }
+            }
+            return true;
+        }
+        false
+    }
+}
+```
+
+```csharp
+using System.Collections.Generic;
+
+class ZabNode
+{
+    public int Id { get; }
+    public int Epoch = 0;
+    public List<(int Epoch, int TxnId, string Command)> Log = new();
+    public List<(int Epoch, int TxnId, string Command)> Committed = new();
+    public bool Alive = true;
+
+    public ZabNode(int nodeId) => Id = nodeId;
+}
+
+class ZabEnsemble
+{
+    public Dictionary<int, ZabNode> Nodes { get; } = new();
+    public int? LeaderId { get; private set; }
+    private int _nextTxnId = 0;
+
+    public ZabEnsemble(List<int> ids)
+    {
+        foreach (int i in ids) Nodes[i] = new ZabNode(i);
+    }
+
+    private int AliveCount()
+    {
+        int count = 0;
+        foreach (var n in Nodes.Values) if (n.Alive) count++;
+        return count;
+    }
+
+    // 発見フェーズ: 新しいエポック番号を提案し、過半数の支持を得れば
+    // プライマリになる。プライマリは新エポックを全フォロワーに反映させる。
+    public int? ElectPrimary(int candidateId)
+    {
+        int newEpoch = Nodes[candidateId].Epoch + 1;
+        int votes = 1;
+        foreach (var n in Nodes.Values)
+        {
+            if (n.Id == candidateId || !n.Alive) continue;
+            if (newEpoch > n.Epoch) votes++;
+        }
+        int majority = AliveCount() / 2 + 1;
+        if (votes < majority) return null;
+
+        LeaderId = candidateId;
+        foreach (var n in Nodes.Values)
+        {
+            if (n.Alive) n.Epoch = newEpoch;
+        }
+        return candidateId;
+    }
+
+    // ブロードキャストフェーズ: プライマリが zxid (epoch, txn_id) 付きの提案を
+    // フォロワーに送信し、過半数の ACK でコミットする。
+    public bool Broadcast(string command)
+    {
+        var leader = Nodes[LeaderId!.Value];
+        _nextTxnId++;
+        var proposal = (leader.Epoch, _nextTxnId, command);
+        leader.Log.Add(proposal);
+
+        int acks = 1; // プライマリ自身
+        foreach (var n in Nodes.Values)
+        {
+            if (n.Id == leader.Id || !n.Alive) continue;
+            n.Log.Add(proposal);
+            acks++;
+        }
+        if (acks >= AliveCount() / 2 + 1)
+        {
+            foreach (var n in Nodes.Values)
+            {
+                if (n.Alive) n.Committed.Add(proposal);
+            }
+            return true;
+        }
+        return false;
+    }
+}
+```

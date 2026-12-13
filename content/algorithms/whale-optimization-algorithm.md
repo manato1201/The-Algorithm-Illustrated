@@ -173,3 +173,281 @@ function whaleOptimization(
   return { best, val: bestVal };
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <functional>
+#include <utility>
+#include <vector>
+
+// 固定シードで再現できる小さな自前の乱数(線形合同法)
+struct Rng {
+    uint32_t s;
+    explicit Rng(uint32_t seed) : s(seed) {}
+    double next() {
+        s = 1664525u * s + 1013904223u;
+        return s / 4294967296.0;
+    }
+    double uniform(double lo, double hi) { return lo + next() * (hi - lo); }
+    int randrange(int n) { return static_cast<int>(next() * n); }
+};
+
+double sphere(const std::vector<double>& x) {
+    double sum = 0.0;
+    for (double xi : x) sum += xi * xi;
+    return sum;
+}
+
+std::pair<std::vector<double>, double> whale_optimization(
+    const std::function<double(const std::vector<double>&)>& objective,
+    int dim, std::pair<double, double> bounds, int n_whales = 25,
+    int iterations = 200, double b = 1.0, uint32_t seed = 0) {
+    Rng rng(seed);
+    double lo = bounds.first, hi = bounds.second;
+    std::vector<std::vector<double>> positions(n_whales, std::vector<double>(dim));
+    for (auto& p : positions)
+        for (double& v : p) v = rng.uniform(lo, hi);
+    std::vector<double> fitness(n_whales);
+    for (int i = 0; i < n_whales; i++) fitness[i] = objective(positions[i]);
+
+    int best_idx = static_cast<int>(
+        std::min_element(fitness.begin(), fitness.end()) - fitness.begin());
+    std::vector<double> best = positions[best_idx];
+    double best_val = fitness[best_idx];
+
+    const double pi = std::acos(-1.0);
+    for (int t = 0; t < iterations; t++) {
+        double a = 2.0 - 2.0 * t / iterations;  // 反復とともに2から0へ線形に縮小
+        for (int i = 0; i < n_whales; i++) {
+            double r1 = rng.next(), r2 = rng.next();
+            double A = 2 * a * r1 - a;
+            double C = 2 * r2;
+            double p = rng.next();
+
+            std::vector<double> new_pos(dim);
+            if (p < 0.5) {
+                if (std::abs(A) < 1) {
+                    // 獲物の包囲: 現在の最良解に向かって縮む
+                    for (int d = 0; d < dim; d++)
+                        new_pos[d] = best[d] - A * std::abs(C * best[d] - positions[i][d]);
+                } else {
+                    // ランダムな獲物探索: 群れの中のランダムな個体を基準にする
+                    const std::vector<double>& rand_whale =
+                        positions[rng.randrange(n_whales)];
+                    for (int d = 0; d < dim; d++)
+                        new_pos[d] = rand_whale[d] -
+                                     A * std::abs(C * rand_whale[d] - positions[i][d]);
+                }
+            } else {
+                // 渦巻き型の泡ネット攻撃: らせん軌道で最良解に近づく
+                double l = rng.uniform(-1, 1);
+                for (int d = 0; d < dim; d++) {
+                    double dist = std::abs(best[d] - positions[i][d]);
+                    new_pos[d] = dist * std::exp(b * l) * std::cos(2 * pi * l) + best[d];
+                }
+            }
+
+            for (int d = 0; d < dim; d++)
+                positions[i][d] = std::max(lo, std::min(hi, new_pos[d]));
+            fitness[i] = objective(positions[i]);
+            if (fitness[i] < best_val) {
+                best_val = fitness[i];
+                best = positions[i];
+            }
+        }
+    }
+
+    return {best, best_val};
+}
+```
+
+```rust
+// 固定シードで再現できる小さな自前の乱数(線形合同法)
+struct Rng {
+    s: u32,
+}
+
+impl Rng {
+    fn new(seed: u32) -> Self {
+        Rng { s: seed }
+    }
+    fn next(&mut self) -> f64 {
+        self.s = self.s.wrapping_mul(1664525).wrapping_add(1013904223);
+        self.s as f64 / 4294967296.0
+    }
+    fn uniform(&mut self, lo: f64, hi: f64) -> f64 {
+        lo + self.next() * (hi - lo)
+    }
+    fn randrange(&mut self, n: usize) -> usize {
+        (self.next() * n as f64) as usize
+    }
+}
+
+fn sphere(x: &[f64]) -> f64 {
+    x.iter().map(|xi| xi * xi).sum()
+}
+
+fn whale_optimization<F: Fn(&[f64]) -> f64>(
+    objective: F,
+    dim: usize,
+    bounds: (f64, f64),
+    n_whales: usize,
+    iterations: usize,
+    b: f64,
+    seed: u32,
+) -> (Vec<f64>, f64) {
+    let mut rng = Rng::new(seed);
+    let (lo, hi) = bounds;
+    let mut positions: Vec<Vec<f64>> = (0..n_whales)
+        .map(|_| (0..dim).map(|_| rng.uniform(lo, hi)).collect())
+        .collect();
+    let mut fitness: Vec<f64> = positions.iter().map(|x| objective(x)).collect();
+
+    let best_idx = (0..n_whales)
+        .min_by(|&a, &b| fitness[a].partial_cmp(&fitness[b]).unwrap())
+        .unwrap();
+    let mut best = positions[best_idx].clone();
+    let mut best_val = fitness[best_idx];
+
+    for t in 0..iterations {
+        let a = 2.0 - 2.0 * t as f64 / iterations as f64; // 反復とともに2から0へ線形に縮小
+        for i in 0..n_whales {
+            let r1 = rng.next();
+            let r2 = rng.next();
+            let coef_a = 2.0 * a * r1 - a;
+            let coef_c = 2.0 * r2;
+            let p = rng.next();
+
+            let new_pos: Vec<f64> = if p < 0.5 {
+                if coef_a.abs() < 1.0 {
+                    // 獲物の包囲: 現在の最良解に向かって縮む
+                    (0..dim)
+                        .map(|d| best[d] - coef_a * (coef_c * best[d] - positions[i][d]).abs())
+                        .collect()
+                } else {
+                    // ランダムな獲物探索: 群れの中のランダムな個体を基準にする
+                    let rand_whale = positions[rng.randrange(n_whales)].clone();
+                    (0..dim)
+                        .map(|d| {
+                            rand_whale[d]
+                                - coef_a * (coef_c * rand_whale[d] - positions[i][d]).abs()
+                        })
+                        .collect()
+                }
+            } else {
+                // 渦巻き型の泡ネット攻撃: らせん軌道で最良解に近づく
+                let l = rng.uniform(-1.0, 1.0);
+                (0..dim)
+                    .map(|d| {
+                        let dist = (best[d] - positions[i][d]).abs();
+                        dist * (b * l).exp() * (2.0 * std::f64::consts::PI * l).cos() + best[d]
+                    })
+                    .collect()
+            };
+
+            positions[i] = new_pos.iter().map(|v| v.clamp(lo, hi)).collect();
+            fitness[i] = objective(&positions[i]);
+            if fitness[i] < best_val {
+                best_val = fitness[i];
+                best = positions[i].clone();
+            }
+        }
+    }
+
+    (best, best_val)
+}
+```
+
+```csharp
+using System;
+using System.Linq;
+
+// 固定シードで再現できる小さな自前の乱数(線形合同法)
+class Rng
+{
+    private uint _s;
+    public Rng(int seed) { _s = (uint)seed; }
+    public double Next()
+    {
+        unchecked { _s = 1664525u * _s + 1013904223u; }
+        return _s / 4294967296.0;
+    }
+    public double Uniform(double lo, double hi) => lo + Next() * (hi - lo);
+    public int RandRange(int n) => (int)(Next() * n);
+}
+
+static double Sphere(double[] x) => x.Sum(xi => xi * xi);
+
+static (double[] best, double val) WhaleOptimization(
+    Func<double[], double> objective, int dim, (double lo, double hi) bounds,
+    int nWhales = 25, int iterations = 200, double b = 1.0, int seed = 0)
+{
+    var rng = new Rng(seed);
+    var (lo, hi) = bounds;
+    var positions = Enumerable.Range(0, nWhales)
+        .Select(_ => Enumerable.Range(0, dim).Select(_ => rng.Uniform(lo, hi)).ToArray())
+        .ToArray();
+    var fitness = positions.Select(objective).ToArray();
+
+    int bestIdx = Enumerable.Range(0, nWhales).OrderBy(i => fitness[i]).First();
+    var best = (double[])positions[bestIdx].Clone();
+    double bestVal = fitness[bestIdx];
+
+    for (int t = 0; t < iterations; t++)
+    {
+        double a = 2.0 - 2.0 * t / iterations; // 反復とともに2から0へ線形に縮小
+        for (int i = 0; i < nWhales; i++)
+        {
+            double r1 = rng.Next(), r2 = rng.Next();
+            double coefA = 2 * a * r1 - a;
+            double coefC = 2 * r2;
+            double p = rng.Next();
+
+            double[] newPos;
+            if (p < 0.5)
+            {
+                if (Math.Abs(coefA) < 1)
+                {
+                    // 獲物の包囲: 現在の最良解に向かって縮む
+                    newPos = Enumerable.Range(0, dim)
+                        .Select(d => best[d] - coefA * Math.Abs(coefC * best[d] - positions[i][d]))
+                        .ToArray();
+                }
+                else
+                {
+                    // ランダムな獲物探索: 群れの中のランダムな個体を基準にする
+                    var randWhale = positions[rng.RandRange(nWhales)];
+                    newPos = Enumerable.Range(0, dim)
+                        .Select(d => randWhale[d]
+                            - coefA * Math.Abs(coefC * randWhale[d] - positions[i][d]))
+                        .ToArray();
+                }
+            }
+            else
+            {
+                // 渦巻き型の泡ネット攻撃: らせん軌道で最良解に近づく
+                double l = rng.Uniform(-1, 1);
+                newPos = Enumerable.Range(0, dim)
+                    .Select(d =>
+                    {
+                        double dist = Math.Abs(best[d] - positions[i][d]);
+                        return dist * Math.Exp(b * l) * Math.Cos(2 * Math.PI * l) + best[d];
+                    })
+                    .ToArray();
+            }
+
+            positions[i] = newPos.Select(v => Math.Max(lo, Math.Min(hi, v))).ToArray();
+            fitness[i] = objective(positions[i]);
+            if (fitness[i] < bestVal)
+            {
+                bestVal = fitness[i];
+                best = (double[])positions[i].Clone();
+            }
+        }
+    }
+
+    return (best, bestVal);
+}
+```

@@ -110,3 +110,153 @@ class MCSLock {
   }
 }
 ```
+
+```cpp
+#include <atomic>
+#include <thread>
+
+// MCSロック。各スレッドが自分のノード(キュー要素)を1つ持ち回る。
+struct McsNode {
+    std::atomic<bool> locked{false};
+    std::atomic<McsNode*> next{nullptr};
+};
+
+class McsLock {
+    std::atomic<McsNode*> tail_{nullptr};
+
+public:
+    void acquire(McsNode& node) {
+        node.locked.store(false);
+        node.next.store(nullptr);
+        // tailの入れ替えをアトミックに行う(Python版の内部ロックに相当する箇所)
+        McsNode* predecessor = tail_.exchange(&node);
+        if (predecessor != nullptr) {
+            node.locked.store(true);
+            predecessor->next.store(&node, std::memory_order_release);
+            while (node.locked.load(std::memory_order_acquire)) {
+                std::this_thread::yield();  // 自分専用のフラグだけをスピン監視する
+            }
+        }
+    }
+
+    void release(McsNode& node) {
+        if (node.next.load(std::memory_order_acquire) == nullptr) {
+            McsNode* expected = &node;
+            if (tail_.compare_exchange_strong(expected, nullptr)) return;  // 後続なし
+            while (node.next.load(std::memory_order_acquire) == nullptr) {
+                std::this_thread::yield();  // 次のスレッドがnextを設定するのを待つ
+            }
+        }
+        // 次に並んでいるスレッドだけへ通知する
+        node.next.load()->locked.store(false, std::memory_order_release);
+    }
+};
+```
+
+```rust
+use std::ptr;
+use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
+
+// MCSロック。各スレッドが自分のノード(キュー要素)を1つ持ち回る。
+pub struct McsNode {
+    locked: AtomicBool,
+    next: AtomicPtr<McsNode>,
+}
+
+impl McsNode {
+    pub fn new() -> Self {
+        McsNode { locked: AtomicBool::new(false), next: AtomicPtr::new(ptr::null_mut()) }
+    }
+}
+
+pub struct McsLock {
+    tail: AtomicPtr<McsNode>,
+}
+
+impl McsLock {
+    pub fn new() -> Self {
+        McsLock { tail: AtomicPtr::new(ptr::null_mut()) }
+    }
+
+    pub fn acquire(&self, node: &McsNode) {
+        node.locked.store(false, Ordering::SeqCst);
+        node.next.store(ptr::null_mut(), Ordering::SeqCst);
+        // tailの入れ替えをアトミックに行う(Python版の内部ロックに相当する箇所)
+        let predecessor = self.tail.swap(node as *const _ as *mut _, Ordering::SeqCst);
+        if !predecessor.is_null() {
+            node.locked.store(true, Ordering::SeqCst);
+            unsafe { (*predecessor).next.store(node as *const _ as *mut _, Ordering::Release) };
+            while node.locked.load(Ordering::Acquire) {
+                std::hint::spin_loop(); // 自分専用のフラグだけをスピン監視する
+            }
+        }
+    }
+
+    pub fn release(&self, node: &McsNode) {
+        if node.next.load(Ordering::Acquire).is_null() {
+            let me = node as *const _ as *mut _;
+            // 後続がいなければtailを空に戻して終わる
+            if self
+                .tail
+                .compare_exchange(me, ptr::null_mut(), Ordering::SeqCst, Ordering::SeqCst)
+                .is_ok()
+            {
+                return;
+            }
+            while node.next.load(Ordering::Acquire).is_null() {
+                std::hint::spin_loop(); // 次のスレッドがnextを設定するのを待つ
+            }
+        }
+        // 次に並んでいるスレッドだけへ通知する
+        let next = node.next.load(Ordering::Acquire);
+        unsafe { (*next).locked.store(false, Ordering::Release) };
+    }
+}
+```
+
+```csharp
+using System.Threading;
+
+// MCSロック。各スレッドが自分のノード(キュー要素)を1つ持ち回る。
+class McsNode
+{
+    public volatile bool Locked;
+    public volatile McsNode? Next;
+}
+
+class McsLock
+{
+    private McsNode? _tail;
+
+    public void Acquire(McsNode node)
+    {
+        node.Locked = false;
+        node.Next = null;
+        // tailの入れ替えをアトミックに行う(Python版の内部ロックに相当する箇所)
+        McsNode? predecessor = Interlocked.Exchange(ref _tail, node);
+        if (predecessor != null)
+        {
+            node.Locked = true;
+            predecessor.Next = node;
+            while (node.Locked)
+            {
+                Thread.SpinWait(10); // 自分専用のフラグだけをスピン監視する
+            }
+        }
+    }
+
+    public void Release(McsNode node)
+    {
+        if (node.Next == null)
+        {
+            // 後続がいなければtailを空に戻して終わる
+            if (Interlocked.CompareExchange(ref _tail, null, node) == node) return;
+            while (node.Next == null)
+            {
+                Thread.SpinWait(10); // 次のスレッドがnextを設定するのを待つ
+            }
+        }
+        node.Next!.Locked = false; // 次に並んでいるスレッドだけへ通知する
+    }
+}
+```

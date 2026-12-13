@@ -192,3 +192,271 @@ const ranges = hld.pathRanges(6, 7);
 const total = ranges.reduce((s, [l, r]) => s + array.slice(l, r + 1).reduce((a, b) => a + b, 0), 0);
 console.log(ranges, total); // パス 6-3-1-0-2-5-7 の合計: 32
 ```
+
+```cpp
+#include <algorithm>
+#include <utility>
+#include <vector>
+
+// 重軽分解(HLD)。木上のパスを配列上の区間の列に分解する
+class HLD {
+public:
+    std::vector<int> parent, depth, size, heavy, head, pos;
+
+    HLD(int n, const std::vector<std::pair<int, int>>& edges, int root = 0)
+        : parent(n, -1), depth(n, 0), size(n, 1), heavy(n, -1), head(n, 0), pos(n, 0) {
+        std::vector<std::vector<int>> adj(n);
+        for (auto [a, b] : edges) {
+            adj[a].push_back(b);
+            adj[b].push_back(a);
+        }
+        std::vector<int> order;
+        std::vector<int> stack = {root};
+        std::vector<char> seen(n, 0);
+        seen[root] = 1;
+        while (!stack.empty()) {  // 親が先に来る順序(深さ優先、明示的なスタック)
+            int v = stack.back();
+            stack.pop_back();
+            order.push_back(v);
+            for (int w : adj[v]) {
+                if (!seen[w]) {
+                    seen[w] = 1;
+                    parent[w] = v;
+                    depth[w] = depth[v] + 1;
+                    stack.push_back(w);
+                }
+            }
+        }
+        for (int i = static_cast<int>(order.size()) - 1; i >= 0; i--) {  // 部分木の大きさ
+            int p = parent[order[i]];
+            if (p >= 0) size[p] += size[order[i]];
+        }
+        for (int v : order) {  // 重い子
+            int best = -1;
+            for (int w : adj[v])
+                if (w != parent[v] && (best < 0 || size[w] > size[best])) best = w;
+            heavy[v] = best;
+        }
+        int cur = 0;
+        stack = {root};  // 重い子を先にたどって、鎖を連続した位置にする
+        head[root] = root;
+        while (!stack.empty()) {
+            int h = stack.back();
+            stack.pop_back();
+            for (int v = h; v != -1; v = heavy[v]) {  // 鎖 h → heavy → heavy → ...
+                head[v] = h;
+                pos[v] = cur++;
+                for (int w : adj[v])
+                    if (w != parent[v] && w != heavy[v]) stack.push_back(w);  // 軽い子は新しい鎖の先頭
+            }
+        }
+    }
+
+    // u-v パスを、配列上の区間 [l, r](両端を含む)のリストに分解する
+    std::vector<std::pair<int, int>> path_ranges(int u, int v) const {
+        std::vector<std::pair<int, int>> ranges;
+        while (head[u] != head[v]) {
+            if (depth[head[u]] < depth[head[v]]) std::swap(u, v);
+            ranges.push_back({pos[head[u]], pos[u]});
+            u = parent[head[u]];
+        }
+        ranges.push_back({std::min(pos[u], pos[v]), std::max(pos[u], pos[v])});
+        return ranges;
+    }
+};
+```
+
+```rust
+// 重軽分解(HLD)。木上のパスを配列上の区間の列に分解する
+struct Hld {
+    parent: Vec<i32>,
+    depth: Vec<usize>,
+    size: Vec<usize>,
+    heavy: Vec<i32>,
+    head: Vec<usize>,
+    pos: Vec<usize>,
+}
+
+impl Hld {
+    fn new(n: usize, edges: &[(usize, usize)], root: usize) -> Self {
+        let mut adj = vec![Vec::new(); n];
+        for &(a, b) in edges {
+            adj[a].push(b);
+            adj[b].push(a);
+        }
+        let mut hld = Hld {
+            parent: vec![-1; n],
+            depth: vec![0; n],
+            size: vec![1; n],
+            heavy: vec![-1; n],
+            head: vec![0; n],
+            pos: vec![0; n],
+        };
+        let mut order = Vec::new();
+        let mut stack = vec![root];
+        let mut seen = vec![false; n];
+        seen[root] = true;
+        while let Some(v) = stack.pop() {
+            // 親が先に来る順序(深さ優先、明示的なスタック)
+            order.push(v);
+            for &w in &adj[v] {
+                if !seen[w] {
+                    seen[w] = true;
+                    hld.parent[w] = v as i32;
+                    hld.depth[w] = hld.depth[v] + 1;
+                    stack.push(w);
+                }
+            }
+        }
+        for &v in order.iter().rev() {
+            // 部分木の大きさ
+            if hld.parent[v] >= 0 {
+                hld.size[hld.parent[v] as usize] += hld.size[v];
+            }
+        }
+        for &v in &order {
+            // 重い子
+            let mut best = -1i32;
+            for &w in &adj[v] {
+                if w as i32 != hld.parent[v] && (best < 0 || hld.size[w] > hld.size[best as usize]) {
+                    best = w as i32;
+                }
+            }
+            hld.heavy[v] = best;
+        }
+        let mut cur = 0;
+        let mut stack = vec![root]; // 重い子を先にたどって、鎖を連続した位置にする
+        hld.head[root] = root;
+        while let Some(h) = stack.pop() {
+            let mut v = h as i32;
+            while v != -1 {
+                // 鎖 h → heavy → heavy → ...
+                let vu = v as usize;
+                hld.head[vu] = h;
+                hld.pos[vu] = cur;
+                cur += 1;
+                for &w in &adj[vu] {
+                    if w as i32 != hld.parent[vu] && w as i32 != hld.heavy[vu] {
+                        stack.push(w); // 軽い子は新しい鎖の先頭
+                    }
+                }
+                v = hld.heavy[vu];
+            }
+        }
+        hld
+    }
+
+    // u-v パスを、配列上の区間 [l, r](両端を含む)のリストに分解する
+    fn path_ranges(&self, mut u: usize, mut v: usize) -> Vec<(usize, usize)> {
+        let mut ranges = Vec::new();
+        while self.head[u] != self.head[v] {
+            if self.depth[self.head[u]] < self.depth[self.head[v]] {
+                std::mem::swap(&mut u, &mut v);
+            }
+            ranges.push((self.pos[self.head[u]], self.pos[u]));
+            u = self.parent[self.head[u]] as usize;
+        }
+        ranges.push((self.pos[u].min(self.pos[v]), self.pos[u].max(self.pos[v])));
+        ranges
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// 重軽分解(HLD)。木上のパスを配列上の区間の列に分解する
+public class Hld
+{
+    public int[] Parent;
+    public int[] Depth;
+    public int[] Size;
+    public int[] Heavy;
+    public int[] Head;
+    public int[] Pos;
+
+    public Hld(int n, (int, int)[] edges, int root = 0)
+    {
+        var adj = new List<int>[n];
+        for (int i = 0; i < n; i++) adj[i] = new List<int>();
+        foreach (var (a, b) in edges)
+        {
+            adj[a].Add(b);
+            adj[b].Add(a);
+        }
+        Parent = new int[n];
+        Depth = new int[n];
+        Size = new int[n];
+        Heavy = new int[n];
+        Head = new int[n];
+        Pos = new int[n];
+        for (int i = 0; i < n; i++)
+        {
+            Parent[i] = -1;
+            Size[i] = 1;
+            Heavy[i] = -1;
+        }
+        var order = new List<int>();
+        var stack = new Stack<int>();
+        var seen = new bool[n];
+        stack.Push(root);
+        seen[root] = true;
+        while (stack.Count > 0) // 親が先に来る順序(深さ優先、明示的なスタック)
+        {
+            int v = stack.Pop();
+            order.Add(v);
+            foreach (int w in adj[v])
+            {
+                if (!seen[w])
+                {
+                    seen[w] = true;
+                    Parent[w] = v;
+                    Depth[w] = Depth[v] + 1;
+                    stack.Push(w);
+                }
+            }
+        }
+        for (int i = order.Count - 1; i >= 0; i--) // 部分木の大きさ
+        {
+            int p = Parent[order[i]];
+            if (p >= 0) Size[p] += Size[order[i]];
+        }
+        foreach (int v in order) // 重い子
+        {
+            int best = -1;
+            foreach (int w in adj[v])
+                if (w != Parent[v] && (best < 0 || Size[w] > Size[best])) best = w;
+            Heavy[v] = best;
+        }
+        int cur = 0;
+        stack.Push(root); // 重い子を先にたどって、鎖を連続した位置にする
+        Head[root] = root;
+        while (stack.Count > 0)
+        {
+            int h = stack.Pop();
+            for (int v = h; v != -1; v = Heavy[v]) // 鎖 h → heavy → heavy → ...
+            {
+                Head[v] = h;
+                Pos[v] = cur++;
+                foreach (int w in adj[v])
+                    if (w != Parent[v] && w != Heavy[v]) stack.Push(w); // 軽い子は新しい鎖の先頭
+            }
+        }
+    }
+
+    // u-v パスを、配列上の区間 [l, r](両端を含む)のリストに分解する
+    public List<(int, int)> PathRanges(int u, int v)
+    {
+        var ranges = new List<(int, int)>();
+        while (Head[u] != Head[v])
+        {
+            if (Depth[Head[u]] < Depth[Head[v]]) (u, v) = (v, u);
+            ranges.Add((Pos[Head[u]], Pos[u]));
+            u = Parent[Head[u]];
+        }
+        ranges.Add((Math.Min(Pos[u], Pos[v]), Math.Max(Pos[u], Pos[v])));
+        return ranges;
+    }
+}
+```

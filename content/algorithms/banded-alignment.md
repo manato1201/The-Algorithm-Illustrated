@@ -154,3 +154,234 @@ function bandedAlignment(
   };
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cstdlib>
+#include <limits>
+#include <map>
+#include <stdexcept>
+#include <string>
+#include <tuple>
+#include <utility>
+
+// |len(a) - len(b)| <= k を仮定し、対角線から幅kの帯だけをDPで計算する
+std::tuple<double, std::string, std::string> banded_alignment(
+    const std::string& a, const std::string& b, int k,
+    double match = 1, double mismatch = -1, double gap = -2) {
+    int n = static_cast<int>(a.size()), m = static_cast<int>(b.size());
+    if (std::abs(n - m) > k)
+        throw std::invalid_argument("バンド幅kは配列長の差以上でなければならない");
+    const double NEG_INF = -std::numeric_limits<double>::infinity();
+    std::map<std::pair<int, int>, double> dp{{{0, 0}, 0.0}};
+    std::map<std::pair<int, int>, std::pair<int, int>> parent;
+    auto get = [&](int i, int j) {
+        auto it = dp.find({i, j});
+        return it == dp.end() ? NEG_INF : it->second;
+    };
+    for (int i = 0; i <= n; i++) {
+        int lo = std::max(0, i - k), hi = std::min(m, i + k);
+        for (int j = lo; j <= hi; j++) {
+            if (i == 0 && j == 0) continue;
+            double best = NEG_INF;
+            std::pair<int, int> from{0, 0};
+            if (i > 0 && j > 0) {  // 対角(一致/不一致)を優先する
+                double cand = get(i - 1, j - 1) + (a[i - 1] == b[j - 1] ? match : mismatch);
+                if (cand > best) { best = cand; from = {i - 1, j - 1}; }
+            }
+            if (i > 0) {
+                double cand = get(i - 1, j) + gap;
+                if (cand > best) { best = cand; from = {i - 1, j}; }
+            }
+            if (j > 0) {
+                double cand = get(i, j - 1) + gap;
+                if (cand > best) { best = cand; from = {i, j - 1}; }
+            }
+            dp[{i, j}] = best;
+            parent[{i, j}] = from;
+        }
+    }
+    if (!dp.count({n, m}))
+        throw std::runtime_error("最適アラインメントがバンド幅kの外にある可能性がある");
+    std::string aligned_a, aligned_b;
+    int i = n, j = m;
+    while (i != 0 || j != 0) {
+        auto [pi, pj] = parent[{i, j}];
+        if (pi == i - 1 && pj == j - 1) {
+            aligned_a += a[i - 1];
+            aligned_b += b[j - 1];
+        } else if (pi == i - 1) {
+            aligned_a += a[i - 1];
+            aligned_b += '-';
+        } else {
+            aligned_a += '-';
+            aligned_b += b[j - 1];
+        }
+        i = pi;
+        j = pj;
+    }
+    std::reverse(aligned_a.begin(), aligned_a.end());
+    std::reverse(aligned_b.begin(), aligned_b.end());
+    return {dp[{n, m}], aligned_a, aligned_b};
+}
+```
+
+```rust
+use std::collections::HashMap;
+
+// |len(a) - len(b)| <= k を仮定し、対角線から幅kの帯だけをDPで計算する
+fn banded_alignment(
+    a: &str,
+    b: &str,
+    k: i32,
+    match_score: f64,
+    mismatch: f64,
+    gap: f64,
+) -> (f64, String, String) {
+    let a: Vec<char> = a.chars().collect();
+    let b: Vec<char> = b.chars().collect();
+    let (n, m) = (a.len() as i32, b.len() as i32);
+    assert!((n - m).abs() <= k, "バンド幅kは配列長の差以上でなければならない");
+    let mut dp: HashMap<(i32, i32), f64> = HashMap::from([((0, 0), 0.0)]);
+    let mut parent: HashMap<(i32, i32), (i32, i32)> = HashMap::new();
+    for i in 0..=n {
+        for j in (i - k).max(0)..=(i + k).min(m) {
+            if i == 0 && j == 0 {
+                continue;
+            }
+            let get = |dp: &HashMap<(i32, i32), f64>, i: i32, j: i32| {
+                dp.get(&(i, j)).cloned().unwrap_or(f64::NEG_INFINITY)
+            };
+            let (mut best, mut from) = (f64::NEG_INFINITY, (0, 0));
+            if i > 0 && j > 0 {
+                // 対角(一致/不一致)を優先する
+                let s = if a[(i - 1) as usize] == b[(j - 1) as usize] {
+                    match_score
+                } else {
+                    mismatch
+                };
+                let cand = get(&dp, i - 1, j - 1) + s;
+                if cand > best {
+                    best = cand;
+                    from = (i - 1, j - 1);
+                }
+            }
+            if i > 0 {
+                let cand = get(&dp, i - 1, j) + gap;
+                if cand > best {
+                    best = cand;
+                    from = (i - 1, j);
+                }
+            }
+            if j > 0 {
+                let cand = get(&dp, i, j - 1) + gap;
+                if cand > best {
+                    best = cand;
+                    from = (i, j - 1);
+                }
+            }
+            dp.insert((i, j), best);
+            parent.insert((i, j), from);
+        }
+    }
+    let score = *dp
+        .get(&(n, m))
+        .expect("最適アラインメントがバンド幅kの外にある可能性がある");
+    let (mut aligned_a, mut aligned_b) = (Vec::new(), Vec::new());
+    let (mut i, mut j) = (n, m);
+    while (i, j) != (0, 0) {
+        let (pi, pj) = parent[&(i, j)];
+        if pi == i - 1 && pj == j - 1 {
+            aligned_a.push(a[(i - 1) as usize]);
+            aligned_b.push(b[(j - 1) as usize]);
+        } else if pi == i - 1 {
+            aligned_a.push(a[(i - 1) as usize]);
+            aligned_b.push('-');
+        } else {
+            aligned_a.push('-');
+            aligned_b.push(b[(j - 1) as usize]);
+        }
+        i = pi;
+        j = pj;
+    }
+    aligned_a.reverse();
+    aligned_b.reverse();
+    (score, aligned_a.into_iter().collect(), aligned_b.into_iter().collect())
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// |len(a) - len(b)| <= k を仮定し、対角線から幅kの帯だけをDPで計算する
+static (double, string, string) BandedAlignment(
+    string a, string b, int k, double match = 1, double mismatch = -1, double gap = -2)
+{
+    int n = a.Length, m = b.Length;
+    if (Math.Abs(n - m) > k)
+        throw new ArgumentException("バンド幅kは配列長の差以上でなければならない");
+    var dp = new Dictionary<(int, int), double> { [(0, 0)] = 0.0 };
+    var parent = new Dictionary<(int, int), (int, int)>();
+    double Get(int i, int j) =>
+        dp.TryGetValue((i, j), out var v) ? v : double.NegativeInfinity;
+
+    for (int i = 0; i <= n; i++)
+    {
+        int lo = Math.Max(0, i - k), hi = Math.Min(m, i + k);
+        for (int j = lo; j <= hi; j++)
+        {
+            if (i == 0 && j == 0) continue;
+            double best = double.NegativeInfinity;
+            var from = (0, 0);
+            if (i > 0 && j > 0)  // 対角(一致/不一致)を優先する
+            {
+                double cand = Get(i - 1, j - 1) + (a[i - 1] == b[j - 1] ? match : mismatch);
+                if (cand > best) { best = cand; from = (i - 1, j - 1); }
+            }
+            if (i > 0)
+            {
+                double cand = Get(i - 1, j) + gap;
+                if (cand > best) { best = cand; from = (i - 1, j); }
+            }
+            if (j > 0)
+            {
+                double cand = Get(i, j - 1) + gap;
+                if (cand > best) { best = cand; from = (i, j - 1); }
+            }
+            dp[(i, j)] = best;
+            parent[(i, j)] = from;
+        }
+    }
+    if (!dp.ContainsKey((n, m)))
+        throw new InvalidOperationException("最適アラインメントがバンド幅kの外にある可能性がある");
+
+    var alignedA = new List<char>();
+    var alignedB = new List<char>();
+    int ci = n, cj = m;
+    while (ci != 0 || cj != 0)
+    {
+        var (pi, pj) = parent[(ci, cj)];
+        if (pi == ci - 1 && pj == cj - 1)
+        {
+            alignedA.Add(a[ci - 1]);
+            alignedB.Add(b[cj - 1]);
+        }
+        else if (pi == ci - 1)
+        {
+            alignedA.Add(a[ci - 1]);
+            alignedB.Add('-');
+        }
+        else
+        {
+            alignedA.Add('-');
+            alignedB.Add(b[cj - 1]);
+        }
+        ci = pi;
+        cj = pj;
+    }
+    alignedA.Reverse();
+    alignedB.Reverse();
+    return (dp[(n, m)], new string(alignedA.ToArray()), new string(alignedB.ToArray()));
+}
+```

@@ -136,3 +136,182 @@ class ChaseLevDeque<T> {
   }
 }
 ```
+
+```cpp
+#include <atomic>
+#include <optional>
+#include <vector>
+
+class AtomicInt {
+public:
+    explicit AtomicInt(long long value) : value_(value) {}
+    long long load() const { return value_.load(); }
+    bool compare_and_swap(long long expected, long long next) {
+        return value_.compare_exchange_strong(expected, next);
+    }
+private:
+    std::atomic<long long> value_;
+};
+
+template <typename T>
+class ChaseLevDeque {
+public:
+    explicit ChaseLevDeque(int capacity = 1024)
+        : buffer_(capacity), capacity_(capacity), top_(0) {}
+
+    void push(const T& task) {
+        // 所有者のみが呼ぶ: CAS不要の高速パス
+        buffer_[bottom_ % capacity_] = task;
+        ++bottom_;
+    }
+
+    std::optional<T> pop() {
+        // 所有者のみが呼ぶ
+        long long b = --bottom_;
+        long long t = top_.load();
+        if (t > b) { bottom_ = t; return std::nullopt; }  // 既に空
+        std::optional<T> task = buffer_[b % capacity_];
+        if (t == b) {
+            // 最後の1個: stealと競合しうるのでCASで決着をつける
+            if (!top_.compare_and_swap(t, t + 1)) task = std::nullopt;
+            bottom_ = t + 1;
+        }
+        return task;
+    }
+
+    std::optional<T> steal() {
+        // 他ワーカーが呼ぶ
+        long long t = top_.load();
+        if (t >= bottom_) return std::nullopt;  // 空
+        std::optional<T> task = buffer_[t % capacity_];
+        if (!top_.compare_and_swap(t, t + 1)) return std::nullopt;
+        return task;
+    }
+
+private:
+    std::vector<std::optional<T>> buffer_;
+    int capacity_;
+    long long bottom_ = 0;  // 所有者だけが読み書きする
+    AtomicInt top_;         // 盗む側とCASで競合しうる
+};
+```
+
+```rust
+use std::sync::atomic::{AtomicI64, Ordering};
+
+struct AtomicInt {
+    value: AtomicI64,
+}
+
+impl AtomicInt {
+    fn new(value: i64) -> Self { AtomicInt { value: AtomicI64::new(value) } }
+    fn load(&self) -> i64 { self.value.load(Ordering::SeqCst) }
+    fn compare_and_swap(&self, expected: i64, next: i64) -> bool {
+        self.value.compare_exchange(expected, next, Ordering::SeqCst, Ordering::SeqCst).is_ok()
+    }
+}
+
+struct ChaseLevDeque<T: Clone> {
+    buffer: Vec<Option<T>>,
+    capacity: i64,
+    bottom: i64, // 所有者だけが読み書きする
+    top: AtomicInt, // 盗む側とCASで競合しうる
+}
+
+impl<T: Clone> ChaseLevDeque<T> {
+    fn new(capacity: usize) -> Self {
+        ChaseLevDeque { buffer: vec![None; capacity], capacity: capacity as i64,
+                        bottom: 0, top: AtomicInt::new(0) }
+    }
+
+    fn push(&mut self, task: T) {
+        // 所有者のみが呼ぶ: CAS不要の高速パス
+        self.buffer[(self.bottom % self.capacity) as usize] = Some(task);
+        self.bottom += 1;
+    }
+
+    fn pop(&mut self) -> Option<T> {
+        // 所有者のみが呼ぶ
+        self.bottom -= 1;
+        let b = self.bottom;
+        let t = self.top.load();
+        if t > b { self.bottom = t; return None; } // 既に空
+        let mut task = self.buffer[(b % self.capacity) as usize].clone();
+        if t == b {
+            // 最後の1個: stealと競合しうるのでCASで決着をつける
+            if !self.top.compare_and_swap(t, t + 1) { task = None; }
+            self.bottom = t + 1;
+        }
+        task
+    }
+
+    fn steal(&mut self) -> Option<T> {
+        // 他ワーカーが呼ぶ
+        let t = self.top.load();
+        if t >= self.bottom { return None; } // 空
+        let task = self.buffer[(t % self.capacity) as usize].clone();
+        if !self.top.compare_and_swap(t, t + 1) { return None; }
+        task
+    }
+}
+```
+
+```csharp
+using System.Threading;
+
+class AtomicInt
+{
+    private long _value;
+    public AtomicInt(long value) => _value = value;
+    public long Value => Interlocked.Read(ref _value);
+    public bool CompareAndSwap(long expected, long next) =>
+        Interlocked.CompareExchange(ref _value, next, expected) == expected;
+}
+
+class ChaseLevDeque<T> where T : class
+{
+    private readonly T?[] _buffer;
+    private readonly int _capacity;
+    private long _bottom; // 所有者だけが読み書きする
+    private readonly AtomicInt _top = new(0); // 盗む側とCASで競合しうる
+
+    public ChaseLevDeque(int capacity = 1024)
+    {
+        _capacity = capacity;
+        _buffer = new T?[capacity];
+    }
+
+    public void Push(T task)
+    {
+        // 所有者のみが呼ぶ: CAS不要の高速パス
+        _buffer[_bottom % _capacity] = task;
+        _bottom++;
+    }
+
+    public T? Pop()
+    {
+        // 所有者のみが呼ぶ
+        long b = --_bottom;
+        long t = _top.Value;
+        if (t > b) { _bottom = t; return null; } // 既に空
+        T? task = _buffer[b % _capacity];
+        if (t == b)
+        {
+            // 最後の1個: stealと競合しうるのでCASで決着をつける
+            if (!_top.CompareAndSwap(t, t + 1)) task = null;
+            _bottom = t + 1;
+        }
+        return task;
+    }
+
+    public T? Steal()
+    {
+        // 他ワーカーが呼ぶ
+        long t = _top.Value;
+        if (t >= _bottom) return null; // 空
+        T? task = _buffer[t % _capacity];
+        if (!_top.CompareAndSwap(t, t + 1)) return null;
+        return task;
+    }
+}
+```

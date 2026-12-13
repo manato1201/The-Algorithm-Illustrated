@@ -62,3 +62,67 @@ function minPointsToStab(intervals: Interval[]): number[] {
   return points;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <utility>
+#include <vector>
+
+std::vector<int> min_points_to_stab(
+    std::vector<std::pair<int, int>> intervals) {
+    std::stable_sort(intervals.begin(), intervals.end(),
+                     [](const auto& a, const auto& b) { return a.second < b.second; });
+    std::vector<int> points;
+    bool has_point = false; // Python版の last_point = -inf に対応
+    int last_point = 0;
+
+    for (const auto& [start, end] : intervals) {
+        if (!has_point || start > last_point) {
+            last_point = end;
+            has_point = true;
+            points.push_back(last_point);
+        }
+    }
+    return points;
+}
+```
+
+```rust
+fn min_points_to_stab(intervals: &[(i64, i64)]) -> Vec<i64> {
+    let mut sorted: Vec<(i64, i64)> = intervals.to_vec();
+    sorted.sort_by_key(|&(_, end)| end); // 安定ソート(終端順)
+    let mut points = Vec::new();
+    let mut last_point: Option<i64> = None; // Python版の -inf に対応
+
+    for (start, end) in sorted {
+        if last_point.map_or(true, |last| start > last) {
+            last_point = Some(end);
+            points.push(end);
+        }
+    }
+    points
+}
+```
+
+```csharp
+using System.Collections.Generic;
+using System.Linq;
+
+static List<int> MinPointsToStab(List<(int start, int end)> intervals)
+{
+    // OrderBy は安定ソート(終端順)
+    var sorted = intervals.OrderBy(p => p.end);
+    var points = new List<int>();
+    int? lastPoint = null; // Python版の -inf に対応
+
+    foreach (var (start, end) in sorted)
+    {
+        if (lastPoint is null || start > lastPoint)
+        {
+            lastPoint = end;
+            points.Add(end);
+        }
+    }
+    return points;
+}
+```

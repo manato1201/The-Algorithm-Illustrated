@@ -164,3 +164,275 @@ function ballTreeKnn(
   return best;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <memory>
+#include <utility>
+#include <vector>
+
+double ball_dist(const std::vector<double>& a, const std::vector<double>& b) {
+    double sum = 0;
+    for (size_t i = 0; i < a.size(); ++i) sum += (a[i] - b[i]) * (a[i] - b[i]);
+    return std::sqrt(sum);
+}
+
+struct BallTreeNode {
+    std::vector<int> points;
+    std::vector<double> center;
+    double radius;
+    std::unique_ptr<BallTreeNode> left;
+    std::unique_ptr<BallTreeNode> right;
+
+    BallTreeNode(std::vector<int> pts, const std::vector<std::vector<double>>& vectors)
+        : points(std::move(pts)) {
+        center.assign(vectors[0].size(), 0.0);
+        for (int p : points) {
+            for (size_t i = 0; i < center.size(); ++i) center[i] += vectors[p][i];
+        }
+        for (double& c : center) c /= static_cast<double>(points.size());
+        radius = 0;
+        for (int p : points) radius = std::max(radius, ball_dist(center, vectors[p]));
+    }
+};
+
+std::unique_ptr<BallTreeNode> build_ball_tree(
+    std::vector<int> points, const std::vector<std::vector<double>>& vectors,
+    int leaf_size = 10) {
+    auto node = std::make_unique<BallTreeNode>(points, vectors);
+    if (static_cast<int>(points.size()) <= leaf_size) return node;
+
+    // 中心から最も遠い点を軸とし、それに近いかどうかで2分する
+    int pivot = *std::max_element(points.begin(), points.end(), [&](int x, int y) {
+        return ball_dist(node->center, vectors[x]) < ball_dist(node->center, vectors[y]);
+    });
+    int other = *std::max_element(points.begin(), points.end(), [&](int x, int y) {
+        return ball_dist(vectors[pivot], vectors[x]) <
+               ball_dist(vectors[pivot], vectors[y]);
+    });
+    std::vector<int> left_pts, right_pts;
+    for (int p : points) {
+        if (ball_dist(vectors[p], vectors[pivot]) <= ball_dist(vectors[p], vectors[other])) {
+            left_pts.push_back(p);
+        } else {
+            right_pts.push_back(p);
+        }
+    }
+    if (left_pts.empty() || right_pts.empty()) return node;
+
+    node->left = build_ball_tree(left_pts, vectors, leaf_size);
+    node->right = build_ball_tree(right_pts, vectors, leaf_size);
+    return node;
+}
+
+std::vector<std::pair<int, double>> ball_tree_knn(
+    const BallTreeNode& node, const std::vector<std::vector<double>>& vectors,
+    const std::vector<double>& query, int k) {
+    std::vector<std::pair<int, double>> best;
+    std::function<void(const BallTreeNode&)> search = [&](const BallTreeNode& n) {
+        double d_to_ball = ball_dist(query, n.center) - n.radius;
+        if (static_cast<int>(best.size()) >= k && d_to_ball > best.back().second) {
+            return;  // 三角不等式による枝刈り: この球の中により良い候補は存在しない
+        }
+        if (!n.left) {
+            for (int p : n.points) best.push_back({p, ball_dist(query, vectors[p])});
+            std::stable_sort(best.begin(), best.end(),
+                             [](const auto& x, const auto& y) { return x.second < y.second; });
+            if (static_cast<int>(best.size()) > k) best.resize(k);
+        } else {
+            search(*n.left);
+            search(*n.right);
+        }
+    };
+    if (k > 0) search(node);
+    return best;
+}
+```
+
+```rust
+struct BallTreeNode {
+    points: Vec<usize>,
+    center: Vec<f64>,
+    radius: f64,
+    left: Option<Box<BallTreeNode>>,
+    right: Option<Box<BallTreeNode>>,
+}
+
+fn dist(a: &[f64], b: &[f64]) -> f64 {
+    a.iter().zip(b).map(|(x, y)| (x - y).powi(2)).sum::<f64>().sqrt()
+}
+
+impl BallTreeNode {
+    fn new(points: Vec<usize>, vectors: &[Vec<f64>]) -> Self {
+        let dim = vectors[0].len();
+        let mut center = vec![0.0; dim];
+        for &p in &points {
+            for i in 0..dim {
+                center[i] += vectors[p][i];
+            }
+        }
+        for c in &mut center {
+            *c /= points.len() as f64;
+        }
+        let radius = points
+            .iter()
+            .map(|&p| dist(&center, &vectors[p]))
+            .fold(0.0, f64::max);
+        BallTreeNode { points, center, radius, left: None, right: None }
+    }
+}
+
+fn build_ball_tree(
+    points: Vec<usize>,
+    vectors: &[Vec<f64>],
+    leaf_size: usize,
+) -> BallTreeNode {
+    let mut node = BallTreeNode::new(points.clone(), vectors);
+    if points.len() <= leaf_size {
+        return node;
+    }
+    // 中心から最も遠い点を軸とし、それに近いかどうかで2分する
+    let farthest = |from: &[f64]| -> usize {
+        *points
+            .iter()
+            .max_by(|&&x, &&y| {
+                dist(from, &vectors[x]).partial_cmp(&dist(from, &vectors[y])).unwrap()
+            })
+            .unwrap()
+    };
+    let pivot = farthest(&node.center);
+    let other = farthest(&vectors[pivot]);
+    let (mut left_pts, mut right_pts) = (Vec::new(), Vec::new());
+    for &p in &points {
+        if dist(&vectors[p], &vectors[pivot]) <= dist(&vectors[p], &vectors[other]) {
+            left_pts.push(p);
+        } else {
+            right_pts.push(p);
+        }
+    }
+    if left_pts.is_empty() || right_pts.is_empty() {
+        return node;
+    }
+    node.left = Some(Box::new(build_ball_tree(left_pts, vectors, leaf_size)));
+    node.right = Some(Box::new(build_ball_tree(right_pts, vectors, leaf_size)));
+    node
+}
+
+fn search_ball(
+    node: &BallTreeNode,
+    vectors: &[Vec<f64>],
+    query: &[f64],
+    k: usize,
+    best: &mut Vec<(usize, f64)>,
+) {
+    let d_to_ball = dist(query, &node.center) - node.radius;
+    if best.len() >= k && d_to_ball > best.last().unwrap().1 {
+        return; // 三角不等式による枝刈り: この球の中により良い候補は存在しない
+    }
+    match (&node.left, &node.right) {
+        (Some(left), Some(right)) => {
+            search_ball(left, vectors, query, k, best);
+            search_ball(right, vectors, query, k, best);
+        }
+        _ => {
+            for &p in &node.points {
+                best.push((p, dist(query, &vectors[p])));
+            }
+            best.sort_by(|x, y| x.1.partial_cmp(&y.1).unwrap());
+            best.truncate(k);
+        }
+    }
+}
+
+fn ball_tree_knn(
+    node: &BallTreeNode,
+    vectors: &[Vec<f64>],
+    query: &[f64],
+    k: usize,
+) -> Vec<(usize, f64)> {
+    let mut best = Vec::new();
+    if k > 0 {
+        search_ball(node, vectors, query, k, &mut best);
+    }
+    best
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+class BallTreeNode
+{
+    public List<int> Points { get; }
+    public double[] Center { get; }
+    public double Radius { get; }
+    public BallTreeNode? Left;
+    public BallTreeNode? Right;
+
+    public BallTreeNode(List<int> points, List<double[]> vectors)
+    {
+        Points = points;
+        Center = new double[vectors[0].Length];
+        foreach (int p in points)
+            for (int i = 0; i < Center.Length; i++) Center[i] += vectors[p][i];
+        for (int i = 0; i < Center.Length; i++) Center[i] /= points.Count;
+        Radius = points.Max(p => BallTree.Dist(Center, vectors[p]));
+    }
+}
+
+static class BallTree
+{
+    public static double Dist(double[] a, double[] b) =>
+        Math.Sqrt(a.Zip(b, (x, y) => (x - y) * (x - y)).Sum());
+
+    public static BallTreeNode BuildBallTree(
+        List<int> points, List<double[]> vectors, int leafSize = 10)
+    {
+        var node = new BallTreeNode(points, vectors);
+        if (points.Count <= leafSize) return node;
+
+        // 中心から最も遠い点を軸とし、それに近いかどうかで2分する
+        int pivot = points.MaxBy(p => Dist(node.Center, vectors[p]));
+        int other = points.MaxBy(p => Dist(vectors[pivot], vectors[p]));
+        var leftPts = points
+            .Where(p => Dist(vectors[p], vectors[pivot]) <= Dist(vectors[p], vectors[other]))
+            .ToList();
+        var rightPts = points.Except(leftPts).ToList();
+        if (leftPts.Count == 0 || rightPts.Count == 0) return node;
+
+        node.Left = BuildBallTree(leftPts, vectors, leafSize);
+        node.Right = BuildBallTree(rightPts, vectors, leafSize);
+        return node;
+    }
+
+    public static List<(int, double)> BallTreeKnn(
+        BallTreeNode node, List<double[]> vectors, double[] query, int k)
+    {
+        var best = new List<(int, double)>();
+
+        void Search(BallTreeNode n)
+        {
+            double dToBall = Dist(query, n.Center) - n.Radius;
+            if (best.Count >= k && dToBall > best[^1].Item2)
+                return; // 三角不等式による枝刈り: この球の中により良い候補は存在しない
+            if (n.Left == null)
+            {
+                foreach (int p in n.Points) best.Add((p, Dist(query, vectors[p])));
+                best = best.OrderBy(x => x.Item2).Take(k).ToList();
+            }
+            else
+            {
+                Search(n.Left);
+                Search(n.Right!);
+            }
+        }
+
+        if (k > 0) Search(node);
+        return best;
+    }
+}
+```

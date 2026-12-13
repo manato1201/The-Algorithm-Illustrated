@@ -86,3 +86,108 @@ function optimize(
   return params;
 }
 ```
+
+```cpp
+#include <cmath>
+#include <functional>
+#include <utility>
+#include <vector>
+
+std::pair<std::vector<double>, std::vector<double>> adagrad_step(
+    const std::vector<double>& params, const std::vector<double>& gradients,
+    const std::vector<double>& G, double lr = 0.01, double eps = 1e-8) {
+    std::vector<double> new_G(params.size()), new_params(params.size());
+    for (size_t i = 0; i < params.size(); i++) {
+        new_G[i] = G[i] + gradients[i] * gradients[i];  // 勾配の二乗を減衰なしに累積する
+        new_params[i] = params[i] - lr * gradients[i] / (std::sqrt(new_G[i]) + eps);
+    }
+    return {new_params, new_G};
+}
+
+std::vector<double> optimize(
+    const std::vector<double>& initial_params,
+    const std::function<std::vector<double>(const std::vector<double>&)>& grad_fn,
+    double lr = 0.01, int steps = 100) {
+    std::vector<double> params = initial_params;
+    std::vector<double> G(params.size(), 0.0);
+    for (int step = 0; step < steps; step++) {
+        std::vector<double> gradients = grad_fn(params);
+        auto result = adagrad_step(params, gradients, G, lr);
+        params = result.first;
+        G = result.second;
+    }
+    return params;
+}
+```
+
+```rust
+fn adagrad_step(
+    params: &[f64],
+    gradients: &[f64],
+    g: &[f64],
+    lr: f64,
+    eps: f64,
+) -> (Vec<f64>, Vec<f64>) {
+    // 勾配の二乗を減衰なしに累積する
+    let new_g: Vec<f64> = g.iter().zip(gradients).map(|(gi, grad)| gi + grad * grad).collect();
+    let new_params: Vec<f64> = params
+        .iter()
+        .zip(gradients)
+        .zip(&new_g)
+        .map(|((p, grad), gi)| p - lr * grad / (gi.sqrt() + eps))
+        .collect();
+    (new_params, new_g)
+}
+
+fn optimize<F: Fn(&[f64]) -> Vec<f64>>(
+    initial_params: &[f64],
+    grad_fn: F,
+    lr: f64,
+    steps: usize,
+) -> Vec<f64> {
+    let mut params = initial_params.to_vec();
+    let mut g = vec![0.0; params.len()];
+    for _ in 0..steps {
+        let gradients = grad_fn(&params);
+        let (next_params, next_g) = adagrad_step(&params, &gradients, &g, lr, 1e-8);
+        params = next_params;
+        g = next_g;
+    }
+    params
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+static (List<double> Params, List<double> G) AdagradStep(
+    List<double> @params, List<double> gradients, List<double> g,
+    double lr = 0.01, double eps = 1e-8)
+{
+    var newG = new List<double>();
+    var newParams = new List<double>();
+    for (int i = 0; i < @params.Count; i++)
+    {
+        newG.Add(g[i] + gradients[i] * gradients[i]); // 勾配の二乗を減衰なしに累積する
+        newParams.Add(@params[i] - lr * gradients[i] / (Math.Sqrt(newG[i]) + eps));
+    }
+    return (newParams, newG);
+}
+
+static List<double> Optimize(
+    List<double> initialParams,
+    Func<List<double>, List<double>> gradFn,
+    double lr = 0.01, int steps = 100)
+{
+    var @params = new List<double>(initialParams);
+    var g = new List<double>();
+    for (int i = 0; i < @params.Count; i++) g.Add(0.0);
+    for (int step = 0; step < steps; step++)
+    {
+        var gradients = gradFn(@params);
+        (@params, g) = AdagradStep(@params, gradients, g, lr);
+    }
+    return @params;
+}
+```

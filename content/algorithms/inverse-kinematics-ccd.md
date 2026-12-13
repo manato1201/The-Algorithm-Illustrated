@@ -139,3 +139,174 @@ function ccdIk(
   return points;
 }
 ```
+
+```cpp
+#include <array>
+#include <cmath>
+#include <vector>
+
+using Vec2 = std::array<double, 2>;
+
+Vec2 subtract(const Vec2& a, const Vec2& b) {
+    return {a[0] - b[0], a[1] - b[1]};
+}
+
+double angle_of(const Vec2& v) {
+    return std::atan2(v[1], v[0]);
+}
+
+Vec2 rotate_point_around(const Vec2& point, const Vec2& pivot, double delta_angle) {
+    Vec2 rel = subtract(point, pivot);
+    double c = std::cos(delta_angle), s = std::sin(delta_angle);
+    Vec2 rotated = {rel[0] * c - rel[1] * s, rel[0] * s + rel[1] * c};
+    return {pivot[0] + rotated[0], pivot[1] + rotated[1]};
+}
+
+double distance(const Vec2& a, const Vec2& b) {
+    return std::hypot(a[0] - b[0], a[1] - b[1]);
+}
+
+// joints[0]が根本、joints.back()がエンドエフェクタ。骨の長さは各関節間の距離として保持される
+std::vector<Vec2> ccd_ik(std::vector<Vec2> points, const Vec2& target,
+                         double tolerance = 0.01, int max_iterations = 20) {
+    const double pi = std::acos(-1.0);
+    int n = static_cast<int>(points.size());
+
+    for (int iter = 0; iter < max_iterations; iter++) {
+        if (distance(points.back(), target) < tolerance) break;
+
+        // エンドエフェクタに近い関節(n-2)から根本(0)へ向かって1つずつ処理する
+        for (int i = n - 2; i >= 0; i--) {
+            Vec2 pivot = points[i];
+            Vec2 to_end_effector = subtract(points.back(), pivot);
+            Vec2 to_target = subtract(target, pivot);
+
+            double angle_diff = angle_of(to_target) - angle_of(to_end_effector);
+            // -pi〜piに正規化
+            angle_diff = std::fmod(angle_diff + pi, 2 * pi);
+            if (angle_diff < 0) angle_diff += 2 * pi;
+            angle_diff -= pi;
+
+            // pivotより先端側(i+1以降)の全関節を、pivotを中心にangle_diffだけ回転させる
+            for (int j = i + 1; j < n; j++) {
+                points[j] = rotate_point_around(points[j], pivot, angle_diff);
+            }
+
+            if (distance(points.back(), target) < tolerance) break;
+        }
+    }
+    return points;
+}
+```
+
+```rust
+type Vec2 = [f64; 2];
+
+fn subtract(a: Vec2, b: Vec2) -> Vec2 {
+    [a[0] - b[0], a[1] - b[1]]
+}
+
+fn angle_of(v: Vec2) -> f64 {
+    v[1].atan2(v[0])
+}
+
+fn rotate_point_around(point: Vec2, pivot: Vec2, delta_angle: f64) -> Vec2 {
+    let rel = subtract(point, pivot);
+    let (c, s) = (delta_angle.cos(), delta_angle.sin());
+    let rotated = [rel[0] * c - rel[1] * s, rel[0] * s + rel[1] * c];
+    [pivot[0] + rotated[0], pivot[1] + rotated[1]]
+}
+
+fn distance(a: Vec2, b: Vec2) -> f64 {
+    (a[0] - b[0]).hypot(a[1] - b[1])
+}
+
+// joints[0]が根本、jointsの末尾がエンドエフェクタ。骨の長さは各関節間の距離として保持される
+fn ccd_ik(joints: &[Vec2], target: Vec2, tolerance: f64, max_iterations: usize) -> Vec<Vec2> {
+    let mut points: Vec<Vec2> = joints.to_vec();
+    let n = points.len();
+
+    for _ in 0..max_iterations {
+        if distance(points[n - 1], target) < tolerance {
+            break;
+        }
+
+        // エンドエフェクタに近い関節(n-2)から根本(0)へ向かって1つずつ処理する
+        for i in (0..n - 1).rev() {
+            let pivot = points[i];
+            let to_end_effector = subtract(points[n - 1], pivot);
+            let to_target = subtract(target, pivot);
+
+            let angle_diff = angle_of(to_target) - angle_of(to_end_effector);
+            // -pi〜piに正規化
+            let angle_diff =
+                (angle_diff + std::f64::consts::PI).rem_euclid(2.0 * std::f64::consts::PI)
+                    - std::f64::consts::PI;
+
+            // pivotより先端側(i+1以降)の全関節を、pivotを中心にangle_diffだけ回転させる
+            for j in i + 1..n {
+                points[j] = rotate_point_around(points[j], pivot, angle_diff);
+            }
+
+            if distance(points[n - 1], target) < tolerance {
+                break;
+            }
+        }
+    }
+    points
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+static double[] Subtract(double[] a, double[] b) => new[] { a[0] - b[0], a[1] - b[1] };
+
+static double AngleOf(double[] v) => Math.Atan2(v[1], v[0]);
+
+static double[] RotatePointAround(double[] point, double[] pivot, double deltaAngle)
+{
+    var rel = Subtract(point, pivot);
+    double c = Math.Cos(deltaAngle), s = Math.Sin(deltaAngle);
+    var rotated = new[] { rel[0] * c - rel[1] * s, rel[0] * s + rel[1] * c };
+    return new[] { pivot[0] + rotated[0], pivot[1] + rotated[1] };
+}
+
+static double Distance(double[] a, double[] b) =>
+    Math.Sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]));
+
+// joints[0]が根本、joints[^1]がエンドエフェクタ。骨の長さは各関節間の距離として保持される
+static List<double[]> CcdIk(List<double[]> joints, double[] target,
+                            double tolerance = 0.01, int maxIterations = 20)
+{
+    var points = new List<double[]>(joints);
+    int n = points.Count;
+
+    for (int iter = 0; iter < maxIterations; iter++)
+    {
+        if (Distance(points[^1], target) < tolerance) break;
+
+        // エンドエフェクタに近い関節(n-2)から根本(0)へ向かって1つずつ処理する
+        for (int i = n - 2; i >= 0; i--)
+        {
+            var pivot = points[i];
+            var toEndEffector = Subtract(points[^1], pivot);
+            var toTarget = Subtract(target, pivot);
+
+            double angleDiff = AngleOf(toTarget) - AngleOf(toEndEffector);
+            // -pi〜piに正規化(C#の%は負の剰余を返すので補正する)
+            angleDiff = (angleDiff + Math.PI) % (2 * Math.PI);
+            if (angleDiff < 0) angleDiff += 2 * Math.PI;
+            angleDiff -= Math.PI;
+
+            // pivotより先端側(i+1以降)の全関節を、pivotを中心にangleDiffだけ回転させる
+            for (int j = i + 1; j < n; j++)
+                points[j] = RotatePointAround(points[j], pivot, angleDiff);
+
+            if (Distance(points[^1], target) < tolerance) break;
+        }
+    }
+    return points;
+}
+```

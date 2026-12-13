@@ -108,3 +108,136 @@ const h = new MinHeap();
 for (const x of [5, 3, 8, 1, 9, 2]) h.push(x);
 console.log([0, 1, 2, 3, 4, 5].map(() => h.pop())); // [1, 2, 3, 5, 8, 9]
 ```
+
+```cpp
+#include <cstddef>
+#include <stdexcept>
+#include <utility>
+#include <vector>
+
+template <typename T>
+class MinHeap {
+public:
+    void push(const T& x) {
+        a_.push_back(x);
+        std::size_t i = a_.size() - 1;
+        while (i > 0 && a_[(i - 1) / 2] > a_[i]) {
+            std::swap(a_[(i - 1) / 2], a_[i]);
+            i = (i - 1) / 2;
+        }
+    }
+
+    T pop() {
+        if (a_.empty()) throw std::out_of_range("空のヒープから取り出せない");
+        T top = a_[0];
+        T last = a_.back();
+        a_.pop_back();
+        if (!a_.empty()) {
+            a_[0] = last;
+            std::size_t i = 0, n = a_.size();
+            while (true) {
+                std::size_t small = i;
+                for (std::size_t c : {2 * i + 1, 2 * i + 2})
+                    if (c < n && a_[c] < a_[small]) small = c;
+                if (small == i) break;
+                std::swap(a_[i], a_[small]);
+                i = small;
+            }
+        }
+        return top;
+    }
+
+private:
+    std::vector<T> a_;
+};
+```
+
+```rust
+struct MinHeap<T> {
+    a: Vec<T>,
+}
+
+impl<T: Ord> MinHeap<T> {
+    fn new() -> Self {
+        MinHeap { a: Vec::new() }
+    }
+
+    fn push(&mut self, x: T) {
+        self.a.push(x);
+        let mut i = self.a.len() - 1;
+        while i > 0 && self.a[(i - 1) / 2] > self.a[i] {
+            self.a.swap((i - 1) / 2, i);
+            i = (i - 1) / 2;
+        }
+    }
+
+    // 空なら None を返す
+    fn pop(&mut self) -> Option<T> {
+        if self.a.is_empty() {
+            return None;
+        }
+        let top = self.a.swap_remove(0);
+        // swap_remove は末尾を先頭へ移すので、あとは沈めるだけ
+        let n = self.a.len();
+        let mut i = 0;
+        loop {
+            let mut small = i;
+            for c in [2 * i + 1, 2 * i + 2] {
+                if c < n && self.a[c] < self.a[small] {
+                    small = c;
+                }
+            }
+            if small == i {
+                break;
+            }
+            self.a.swap(i, small);
+            i = small;
+        }
+        Some(top)
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+class MinHeap
+{
+    private readonly List<int> _a = new();
+
+    public void Push(int x)
+    {
+        _a.Add(x);
+        int i = _a.Count - 1;
+        while (i > 0 && _a[(i - 1) / 2] > _a[i])
+        {
+            (_a[(i - 1) / 2], _a[i]) = (_a[i], _a[(i - 1) / 2]);
+            i = (i - 1) / 2;
+        }
+    }
+
+    public int Pop()
+    {
+        if (_a.Count == 0) throw new InvalidOperationException("空のヒープから取り出せない");
+        int top = _a[0];
+        int last = _a[_a.Count - 1];
+        _a.RemoveAt(_a.Count - 1);
+        if (_a.Count > 0)
+        {
+            _a[0] = last;
+            int i = 0, n = _a.Count;
+            while (true)
+            {
+                int small = i;
+                foreach (int c in new[] { 2 * i + 1, 2 * i + 2 })
+                    if (c < n && _a[c] < _a[small]) small = c;
+                if (small == i) break;
+                (_a[i], _a[small]) = (_a[small], _a[i]);
+                i = small;
+            }
+        }
+        return top;
+    }
+}
+```

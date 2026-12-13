@@ -108,3 +108,138 @@ function paranoidSearch(
   }
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <functional>
+#include <limits>
+#include <vector>
+
+// currentPlayer == 0 のときのみ最大化、それ以外は常に最小化する
+template <typename Node>
+double paranoidSearch(const Node& node, int depth,
+                      const std::function<bool(const Node&)>& isTerminal,
+                      const std::function<std::vector<Node>(const Node&)>& children,
+                      const std::function<double(const Node&)>& evaluate,
+                      int currentPlayer) {  // 0 = 自分, 1..n-1 = 敵陣営とみなす
+    if (depth == 0 || isTerminal(node)) return evaluate(node);
+
+    int nextPlayer = (currentPlayer + 1) % 3;  // 3人ゲームの手番巡回を想定
+    std::vector<Node> childNodes = children(node);
+
+    if (currentPlayer == 0) {
+        double best = -std::numeric_limits<double>::infinity();
+        for (const Node& child : childNodes) {
+            double value =
+                paranoidSearch(child, depth - 1, isTerminal, children, evaluate, nextPlayer);
+            best = std::max(best, value);
+        }
+        return best;
+    }
+    double best = std::numeric_limits<double>::infinity();
+    for (const Node& child : childNodes) {
+        double value =
+            paranoidSearch(child, depth - 1, isTerminal, children, evaluate, nextPlayer);
+        best = std::min(best, value);
+    }
+    return best;
+}
+```
+
+```rust
+// current_player == 0 のときのみ最大化、それ以外は常に最小化する
+fn paranoid_search<Node, T, C, E>(
+    node: &Node,
+    depth: usize,
+    is_terminal: &T,
+    children: &C,
+    evaluate: &E,
+    current_player: usize, // 0 = 自分, 1..n-1 = 敵陣営とみなす
+) -> f64
+where
+    T: Fn(&Node) -> bool,
+    C: Fn(&Node) -> Vec<Node>,
+    E: Fn(&Node) -> f64,
+{
+    if depth == 0 || is_terminal(node) {
+        return evaluate(node);
+    }
+
+    let next_player = (current_player + 1) % 3; // 3人ゲームの手番巡回を想定
+    let child_nodes = children(node);
+
+    if current_player == 0 {
+        let mut best = f64::NEG_INFINITY;
+        for child in &child_nodes {
+            let value = paranoid_search(
+                child,
+                depth - 1,
+                is_terminal,
+                children,
+                evaluate,
+                next_player,
+            );
+            best = best.max(value);
+        }
+        best
+    } else {
+        let mut best = f64::INFINITY;
+        for child in &child_nodes {
+            let value = paranoid_search(
+                child,
+                depth - 1,
+                is_terminal,
+                children,
+                evaluate,
+                next_player,
+            );
+            best = best.min(value);
+        }
+        best
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+static class ParanoidSearch
+{
+    // currentPlayer == 0 のときのみ最大化、それ以外は常に最小化する
+    public static double Search<Node>(
+        Node node,
+        int depth,
+        Func<Node, bool> isTerminal,
+        Func<Node, List<Node>> children,
+        Func<Node, double> evaluate,
+        int currentPlayer) // 0 = 自分, 1..n-1 = 敵陣営とみなす
+    {
+        if (depth == 0 || isTerminal(node)) return evaluate(node);
+
+        int nextPlayer = (currentPlayer + 1) % 3; // 3人ゲームの手番巡回を想定
+        List<Node> childNodes = children(node);
+
+        if (currentPlayer == 0)
+        {
+            double best = double.NegativeInfinity;
+            foreach (Node child in childNodes)
+            {
+                double value = Search(child, depth - 1, isTerminal, children, evaluate, nextPlayer);
+                best = Math.Max(best, value);
+            }
+            return best;
+        }
+        else
+        {
+            double best = double.PositiveInfinity;
+            foreach (Node child in childNodes)
+            {
+                double value = Search(child, depth - 1, isTerminal, children, evaluate, nextPlayer);
+                best = Math.Min(best, value);
+            }
+            return best;
+        }
+    }
+}
+```

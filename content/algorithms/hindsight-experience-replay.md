@@ -182,3 +182,300 @@ const episode: Array<{ state: [number, number]; action: number; nextState: [numb
 const buffer = new HindsightReplayBuffer(100000, 2);
 buffer.storeEpisode(episode, [5, 5]);
 ```
+
+```cpp
+#include <algorithm>
+#include <cstdint>
+#include <deque>
+#include <utility>
+#include <vector>
+
+// 固定シードで再現できる小さな乱数(線形合同法)
+struct SimpleRng {
+    uint32_t state;
+    explicit SimpleRng(uint32_t seed = 0) : state(seed ? seed : 1) {}
+    double uniform() {
+        state = state * 1664525u + 1013904223u;
+        return state / 4294967296.0;
+    }
+    int randrange(int n) { return static_cast<int>(uniform() * n); }
+};
+
+using Cell = std::pair<int, int>;
+
+struct Transition {
+    Cell state;
+    int action;
+    Cell next_state;
+    Cell goal;
+    double reward;
+    bool done;
+};
+
+struct EpisodeStep {
+    Cell state;
+    int action;
+    Cell next_state;
+};
+
+// 目標に到達していれば0、していなければ-1という疎な報酬
+double compute_reward(Cell achieved_state, Cell goal) {
+    return achieved_state == goal ? 0.0 : -1.0;
+}
+
+class HindsightReplayBuffer {
+public:
+    explicit HindsightReplayBuffer(int capacity = 100000, int k_future = 4, uint32_t seed = 0)
+        : capacity_(capacity), k_future_(k_future), rng_(seed) {}
+    // episode: (state, action, next_state) の1エピソード分の遷移列
+    void store_episode(const std::vector<EpisodeStep>& episode, Cell original_goal) {
+        int n = static_cast<int>(episode.size());
+        for (int t = 0; t < n; t++) {
+            const auto& [s, a, s_next] = episode[t];
+            // 1. 元の目標のままの通常の経験を追加
+            double r = compute_reward(s_next, original_goal);
+            push({s, a, s_next, original_goal, r, r == 0.0});
+            // 2. hindsight再ラベリング(future戦略): tより後の時刻からk個サンプルし、
+            //    その時刻の到達状態を「最初から目標だったこと」にする
+            std::vector<int> future;
+            for (int i = t + 1; i < n; i++) future.push_back(i);
+            int take = std::min(k_future_, static_cast<int>(future.size()));
+            for (int i = 0; i < take; i++) {  // 重複なしで選ぶ
+                int j = i + rng_.randrange(static_cast<int>(future.size()) - i);
+                std::swap(future[i], future[j]);
+                Cell new_goal = episode[future[i]].next_state;
+                double r_relabel = compute_reward(s_next, new_goal);
+                push({s, a, s_next, new_goal, r_relabel, r_relabel == 0.0});
+            }
+        }
+    }
+    std::vector<Transition> sample(int batch_size) {  // 重複なしで選ぶ
+        int take = std::min(batch_size, size());
+        std::vector<int> idx(size());
+        for (int i = 0; i < size(); i++) idx[i] = i;
+        std::vector<Transition> batch;
+        for (int i = 0; i < take; i++) {
+            int j = i + rng_.randrange(size() - i);
+            std::swap(idx[i], idx[j]);
+            batch.push_back(buffer_[idx[i]]);
+        }
+        return batch;
+    }
+    int size() const { return static_cast<int>(buffer_.size()); }
+    const std::deque<Transition>& transitions() const { return buffer_; }
+private:
+    void push(const Transition& t) {
+        buffer_.push_back(t);
+        if (size() > capacity_) buffer_.pop_front();
+    }
+    int capacity_;
+    int k_future_;  // 1遷移あたり追加する再ラベリング経験の数
+    SimpleRng rng_;
+    std::deque<Transition> buffer_;
+};
+```
+
+```rust
+use std::collections::VecDeque;
+
+// 固定シードで再現できる小さな乱数(線形合同法)
+struct SimpleRng {
+    state: u32,
+}
+impl SimpleRng {
+    fn new(seed: u32) -> Self {
+        SimpleRng { state: if seed == 0 { 1 } else { seed } }
+    }
+    fn uniform(&mut self) -> f64 {
+        self.state = self.state.wrapping_mul(1664525).wrapping_add(1013904223);
+        self.state as f64 / 4294967296.0
+    }
+    fn randrange(&mut self, n: usize) -> usize {
+        (self.uniform() * n as f64) as usize
+    }
+}
+
+type Cell = (i32, i32);
+
+#[derive(Clone)]
+struct Transition {
+    state: Cell,
+    action: i32,
+    next_state: Cell,
+    goal: Cell,
+    reward: f64,
+    done: bool,
+}
+
+struct EpisodeStep {
+    state: Cell,
+    action: i32,
+    next_state: Cell,
+}
+
+// 目標に到達していれば0、していなければ-1という疎な報酬
+fn compute_reward(achieved_state: Cell, goal: Cell) -> f64 {
+    if achieved_state == goal { 0.0 } else { -1.0 }
+}
+
+struct HindsightReplayBuffer {
+    capacity: usize,
+    k_future: usize, // 1遷移あたり追加する再ラベリング経験の数
+    rng: SimpleRng,
+    buffer: VecDeque<Transition>,
+}
+impl HindsightReplayBuffer {
+    fn new(capacity: usize, k_future: usize, seed: u32) -> Self {
+        HindsightReplayBuffer { capacity, k_future, rng: SimpleRng::new(seed), buffer: VecDeque::new() }
+    }
+    fn push(&mut self, t: Transition) {
+        self.buffer.push_back(t);
+        if self.buffer.len() > self.capacity {
+            self.buffer.pop_front();
+        }
+    }
+    // episode: (state, action, next_state) の1エピソード分の遷移列
+    fn store_episode(&mut self, episode: &[EpisodeStep], original_goal: Cell) {
+        let n = episode.len();
+        for t in 0..n {
+            let (s, a, s_next) = (episode[t].state, episode[t].action, episode[t].next_state);
+            // 1. 元の目標のままの通常の経験を追加
+            let r = compute_reward(s_next, original_goal);
+            self.push(Transition { state: s, action: a, next_state: s_next,
+                                   goal: original_goal, reward: r, done: r == 0.0 });
+            // 2. hindsight再ラベリング(future戦略): tより後の時刻からk個サンプルし、
+            //    その時刻の到達状態を「最初から目標だったこと」にする
+            let mut future: Vec<usize> = ((t + 1)..n).collect();
+            let take = self.k_future.min(future.len());
+            for i in 0..take {
+                // 重複なしで選ぶ
+                let j = i + self.rng.randrange(future.len() - i);
+                future.swap(i, j);
+                let new_goal = episode[future[i]].next_state;
+                let r_relabel = compute_reward(s_next, new_goal);
+                self.push(Transition { state: s, action: a, next_state: s_next,
+                                       goal: new_goal, reward: r_relabel, done: r_relabel == 0.0 });
+            }
+        }
+    }
+    fn sample(&mut self, batch_size: usize) -> Vec<Transition> {
+        // 重複なしで選ぶ
+        let take = batch_size.min(self.buffer.len());
+        let mut idx: Vec<usize> = (0..self.buffer.len()).collect();
+        let mut batch = Vec::new();
+        for i in 0..take {
+            let j = i + self.rng.randrange(idx.len() - i);
+            idx.swap(i, j);
+            batch.push(self.buffer[idx[i]].clone());
+        }
+        batch
+    }
+    fn len(&self) -> usize {
+        self.buffer.len()
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+// 固定シードで再現できる小さな乱数(線形合同法)
+class SimpleRng
+{
+    private uint _state;
+    public SimpleRng(uint seed = 0) { _state = seed == 0 ? 1 : seed; }
+    public double Uniform()
+    {
+        _state = _state * 1664525u + 1013904223u;
+        return _state / 4294967296.0;
+    }
+    public int RandRange(int n) => (int)(Uniform() * n);
+}
+
+class Transition
+{
+    public (int, int) State;
+    public int Action;
+    public (int, int) NextState;
+    public (int, int) Goal;
+    public double Reward;
+    public bool Done;
+}
+
+class EpisodeStep
+{
+    public (int, int) State;
+    public int Action;
+    public (int, int) NextState;
+}
+
+static class HerReward
+{
+    // 目標に到達していれば0、していなければ-1という疎な報酬
+    public static double ComputeReward((int, int) achievedState, (int, int) goal) =>
+        achievedState == goal ? 0.0 : -1.0;
+}
+
+class HindsightReplayBuffer
+{
+    private readonly int _capacity;
+    private readonly int _kFuture; // 1遷移あたり追加する再ラベリング経験の数
+    private readonly SimpleRng _rng;
+    private readonly Queue<Transition> _buffer = new();
+    public IReadOnlyCollection<Transition> Transitions => _buffer;
+    public HindsightReplayBuffer(int capacity = 100000, int kFuture = 4, uint seed = 0)
+    {
+        _capacity = capacity;
+        _kFuture = kFuture;
+        _rng = new SimpleRng(seed);
+    }
+    private void Push(Transition t)
+    {
+        _buffer.Enqueue(t);
+        if (_buffer.Count > _capacity) _buffer.Dequeue();
+    }
+    // episode: (State, Action, NextState) の1エピソード分の遷移列
+    public void StoreEpisode(List<EpisodeStep> episode, (int, int) originalGoal)
+    {
+        int n = episode.Count;
+        for (int t = 0; t < n; t++)
+        {
+            var (s, a, sNext) = (episode[t].State, episode[t].Action, episode[t].NextState);
+            // 1. 元の目標のままの通常の経験を追加
+            double r = HerReward.ComputeReward(sNext, originalGoal);
+            Push(new Transition { State = s, Action = a, NextState = sNext,
+                                  Goal = originalGoal, Reward = r, Done = r == 0.0 });
+            // 2. hindsight再ラベリング(future戦略): tより後の時刻からk個サンプルし、
+            //    その時刻の到達状態を「最初から目標だったこと」にする
+            var future = Enumerable.Range(t + 1, n - t - 1).ToArray();
+            int take = Math.Min(_kFuture, future.Length);
+            for (int i = 0; i < take; i++) // 重複なしで選ぶ
+            {
+                int j = i + _rng.RandRange(future.Length - i);
+                (future[i], future[j]) = (future[j], future[i]);
+                var newGoal = episode[future[i]].NextState;
+                double rRelabel = HerReward.ComputeReward(sNext, newGoal);
+                Push(new Transition { State = s, Action = a, NextState = sNext,
+                                      Goal = newGoal, Reward = rRelabel, Done = rRelabel == 0.0 });
+            }
+        }
+    }
+    public List<Transition> Sample(int batchSize) // 重複なしで選ぶ
+    {
+        var items = _buffer.ToArray();
+        var idx = Enumerable.Range(0, items.Length).ToArray();
+        var batch = new List<Transition>();
+        int take = Math.Min(batchSize, items.Length);
+        for (int i = 0; i < take; i++)
+        {
+            int j = i + _rng.RandRange(idx.Length - i);
+            (idx[i], idx[j]) = (idx[j], idx[i]);
+            batch.Add(items[idx[i]]);
+        }
+        return batch;
+    }
+    public int Count => _buffer.Count;
+}
+```

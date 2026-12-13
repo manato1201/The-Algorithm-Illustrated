@@ -117,3 +117,160 @@ function idaStar(
   }
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <limits>
+#include <optional>
+#include <string>
+#include <unordered_map>
+#include <utility>
+#include <vector>
+
+std::optional<std::vector<std::string>> idaStar(
+    const std::unordered_map<std::string, std::vector<std::pair<std::string, double>>>& graph,
+    const std::string& start, const std::string& goal,
+    const std::function<double(const std::string&)>& heuristic) {
+    const double inf = std::numeric_limits<double>::infinity();
+    double fLimit = heuristic(start);
+
+    // 戻り値は「経路(無ければnullopt)」と「次回しきい値候補」の組
+    std::function<std::pair<std::optional<std::vector<std::string>>, double>(
+        std::vector<std::string>&, double, double)>
+        search = [&](std::vector<std::string>& path, double g, double limit)
+        -> std::pair<std::optional<std::vector<std::string>>, double> {
+        const std::string node = path.back();
+        double f = g + heuristic(node);
+        if (f > limit) return {std::nullopt, f};  // 打ち切り。超えたf値を返す
+        if (node == goal) return {path, f};
+
+        double minOver = inf;
+        auto it = graph.find(node);
+        if (it != graph.end()) {
+            for (const auto& [neighbor, cost] : it->second) {
+                if (std::find(path.begin(), path.end(), neighbor) != path.end())
+                    continue;  // 経路上の重複だけは避ける
+                path.push_back(neighbor);
+                auto [result, nextF] = search(path, g + cost, limit);
+                if (result) return {result, nextF};
+                minOver = std::min(minOver, nextF);
+                path.pop_back();
+            }
+        }
+        return {std::nullopt, minOver};
+    };
+
+    while (true) {
+        std::vector<std::string> path = {start};
+        auto [result, nextLimit] = search(path, 0.0, fLimit);
+        if (result) return result;
+        if (nextLimit == inf) return std::nullopt;  // これ以上探索すべきノードがない
+        fLimit = nextLimit;
+    }
+}
+```
+
+```rust
+use std::collections::HashMap;
+
+fn ida_star(
+    graph: &HashMap<String, Vec<(String, f64)>>,
+    start: &str,
+    goal: &str,
+    heuristic: &dyn Fn(&str) -> f64,
+) -> Option<Vec<String>> {
+    // 戻り値は「経路」と「次回しきい値候補」の組
+    fn search(
+        graph: &HashMap<String, Vec<(String, f64)>>,
+        path: &mut Vec<String>,
+        g: f64,
+        limit: f64,
+        goal: &str,
+        heuristic: &dyn Fn(&str) -> f64,
+    ) -> (Option<Vec<String>>, f64) {
+        let node = path.last().unwrap().clone();
+        let f = g + heuristic(&node);
+        if f > limit {
+            return (None, f); // 打ち切り。超えたf値を次のしきい値候補として返す
+        }
+        if node == goal {
+            return (Some(path.clone()), f);
+        }
+        let mut min_over = f64::INFINITY;
+        if let Some(neighbors) = graph.get(&node) {
+            for (neighbor, cost) in neighbors {
+                if path.contains(neighbor) {
+                    continue; // 経路上の重複だけは避ける
+                }
+                path.push(neighbor.clone());
+                let (result, next_f) = search(graph, path, g + cost, limit, goal, heuristic);
+                if result.is_some() {
+                    return (result, next_f);
+                }
+                min_over = min_over.min(next_f);
+                path.pop();
+            }
+        }
+        (None, min_over)
+    }
+
+    let mut f_limit = heuristic(start);
+    loop {
+        let mut path = vec![start.to_string()];
+        let (result, next_limit) = search(graph, &mut path, 0.0, f_limit, goal, heuristic);
+        if result.is_some() {
+            return result;
+        }
+        if next_limit == f64::INFINITY {
+            return None; // これ以上探索すべきノードがない
+        }
+        f_limit = next_limit;
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+static List<string>? IdaStar(
+    Dictionary<string, List<(string to, double cost)>> graph,
+    string start, string goal, Func<string, double> heuristic)
+{
+    double fLimit = heuristic(start);
+
+    // 戻り値は「経路」と「次回しきい値候補」の組
+    (List<string>?, double) Search(List<string> path, double g, double limit)
+    {
+        string node = path[^1];
+        double f = g + heuristic(node);
+        if (f > limit) return (null, f); // 打ち切り。超えたf値を返す
+        if (node == goal) return (new List<string>(path), f);
+
+        double minOver = double.PositiveInfinity;
+        if (graph.TryGetValue(node, out var neighbors))
+        {
+            foreach (var (neighbor, cost) in neighbors)
+            {
+                if (path.Contains(neighbor)) continue; // 経路上の重複だけは避ける
+                path.Add(neighbor);
+                var (result, nextF) = Search(path, g + cost, limit);
+                if (result != null) return (result, nextF);
+                minOver = Math.Min(minOver, nextF);
+                path.RemoveAt(path.Count - 1);
+            }
+        }
+        return (null, minOver);
+    }
+
+    while (true)
+    {
+        var (result, nextLimit) = Search(new List<string> { start }, 0.0, fLimit);
+        if (result != null) return result;
+        if (nextLimit == double.PositiveInfinity) return null; // 探索すべきノードがない
+        fLimit = nextLimit;
+    }
+}
+```

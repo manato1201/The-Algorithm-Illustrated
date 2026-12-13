@@ -110,3 +110,116 @@ class TDLambdaAgent {
   }
 }
 ```
+
+```cpp
+#include <vector>
+
+struct TDLambdaAgent {
+    std::vector<double> v;
+    double alpha, gamma, lam;
+
+    explicit TDLambdaAgent(int n_states, double alpha_ = 0.1, double gamma_ = 0.95,
+                           double lam_ = 0.8)
+        : v(n_states, 0.0), e_(n_states, 0.0), alpha(alpha_), gamma(gamma_), lam(lam_) {}
+
+    void start_episode() { e_.assign(v.size(), 0.0); }
+
+    void update(int state, double reward, int next_state, bool done) {
+        double next_v = done ? 0.0 : v[next_state];
+        double td_error = reward + gamma * next_v - v[state];
+
+        // 現在の状態のトレースを増やす(累積型トレース)
+        e_[state] += 1.0;
+
+        // 全状態をTD誤差とトレースの積で更新し、トレースを減衰させる
+        for (size_t s = 0; s < v.size(); s++) {
+            if (e_[s] == 0.0) continue;
+            v[s] += alpha * td_error * e_[s];
+            e_[s] *= gamma * lam;
+        }
+    }
+
+private:
+    std::vector<double> e_;  // 適格度トレース
+};
+```
+
+```rust
+struct TdLambdaAgent {
+    v: Vec<f64>,
+    e: Vec<f64>, // 適格度トレース
+    alpha: f64,
+    gamma: f64,
+    lam: f64,
+}
+
+impl TdLambdaAgent {
+    fn new(n_states: usize) -> Self {
+        TdLambdaAgent {
+            v: vec![0.0; n_states],
+            e: vec![0.0; n_states],
+            alpha: 0.1,
+            gamma: 0.95,
+            lam: 0.8,
+        }
+    }
+
+    fn start_episode(&mut self) {
+        self.e = vec![0.0; self.v.len()];
+    }
+
+    fn update(&mut self, state: usize, reward: f64, next_state: usize, done: bool) {
+        let next_v = if done { 0.0 } else { self.v[next_state] };
+        let td_error = reward + self.gamma * next_v - self.v[state];
+
+        // 現在の状態のトレースを増やす(累積型トレース)
+        self.e[state] += 1.0;
+
+        // 全状態をTD誤差とトレースの積で更新し、トレースを減衰させる
+        for s in 0..self.v.len() {
+            if self.e[s] == 0.0 {
+                continue;
+            }
+            self.v[s] += self.alpha * td_error * self.e[s];
+            self.e[s] *= self.gamma * self.lam;
+        }
+    }
+}
+```
+
+```csharp
+class TDLambdaAgent
+{
+    public double[] V;
+    private double[] _e; // 適格度トレース
+    private readonly double _alpha, _gamma, _lam;
+
+    public TDLambdaAgent(int nStates, double alpha = 0.1, double gamma = 0.95, double lam = 0.8)
+    {
+        V = new double[nStates];
+        _e = new double[nStates];
+        _alpha = alpha;
+        _gamma = gamma;
+        _lam = lam;
+    }
+
+    public void StartEpisode() => _e = new double[V.Length];
+
+    public void Update(int state, double reward, int nextState, bool done)
+    {
+        double nextV = done ? 0.0 : V[nextState];
+        double tdError = reward + _gamma * nextV - V[state];
+
+        // 現在の状態のトレースを増やす(累積型トレース)
+        _e[state] += 1.0;
+
+        // 全状態をTD誤差とトレースの積で更新し、トレースを減衰させる
+        for (int s = 0; s < V.Length; s++)
+        {
+            if (_e[s] == 0.0) continue;
+            V[s] += _alpha * tdError * _e[s];
+            _e[s] *= _gamma * _lam;
+        }
+    }
+}
+```

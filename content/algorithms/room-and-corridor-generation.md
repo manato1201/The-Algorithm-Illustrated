@@ -162,3 +162,247 @@ function minimumSpanningCorridors(rooms: Room[]): Array<[number, number]> {
   return edges;
 }
 ```
+
+```cpp
+#include <cstdint>
+#include <limits>
+#include <utility>
+#include <vector>
+
+// 固定シードで再現できる小さな自前乱数(線形合同法)
+struct SimpleRng {
+    uint32_t state;
+    explicit SimpleRng(uint32_t seed) : state(seed ? seed : 1) {}
+    uint32_t next() { return state = state * 1664525u + 1013904223u; }
+    int randint(int lo, int hi) {  // lo..hi の両端を含む
+        return lo + static_cast<int>(next() % static_cast<uint32_t>(hi - lo + 1));
+    }
+};
+
+struct Room {
+    int x, y, w, h;
+    std::pair<double, double> center() const { return {x + w / 2.0, y + h / 2.0}; }
+    bool overlaps(const Room& other, int margin = 1) const {
+        return !(x + w + margin < other.x || other.x + other.w + margin < x ||
+                 y + h + margin < other.y || other.y + other.h + margin < y);
+    }
+};
+
+std::vector<Room> generate_rooms(int map_w, int map_h, int count, uint32_t seed = 0) {
+    SimpleRng rng(seed);
+    std::vector<Room> rooms;
+    int attempts = 0;
+    while (static_cast<int>(rooms.size()) < count && attempts < count * 50) {
+        ++attempts;
+        int w = rng.randint(4, 8), h = rng.randint(4, 8);
+        int x = rng.randint(0, map_w - w - 1), y = rng.randint(0, map_h - h - 1);
+        Room candidate{x, y, w, h};
+        bool hit = false;
+        for (const Room& r : rooms) hit = hit || candidate.overlaps(r);
+        if (!hit) rooms.push_back(candidate);
+    }
+    return rooms;
+}
+
+// 部屋の中心間の距離を重みとした完全グラフにプリム法を適用し、
+// 通路として結ぶ辺(部屋indexペア)を返す
+std::vector<std::pair<int, int>> minimum_spanning_corridors(const std::vector<Room>& rooms) {
+    int n = static_cast<int>(rooms.size());
+    if (n <= 1) return {};
+    std::vector<bool> in_tree(n, false);
+    in_tree[0] = true;
+    std::vector<std::pair<int, int>> edges;
+    for (int step = 0; step < n - 1; ++step) {
+        double best_dist = std::numeric_limits<double>::infinity();
+        std::pair<int, int> best_pair{-1, -1};
+        for (int i = 0; i < n; ++i) {
+            if (!in_tree[i]) continue;
+            for (int j = 0; j < n; ++j) {
+                if (in_tree[j]) continue;
+                auto ci = rooms[i].center(), cj = rooms[j].center();
+                double dx = ci.first - cj.first, dy = ci.second - cj.second;
+                double dist = dx * dx + dy * dy;
+                if (dist < best_dist) { best_dist = dist; best_pair = {i, j}; }
+            }
+        }
+        in_tree[best_pair.second] = true;
+        edges.push_back(best_pair);
+    }
+    return edges;
+}
+```
+
+```rust
+// 固定シードで再現できる小さな自前乱数(線形合同法)
+struct SimpleRng {
+    state: u32,
+}
+
+impl SimpleRng {
+    fn new(seed: u32) -> Self {
+        SimpleRng { state: if seed == 0 { 1 } else { seed } }
+    }
+    fn next(&mut self) -> u32 {
+        self.state = self.state.wrapping_mul(1664525).wrapping_add(1013904223);
+        self.state
+    }
+    fn randint(&mut self, lo: i32, hi: i32) -> i32 {
+        // lo..hi の両端を含む
+        lo + (self.next() % (hi - lo + 1) as u32) as i32
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Room {
+    x: i32,
+    y: i32,
+    w: i32,
+    h: i32,
+}
+
+impl Room {
+    fn center(&self) -> (f64, f64) {
+        (self.x as f64 + self.w as f64 / 2.0, self.y as f64 + self.h as f64 / 2.0)
+    }
+    fn overlaps(&self, other: &Room, margin: i32) -> bool {
+        !(self.x + self.w + margin < other.x
+            || other.x + other.w + margin < self.x
+            || self.y + self.h + margin < other.y
+            || other.y + other.h + margin < self.y)
+    }
+}
+
+fn generate_rooms(map_w: i32, map_h: i32, count: usize, seed: u32) -> Vec<Room> {
+    let mut rng = SimpleRng::new(seed);
+    let mut rooms: Vec<Room> = Vec::new();
+    let mut attempts = 0;
+    while rooms.len() < count && attempts < count * 50 {
+        attempts += 1;
+        let w = rng.randint(4, 8);
+        let h = rng.randint(4, 8);
+        let x = rng.randint(0, map_w - w - 1);
+        let y = rng.randint(0, map_h - h - 1);
+        let candidate = Room { x, y, w, h };
+        if !rooms.iter().any(|r| candidate.overlaps(r, 1)) {
+            rooms.push(candidate);
+        }
+    }
+    rooms
+}
+
+// 部屋の中心間の距離を重みとした完全グラフにプリム法を適用し、
+// 通路として結ぶ辺(部屋indexペア)を返す
+fn minimum_spanning_corridors(rooms: &[Room]) -> Vec<(usize, usize)> {
+    let n = rooms.len();
+    if n <= 1 {
+        return Vec::new();
+    }
+    let mut in_tree = vec![false; n];
+    in_tree[0] = true;
+    let mut edges = Vec::new();
+    for _ in 0..n - 1 {
+        let mut best_dist = f64::INFINITY;
+        let mut best_pair = (0, 0);
+        for i in 0..n {
+            if !in_tree[i] {
+                continue;
+            }
+            for j in 0..n {
+                if in_tree[j] {
+                    continue;
+                }
+                let ci = rooms[i].center();
+                let cj = rooms[j].center();
+                let dist = (ci.0 - cj.0).powi(2) + (ci.1 - cj.1).powi(2);
+                if dist < best_dist {
+                    best_dist = dist;
+                    best_pair = (i, j);
+                }
+            }
+        }
+        in_tree[best_pair.1] = true;
+        edges.push(best_pair);
+    }
+    edges
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+static class RoomAndCorridorGeneration
+{
+    // 固定シードで再現できる小さな自前乱数(線形合同法)
+    public class SimpleRng
+    {
+        private uint _state;
+        public SimpleRng(uint seed) { _state = seed == 0 ? 1u : seed; }
+        public uint Next() { return _state = _state * 1664525u + 1013904223u; }
+        public int Randint(int lo, int hi) // lo..hi の両端を含む
+        {
+            return lo + (int)(Next() % (uint)(hi - lo + 1));
+        }
+    }
+
+    public struct Room
+    {
+        public int X, Y, W, H;
+        public Room(int x, int y, int w, int h) { X = x; Y = y; W = w; H = h; }
+        public (double, double) Center() => (X + W / 2.0, Y + H / 2.0);
+        public bool Overlaps(Room other, int margin = 1)
+        {
+            return !(X + W + margin < other.X || other.X + other.W + margin < X
+                     || Y + H + margin < other.Y || other.Y + other.H + margin < Y);
+        }
+    }
+
+    public static List<Room> GenerateRooms(int mapW, int mapH, int count, uint seed = 0)
+    {
+        var rng = new SimpleRng(seed);
+        var rooms = new List<Room>();
+        int attempts = 0;
+        while (rooms.Count < count && attempts < count * 50)
+        {
+            attempts++;
+            int w = rng.Randint(4, 8), h = rng.Randint(4, 8);
+            int x = rng.Randint(0, mapW - w - 1), y = rng.Randint(0, mapH - h - 1);
+            var candidate = new Room(x, y, w, h);
+            if (!rooms.Exists(r => candidate.Overlaps(r))) rooms.Add(candidate);
+        }
+        return rooms;
+    }
+
+    // 部屋の中心間の距離を重みとした完全グラフにプリム法を適用し、
+    // 通路として結ぶ辺(部屋indexペア)を返す
+    public static List<(int, int)> MinimumSpanningCorridors(List<Room> rooms)
+    {
+        int n = rooms.Count;
+        var edges = new List<(int, int)>();
+        if (n <= 1) return edges;
+        var inTree = new bool[n];
+        inTree[0] = true;
+        for (int step = 0; step < n - 1; step++)
+        {
+            double bestDist = double.PositiveInfinity;
+            var bestPair = (-1, -1);
+            for (int i = 0; i < n; i++)
+            {
+                if (!inTree[i]) continue;
+                for (int j = 0; j < n; j++)
+                {
+                    if (inTree[j]) continue;
+                    var ci = rooms[i].Center();
+                    var cj = rooms[j].Center();
+                    double dx = ci.Item1 - cj.Item1, dy = ci.Item2 - cj.Item2;
+                    double dist = dx * dx + dy * dy;
+                    if (dist < bestDist) { bestDist = dist; bestPair = (i, j); }
+                }
+            }
+            inTree[bestPair.Item2] = true;
+            edges.Add(bestPair);
+        }
+        return edges;
+    }
+}
+```

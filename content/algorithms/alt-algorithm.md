@@ -184,3 +184,308 @@ function altSearch(
   return null;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <optional>
+#include <queue>
+#include <string>
+#include <unordered_map>
+#include <unordered_set>
+#include <utility>
+#include <vector>
+
+using Graph = std::unordered_map<std::string, std::vector<std::pair<std::string, double>>>;
+
+std::unordered_map<std::string, double> dijkstraAll(const Graph& graph, const std::string& source) {
+    std::unordered_map<std::string, double> dist{{source, 0.0}};
+    using P = std::pair<double, std::string>;
+    std::priority_queue<P, std::vector<P>, std::greater<P>> pq;
+    pq.push({0.0, source});
+    std::unordered_set<std::string> visited;
+    while (!pq.empty()) {
+        auto [d, u] = pq.top();
+        pq.pop();
+        if (visited.count(u)) continue;
+        visited.insert(u);
+        auto it = graph.find(u);
+        if (it == graph.end()) continue;
+        for (const auto& [v, w] : it->second) {
+            double nd = d + w;
+            auto found = dist.find(v);
+            if (found == dist.end() || nd < found->second) {
+                dist[v] = nd;
+                pq.push({nd, v});
+            }
+        }
+    }
+    return dist;
+}
+
+// 各ランドマークから全頂点への最短距離テーブルを構築する
+std::unordered_map<std::string, std::unordered_map<std::string, double>> buildLandmarkTables(
+    const Graph& graph, const std::vector<std::string>& landmarks) {
+    std::unordered_map<std::string, std::unordered_map<std::string, double>> tables;
+    for (const auto& lm : landmarks) tables[lm] = dijkstraAll(graph, lm);
+    return tables;
+}
+
+double altHeuristic(
+    const std::unordered_map<std::string, std::unordered_map<std::string, double>>& landmarkTables,
+    const std::string& v, const std::string& goal) {
+    double best = 0.0;
+    for (const auto& [lm, table] : landmarkTables) {
+        auto dv = table.find(v), dg = table.find(goal);
+        if (dv != table.end() && dg != table.end())
+            best = std::max(best, std::abs(dv->second - dg->second));
+    }
+    return best;
+}
+
+std::optional<std::vector<std::string>> altSearch(
+    const Graph& graph, const std::string& start, const std::string& goal,
+    const std::unordered_map<std::string, std::unordered_map<std::string, double>>& landmarkTables) {
+    std::unordered_map<std::string, double> gScore{{start, 0.0}};
+    std::unordered_map<std::string, std::string> cameFrom;
+    using P = std::pair<double, std::string>;
+    std::priority_queue<P, std::vector<P>, std::greater<P>> open;
+    open.push({altHeuristic(landmarkTables, start, goal), start});
+    std::unordered_set<std::string> visited;
+    while (!open.empty()) {
+        std::string node = open.top().second;
+        open.pop();
+        if (visited.count(node)) continue;
+        if (node == goal) {
+            std::vector<std::string> path{node};
+            while (cameFrom.count(node)) {
+                node = cameFrom[node];
+                path.push_back(node);
+            }
+            std::reverse(path.begin(), path.end());
+            return path;
+        }
+        visited.insert(node);
+        auto it = graph.find(node);
+        if (it == graph.end()) continue;
+        for (const auto& [neighbor, weight] : it->second) {
+            double tentativeG = gScore[node] + weight;
+            auto found = gScore.find(neighbor);
+            if (found == gScore.end() || tentativeG < found->second) {
+                gScore[neighbor] = tentativeG;
+                cameFrom[neighbor] = node;
+                double h = altHeuristic(landmarkTables, neighbor, goal);
+                open.push({tentativeG + h, neighbor});
+            }
+        }
+    }
+    return std::nullopt;
+}
+```
+
+```rust
+use std::cmp::Ordering;
+use std::collections::{BinaryHeap, HashMap, HashSet};
+
+type Graph = HashMap<String, Vec<(String, f64)>>;
+
+#[derive(PartialEq)]
+struct State { cost: f64, node: String }
+impl Eq for State {}
+impl Ord for State {
+    fn cmp(&self, other: &Self) -> Ordering {
+        // 最小ヒープにするため大小関係を反転させる
+        other.cost.partial_cmp(&self.cost).unwrap_or(Ordering::Equal)
+    }
+}
+impl PartialOrd for State {
+    fn partial_cmp(&self, other: &Self) -> Option<Ordering> { Some(self.cmp(other)) }
+}
+
+fn dijkstra_all(graph: &Graph, source: &str) -> HashMap<String, f64> {
+    let mut dist: HashMap<String, f64> = HashMap::new();
+    dist.insert(source.to_string(), 0.0);
+    let mut pq = BinaryHeap::new();
+    pq.push(State { cost: 0.0, node: source.to_string() });
+    let mut visited: HashSet<String> = HashSet::new();
+    while let Some(State { cost: d, node: u }) = pq.pop() {
+        if visited.contains(&u) {
+            continue;
+        }
+        visited.insert(u.clone());
+        if let Some(neighbors) = graph.get(&u) {
+            for (v, w) in neighbors {
+                let nd = d + w;
+                if nd < *dist.get(v).unwrap_or(&f64::INFINITY) {
+                    dist.insert(v.clone(), nd);
+                    pq.push(State { cost: nd, node: v.clone() });
+                }
+            }
+        }
+    }
+    dist
+}
+
+// 各ランドマークから全頂点への最短距離テーブルを構築する
+fn build_landmark_tables(
+    graph: &Graph,
+    landmarks: &[&str],
+) -> HashMap<String, HashMap<String, f64>> {
+    landmarks
+        .iter()
+        .map(|lm| (lm.to_string(), dijkstra_all(graph, lm)))
+        .collect()
+}
+
+fn alt_heuristic(
+    landmark_tables: &HashMap<String, HashMap<String, f64>>,
+    v: &str,
+    goal: &str,
+) -> f64 {
+    let mut best: f64 = 0.0;
+    for table in landmark_tables.values() {
+        if let (Some(dv), Some(dg)) = (table.get(v), table.get(goal)) {
+            best = best.max((dv - dg).abs());
+        }
+    }
+    best
+}
+
+fn alt_search(
+    graph: &Graph,
+    start: &str,
+    goal: &str,
+    landmark_tables: &HashMap<String, HashMap<String, f64>>,
+) -> Option<Vec<String>> {
+    let mut g_score: HashMap<String, f64> = HashMap::new();
+    g_score.insert(start.to_string(), 0.0);
+    let mut came_from: HashMap<String, String> = HashMap::new();
+    let mut open = BinaryHeap::new();
+    open.push(State {
+        cost: alt_heuristic(landmark_tables, start, goal),
+        node: start.to_string(),
+    });
+    let mut visited: HashSet<String> = HashSet::new();
+    while let Some(State { node, .. }) = open.pop() {
+        if visited.contains(&node) {
+            continue;
+        }
+        if node == goal {
+            let mut path = vec![node.clone()];
+            let mut cur = node;
+            while let Some(prev) = came_from.get(&cur) {
+                cur = prev.clone();
+                path.push(cur.clone());
+            }
+            path.reverse();
+            return Some(path);
+        }
+        visited.insert(node.clone());
+        if let Some(neighbors) = graph.get(&node) {
+            for (neighbor, weight) in neighbors {
+                let tentative_g = g_score[&node] + weight;
+                if tentative_g < *g_score.get(neighbor).unwrap_or(&f64::INFINITY) {
+                    g_score.insert(neighbor.clone(), tentative_g);
+                    came_from.insert(neighbor.clone(), node.clone());
+                    let h = alt_heuristic(landmark_tables, neighbor, goal);
+                    open.push(State { cost: tentative_g + h, node: neighbor.clone() });
+                }
+            }
+        }
+    }
+    None
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+using Graph = System.Collections.Generic.Dictionary<string, System.Collections.Generic.List<(string To, double Weight)>>;
+
+static Dictionary<string, double> DijkstraAll(Graph graph, string source)
+{
+    var dist = new Dictionary<string, double> { [source] = 0.0 };
+    var pq = new PriorityQueue<string, double>();
+    pq.Enqueue(source, 0.0);
+    var visited = new HashSet<string>();
+    while (pq.Count > 0)
+    {
+        pq.TryDequeue(out var u, out var d);
+        if (!visited.Add(u)) continue;
+        if (!graph.TryGetValue(u, out var neighbors)) continue;
+        foreach (var (v, w) in neighbors)
+        {
+            double nd = d + w;
+            if (!dist.TryGetValue(v, out var cur) || nd < cur)
+            {
+                dist[v] = nd;
+                pq.Enqueue(v, nd);
+            }
+        }
+    }
+    return dist;
+}
+
+// 各ランドマークから全頂点への最短距離テーブルを構築する
+static Dictionary<string, Dictionary<string, double>> BuildLandmarkTables(
+    Graph graph, IEnumerable<string> landmarks)
+{
+    var tables = new Dictionary<string, Dictionary<string, double>>();
+    foreach (var lm in landmarks) tables[lm] = DijkstraAll(graph, lm);
+    return tables;
+}
+
+static double AltHeuristic(
+    Dictionary<string, Dictionary<string, double>> landmarkTables, string v, string goal)
+{
+    double best = 0.0;
+    foreach (var table in landmarkTables.Values)
+    {
+        if (table.TryGetValue(v, out var dv) && table.TryGetValue(goal, out var dg))
+            best = Math.Max(best, Math.Abs(dv - dg));
+    }
+    return best;
+}
+
+static List<string>? AltSearch(
+    Graph graph, string start, string goal,
+    Dictionary<string, Dictionary<string, double>> landmarkTables)
+{
+    var gScore = new Dictionary<string, double> { [start] = 0.0 };
+    var cameFrom = new Dictionary<string, string>();
+    var open = new PriorityQueue<string, double>();
+    open.Enqueue(start, AltHeuristic(landmarkTables, start, goal));
+    var visited = new HashSet<string>();
+    while (open.Count > 0)
+    {
+        string node = open.Dequeue();
+        if (visited.Contains(node)) continue;
+        if (node == goal)
+        {
+            var path = new List<string> { node };
+            while (cameFrom.TryGetValue(node, out var prev))
+            {
+                node = prev;
+                path.Add(node);
+            }
+            path.Reverse();
+            return path;
+        }
+        visited.Add(node);
+        if (!graph.TryGetValue(node, out var neighbors)) continue;
+        foreach (var (neighbor, weight) in neighbors)
+        {
+            double tentativeG = gScore[node] + weight;
+            if (!gScore.TryGetValue(neighbor, out var cur) || tentativeG < cur)
+            {
+                gScore[neighbor] = tentativeG;
+                cameFrom[neighbor] = node;
+                double h = AltHeuristic(landmarkTables, neighbor, goal);
+                open.Enqueue(neighbor, tentativeG + h);
+            }
+        }
+    }
+    return null;
+}
+```

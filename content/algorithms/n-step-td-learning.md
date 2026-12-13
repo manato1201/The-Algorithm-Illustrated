@@ -129,3 +129,157 @@ class NStepTDAgent {
   }
 }
 ```
+
+```cpp
+#include <cmath>
+#include <deque>
+#include <utility>
+#include <vector>
+
+class NStepTDAgent {
+public:
+    std::vector<double> v;
+    explicit NStepTDAgent(int n_states, int n = 3, double alpha = 0.1, double gamma = 0.95)
+        : v(n_states, 0.0), n_(n), alpha_(alpha), gamma_(gamma) {}
+    void start_episode(int s0) {
+        buffer_.clear();
+        buffer_.push_back({s0, 0.0});  // 先頭は報酬なしのダミー
+    }
+    void step(double reward, int next_state) {
+        buffer_.push_back({next_state, reward});
+        if (static_cast<int>(buffer_.size()) >= n_ + 1) update(false);
+    }
+    void end_episode() {
+        // 残っている全ての状態を、打ち切りなしで(バッファの終わりまでの実報酬だけで)更新する
+        while (buffer_.size() > 1) {
+            update(true);
+            buffer_.pop_front();
+        }
+    }
+private:
+    void update(bool done) {
+        int s_t = buffer_[0].first;
+        double g = 0.0;
+        // r_{t+1}, r_{t+2}, ... を割引して足す
+        for (size_t i = 1; i < buffer_.size(); i++)
+            g += std::pow(gamma_, static_cast<double>(i - 1)) * buffer_[i].second;
+        if (!done) {
+            int s_last = buffer_.back().first;
+            g += std::pow(gamma_, static_cast<double>(buffer_.size() - 1)) * v[s_last];
+        }
+        v[s_t] += alpha_ * (g - v[s_t]);
+        if (!done) buffer_.pop_front();
+    }
+    int n_;
+    double alpha_;
+    double gamma_;
+    std::deque<std::pair<int, double>> buffer_;  // (state, reward) のペア
+};
+```
+
+```rust
+use std::collections::VecDeque;
+
+struct NStepTdAgent {
+    v: Vec<f64>,
+    n: usize,
+    alpha: f64,
+    gamma: f64,
+    buffer: VecDeque<(usize, f64)>, // (state, reward) のペア
+}
+impl NStepTdAgent {
+    fn new(n_states: usize, n: usize, alpha: f64, gamma: f64) -> Self {
+        NStepTdAgent { v: vec![0.0; n_states], n, alpha, gamma, buffer: VecDeque::new() }
+    }
+    fn start_episode(&mut self, s0: usize) {
+        self.buffer.clear();
+        self.buffer.push_back((s0, 0.0)); // 先頭は報酬なしのダミー
+    }
+    fn step(&mut self, reward: f64, next_state: usize) {
+        self.buffer.push_back((next_state, reward));
+        if self.buffer.len() >= self.n + 1 {
+            self.update(false);
+        }
+    }
+    fn end_episode(&mut self) {
+        // 残っている全ての状態を、打ち切りなしで(バッファの終わりまでの実報酬だけで)更新する
+        while self.buffer.len() > 1 {
+            self.update(true);
+            self.buffer.pop_front();
+        }
+    }
+    fn update(&mut self, done: bool) {
+        let s_t = self.buffer[0].0;
+        let mut g = 0.0;
+        // r_{t+1}, r_{t+2}, ... を割引して足す
+        for i in 1..self.buffer.len() {
+            g += self.gamma.powi((i - 1) as i32) * self.buffer[i].1;
+        }
+        if !done {
+            let s_last = self.buffer.back().unwrap().0;
+            g += self.gamma.powi((self.buffer.len() - 1) as i32) * self.v[s_last];
+        }
+        self.v[s_t] += self.alpha * (g - self.v[s_t]);
+        if !done {
+            self.buffer.pop_front();
+        }
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+class NStepTdAgent
+{
+    public double[] V;
+    private readonly int _n;
+    private readonly double _alpha;
+    private readonly double _gamma;
+    private readonly Queue<(int State, double Reward)> _buffer = new();
+    public NStepTdAgent(int nStates, int n = 3, double alpha = 0.1, double gamma = 0.95)
+    {
+        V = new double[nStates];
+        _n = n;
+        _alpha = alpha;
+        _gamma = gamma;
+    }
+    public void StartEpisode(int s0)
+    {
+        _buffer.Clear();
+        _buffer.Enqueue((s0, 0.0)); // 先頭は報酬なしのダミー
+    }
+    public void Step(double reward, int nextState)
+    {
+        // Queueは先頭参照しかできないため、更新時は配列に写して扱う
+        _buffer.Enqueue((nextState, reward));
+        if (_buffer.Count >= _n + 1) Update(false);
+    }
+    public void EndEpisode()
+    {
+        // 残っている全ての状態を、打ち切りなしで(バッファの終わりまでの実報酬だけで)更新する
+        while (_buffer.Count > 1)
+        {
+            Update(true);
+            _buffer.Dequeue();
+        }
+    }
+    private void Update(bool done)
+    {
+        var states = _buffer.ToArray();
+        int sT = states[0].State;
+        double g = 0.0;
+        // r_{t+1}, r_{t+2}, ... を割引して足す
+        for (int i = 1; i < states.Length; i++)
+            g += Math.Pow(_gamma, i - 1) * states[i].Reward;
+        if (!done)
+        {
+            int sLast = states[^1].State;
+            g += Math.Pow(_gamma, states.Length - 1) * V[sLast];
+        }
+        V[sT] += _alpha * (g - V[sT]);
+        if (!done) _buffer.Dequeue();
+    }
+}
+```

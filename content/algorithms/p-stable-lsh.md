@@ -136,3 +136,263 @@ class PStableLshIndex {
   }
 }
 ```
+
+```cpp
+#include <cmath>
+#include <cstdint>
+#include <map>
+#include <set>
+#include <utility>
+#include <vector>
+
+// 固定シードの小さな乱数(線形合同法+Box-Muller法)で再現できるようにする
+struct Rng {
+    uint32_t state;
+    explicit Rng(uint32_t seed) : state(seed ? seed : 1) {}
+    double next() {
+        state = state * 1664525u + 1013904223u;
+        return state / 4294967296.0;
+    }
+    double gauss() {  // 標準正規分布(2-安定)からサンプリング
+        double u1 = 1.0 - next();  // 0を避ける
+        double u2 = next();
+        return std::sqrt(-2.0 * std::log(u1)) * std::cos(2.0 * std::acos(-1.0) * u2);
+    }
+    double uniform(double lo, double hi) { return lo + next() * (hi - lo); }
+};
+
+using HashFunction = std::pair<std::vector<double>, double>;
+
+std::vector<HashFunction> generate_hash_functions(int dim, int k, double w,
+                                                  uint32_t seed = 0) {
+    Rng rng(seed);
+    std::vector<HashFunction> functions;
+    for (int i = 0; i < k; ++i) {
+        std::vector<double> a(dim);
+        for (double& x : a) x = rng.gauss();
+        functions.push_back({a, rng.uniform(0.0, w)});
+    }
+    return functions;
+}
+
+std::vector<long long> hash_vector(const std::vector<double>& vector,
+                                   const std::vector<HashFunction>& functions, double w) {
+    std::vector<long long> keys;
+    for (const auto& [a, b] : functions) {
+        double projection = 0.0;
+        for (size_t i = 0; i < vector.size(); ++i) projection += vector[i] * a[i];
+        keys.push_back(static_cast<long long>(std::floor((projection + b) / w)));
+    }
+    return keys;
+}
+
+// k本のハッシュ関数(AND)を束ねたテーブルをL個(OR)束ねてL2距離の近似探索を行う
+class PStableLSHIndex {
+public:
+    PStableLSHIndex(int dim, int k = 4, int l_tables = 3, double w = 4.0,
+                    uint32_t seed = 0)
+        : w_(w), tables_(l_tables) {
+        for (int t = 0; t < l_tables; ++t)
+            hash_fns_.push_back(generate_hash_functions(dim, k, w, seed + t));
+    }
+
+    void insert(int idx, const std::vector<double>& vector) {
+        for (size_t t = 0; t < tables_.size(); ++t)
+            tables_[t][hash_vector(vector, hash_fns_[t], w_)].push_back(idx);
+    }
+
+    std::set<int> query_candidates(const std::vector<double>& vector) const {
+        std::set<int> candidates;
+        for (size_t t = 0; t < tables_.size(); ++t) {
+            auto it = tables_[t].find(hash_vector(vector, hash_fns_[t], w_));
+            if (it != tables_[t].end())
+                candidates.insert(it->second.begin(), it->second.end());
+        }
+        return candidates;
+    }
+
+private:
+    double w_;
+    std::vector<std::map<std::vector<long long>, std::vector<int>>> tables_;
+    std::vector<std::vector<HashFunction>> hash_fns_;
+};
+```
+
+```rust
+use std::collections::{BTreeMap, BTreeSet};
+
+// 固定シードの小さな乱数(線形合同法+Box-Muller法)で再現できるようにする
+struct Rng {
+    state: u32,
+}
+
+impl Rng {
+    fn new(seed: u32) -> Self {
+        Rng { state: if seed == 0 { 1 } else { seed } }
+    }
+    fn next(&mut self) -> f64 {
+        self.state = self.state.wrapping_mul(1664525).wrapping_add(1013904223);
+        self.state as f64 / 4294967296.0
+    }
+    fn gauss(&mut self) -> f64 {
+        // 標準正規分布(2-安定)からサンプリング
+        let u1 = 1.0 - self.next(); // 0を避ける
+        let u2 = self.next();
+        (-2.0 * u1.ln()).sqrt() * (2.0 * std::f64::consts::PI * u2).cos()
+    }
+    fn uniform(&mut self, lo: f64, hi: f64) -> f64 {
+        lo + self.next() * (hi - lo)
+    }
+}
+
+type HashFunction = (Vec<f64>, f64);
+
+fn generate_hash_functions(dim: usize, k: usize, w: f64, seed: u32) -> Vec<HashFunction> {
+    let mut rng = Rng::new(seed);
+    (0..k)
+        .map(|_| {
+            let a: Vec<f64> = (0..dim).map(|_| rng.gauss()).collect();
+            (a, rng.uniform(0.0, w))
+        })
+        .collect()
+}
+
+fn hash_vector(vector: &[f64], functions: &[HashFunction], w: f64) -> Vec<i64> {
+    functions
+        .iter()
+        .map(|(a, b)| {
+            let projection: f64 = vector.iter().zip(a).map(|(v, x)| v * x).sum();
+            ((projection + b) / w).floor() as i64
+        })
+        .collect()
+}
+
+// k本のハッシュ関数(AND)を束ねたテーブルをL個(OR)束ねてL2距離の近似探索を行う
+struct PStableLshIndex {
+    w: f64,
+    tables: Vec<BTreeMap<Vec<i64>, Vec<i32>>>,
+    hash_fns: Vec<Vec<HashFunction>>,
+}
+
+impl PStableLshIndex {
+    fn new(dim: usize, k: usize, l_tables: usize, w: f64, seed: u32) -> Self {
+        PStableLshIndex {
+            w,
+            tables: (0..l_tables).map(|_| BTreeMap::new()).collect(),
+            hash_fns: (0..l_tables)
+                .map(|t| generate_hash_functions(dim, k, w, seed + t as u32))
+                .collect(),
+        }
+    }
+
+    fn insert(&mut self, idx: i32, vector: &[f64]) {
+        for t in 0..self.tables.len() {
+            let key = hash_vector(vector, &self.hash_fns[t], self.w);
+            self.tables[t].entry(key).or_default().push(idx);
+        }
+    }
+
+    fn query_candidates(&self, vector: &[f64]) -> BTreeSet<i32> {
+        let mut candidates = BTreeSet::new();
+        for t in 0..self.tables.len() {
+            let key = hash_vector(vector, &self.hash_fns[t], self.w);
+            if let Some(bucket) = self.tables[t].get(&key) {
+                candidates.extend(bucket.iter().copied());
+            }
+        }
+        candidates
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// 固定シードの小さな乱数(線形合同法+Box-Muller法)で再現できるようにする
+class Rng
+{
+    private uint _state;
+    public Rng(uint seed) { _state = seed == 0 ? 1u : seed; }
+    public double Next()
+    {
+        _state = _state * 1664525u + 1013904223u;
+        return _state / 4294967296.0;
+    }
+    public double Gauss() // 標準正規分布(2-安定)からサンプリング
+    {
+        double u1 = 1.0 - Next(); // 0を避ける
+        double u2 = Next();
+        return Math.Sqrt(-2.0 * Math.Log(u1)) * Math.Cos(2.0 * Math.PI * u2);
+    }
+    public double Uniform(double lo, double hi) => lo + Next() * (hi - lo);
+}
+
+// k本のハッシュ関数(AND)を束ねたテーブルをL個(OR)束ねてL2距離の近似探索を行う
+class PStableLshIndex
+{
+    private readonly double _w;
+    private readonly List<Dictionary<string, List<int>>> _tables = new();
+    private readonly List<List<(List<double>, double)>> _hashFns = new();
+
+    public static List<(List<double>, double)> GenerateHashFunctions(
+        int dim, int k, double w, uint seed = 0)
+    {
+        var rng = new Rng(seed);
+        var functions = new List<(List<double>, double)>();
+        for (int i = 0; i < k; i++)
+        {
+            var a = new List<double>();
+            for (int j = 0; j < dim; j++) a.Add(rng.Gauss());
+            functions.Add((a, rng.Uniform(0, w)));
+        }
+        return functions;
+    }
+
+    public static List<long> HashVector(
+        List<double> vector, List<(List<double>, double)> functions, double w)
+    {
+        var keys = new List<long>();
+        foreach (var (a, b) in functions)
+        {
+            double projection = 0;
+            for (int i = 0; i < vector.Count; i++) projection += vector[i] * a[i];
+            keys.Add((long)Math.Floor((projection + b) / w));
+        }
+        return keys;
+    }
+
+    public PStableLshIndex(int dim, int k = 4, int lTables = 3, double w = 4.0, uint seed = 0)
+    {
+        _w = w;
+        for (int t = 0; t < lTables; t++)
+        {
+            _tables.Add(new Dictionary<string, List<int>>());
+            _hashFns.Add(GenerateHashFunctions(dim, k, w, seed + (uint)t));
+        }
+    }
+
+    public void Insert(int idx, List<double> vector)
+    {
+        for (int t = 0; t < _tables.Count; t++)
+        {
+            string key = string.Join(",", HashVector(vector, _hashFns[t], _w));
+            if (!_tables[t].TryGetValue(key, out var bucket))
+                _tables[t][key] = bucket = new List<int>();
+            bucket.Add(idx);
+        }
+    }
+
+    public HashSet<int> QueryCandidates(List<double> vector)
+    {
+        var candidates = new HashSet<int>();
+        for (int t = 0; t < _tables.Count; t++)
+        {
+            string key = string.Join(",", HashVector(vector, _hashFns[t], _w));
+            if (_tables[t].TryGetValue(key, out var bucket))
+                foreach (int idx in bucket) candidates.Add(idx);
+        }
+        return candidates;
+    }
+}
+```

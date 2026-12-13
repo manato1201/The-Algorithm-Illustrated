@@ -63,3 +63,75 @@ function ndcgAtK(relevances: number[], k: number): number {
   return idealDcg > 0 ? actualDcg / idealDcg : 0;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+double dcg_at_k(const std::vector<double>& relevances, int k) {
+    double score = 0.0;
+    int n = std::max(0, std::min(k, static_cast<int>(relevances.size())));
+    for (int i = 0; i < n; ++i)
+        score += (std::pow(2.0, relevances[i]) - 1.0) / std::log2(i + 2);
+    return score;
+}
+
+// relevancesはランキング順(予測順)に並んだ正解関連度のリスト
+double ndcg_at_k(const std::vector<double>& relevances, int k) {
+    double actual_dcg = dcg_at_k(relevances, k);
+    std::vector<double> ideal = relevances;
+    std::sort(ideal.begin(), ideal.end(), [](double a, double b) { return a > b; });
+    double ideal_dcg = dcg_at_k(ideal, k);
+    return ideal_dcg > 0 ? actual_dcg / ideal_dcg : 0.0;
+}
+```
+
+```rust
+use std::cmp::Ordering;
+
+fn dcg_at_k(relevances: &[f64], k: usize) -> f64 {
+    relevances
+        .iter()
+        .take(k)
+        .enumerate()
+        .map(|(i, rel)| (2f64.powf(*rel) - 1.0) / ((i + 2) as f64).log2())
+        .sum()
+}
+
+// relevancesはランキング順(予測順)に並んだ正解関連度のリスト
+fn ndcg_at_k(relevances: &[f64], k: usize) -> f64 {
+    let actual_dcg = dcg_at_k(relevances, k);
+    let mut ideal: Vec<f64> = relevances.to_vec();
+    ideal.sort_by(|a, b| b.partial_cmp(a).unwrap_or(Ordering::Equal));
+    let ideal_dcg = dcg_at_k(&ideal, k);
+    if ideal_dcg > 0.0 {
+        actual_dcg / ideal_dcg
+    } else {
+        0.0
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+static double DcgAtK(List<double> relevances, int k)
+{
+    double score = 0.0;
+    int n = Math.Max(0, Math.Min(k, relevances.Count));
+    for (int i = 0; i < n; i++)
+        score += (Math.Pow(2, relevances[i]) - 1) / Math.Log2(i + 2);
+    return score;
+}
+
+// relevancesはランキング順(予測順)に並んだ正解関連度のリスト
+static double NdcgAtK(List<double> relevances, int k)
+{
+    double actualDcg = DcgAtK(relevances, k);
+    double idealDcg = DcgAtK(relevances.OrderByDescending(r => r).ToList(), k);
+    return idealDcg > 0 ? actualDcg / idealDcg : 0.0;
+}
+```

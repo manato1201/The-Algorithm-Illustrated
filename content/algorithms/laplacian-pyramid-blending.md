@@ -174,3 +174,226 @@ const imageB = [...Array(8).fill(1.0), ...Array(8).fill(0.0)];
 const mask = [...Array(8).fill(1.0), ...Array(8).fill(0.0)]; // 左半分は画像Aを、右半分は画像Bを使う
 const result = blend(imageA, imageB, mask, 4);
 ```
+
+```cpp
+#include <algorithm>
+#include <vector>
+
+using Row = std::vector<double>;
+
+// 簡易ガウシアン風の1次元平滑化(端はクランプ)
+Row blur(const Row& row) {
+    int n = row.size();
+    const double kernel[3] = {0.25, 0.5, 0.25};
+    Row out(n, 0.0);
+    for (int i = 0; i < n; ++i)
+        for (int k = 0; k < 3; ++k)
+            out[i] += row[std::clamp(i + k - 1, 0, n - 1)] * kernel[k];
+    return out;
+}
+
+Row downsample(const Row& row) {
+    Row out;
+    for (size_t i = 0; i < row.size(); i += 2) out.push_back(row[i]);
+    return out;
+}
+
+// 最近傍拡大してからぼかすことで滑らかに補間する
+Row upsample(const Row& row, int targetLen) {
+    Row out(targetLen);
+    for (int i = 0; i < targetLen; ++i)
+        out[i] = row[std::min(i / 2, static_cast<int>(row.size()) - 1)];
+    return blur(out);
+}
+
+std::vector<Row> gaussianPyramid(const Row& row, int levels) {
+    std::vector<Row> pyramid{row};
+    for (int i = 1; i < levels; ++i)
+        pyramid.push_back(downsample(blur(pyramid.back())));
+    return pyramid;
+}
+
+std::vector<Row> laplacianPyramid(const Row& row, int levels) {
+    auto gpyr = gaussianPyramid(row, levels);
+    std::vector<Row> lpyr;
+    for (int i = 0; i + 1 < levels; ++i) {
+        Row up = upsample(gpyr[i + 1], gpyr[i].size());
+        Row diff(gpyr[i].size());
+        for (size_t j = 0; j < diff.size(); ++j) diff[j] = gpyr[i][j] - up[j];
+        lpyr.push_back(diff);
+    }
+    lpyr.push_back(gpyr.back());  // 最終層は最も粗い低周波成分そのもの
+    return lpyr;
+}
+
+Row reconstruct(const std::vector<Row>& lpyr) {
+    Row cur = lpyr.back();
+    for (int i = static_cast<int>(lpyr.size()) - 2; i >= 0; --i) {
+        Row up = upsample(cur, lpyr[i].size());
+        cur = lpyr[i];
+        for (size_t j = 0; j < cur.size(); ++j) cur[j] += up[j];
+    }
+    return cur;
+}
+
+Row blend(const Row& imageA, const Row& imageB, const Row& mask, int levels) {
+    auto la = laplacianPyramid(imageA, levels);
+    auto lb = laplacianPyramid(imageB, levels);
+    auto gmask = gaussianPyramid(mask, levels);
+    std::vector<Row> blended;
+    for (int i = 0; i < levels; ++i) {
+        Row row(la[i].size());
+        for (size_t j = 0; j < row.size(); ++j)
+            row[j] = gmask[i][j] * la[i][j] + (1 - gmask[i][j]) * lb[i][j];
+        blended.push_back(row);
+    }
+    return reconstruct(blended);
+}
+```
+
+```rust
+// 簡易ガウシアン風の1次元平滑化(端はクランプ)
+fn blur(row: &[f64]) -> Vec<f64> {
+    let n = row.len();
+    let kernel = [0.25, 0.5, 0.25];
+    (0..n)
+        .map(|i| {
+            (0..3)
+                .map(|k| row[(i as i32 + k - 1).clamp(0, n as i32 - 1) as usize] * kernel[k as usize])
+                .sum()
+        })
+        .collect()
+}
+
+fn downsample(row: &[f64]) -> Vec<f64> {
+    row.iter().step_by(2).copied().collect()
+}
+
+// 最近傍拡大してからぼかすことで滑らかに補間する
+fn upsample(row: &[f64], target_len: usize) -> Vec<f64> {
+    let out: Vec<f64> = (0..target_len)
+        .map(|i| row[(i / 2).min(row.len() - 1)])
+        .collect();
+    blur(&out)
+}
+
+fn gaussian_pyramid(row: &[f64], levels: usize) -> Vec<Vec<f64>> {
+    let mut pyramid = vec![row.to_vec()];
+    for _ in 1..levels {
+        let next = downsample(&blur(pyramid.last().unwrap()));
+        pyramid.push(next);
+    }
+    pyramid
+}
+
+fn laplacian_pyramid(row: &[f64], levels: usize) -> Vec<Vec<f64>> {
+    let gpyr = gaussian_pyramid(row, levels);
+    let mut lpyr: Vec<Vec<f64>> = (0..levels - 1)
+        .map(|i| {
+            let up = upsample(&gpyr[i + 1], gpyr[i].len());
+            gpyr[i].iter().zip(&up).map(|(a, b)| a - b).collect()
+        })
+        .collect();
+    lpyr.push(gpyr.last().unwrap().clone()); // 最終層は最も粗い低周波成分そのもの
+    lpyr
+}
+
+fn reconstruct(lpyr: &[Vec<f64>]) -> Vec<f64> {
+    let mut cur = lpyr.last().unwrap().clone();
+    for i in (0..lpyr.len() - 1).rev() {
+        let up = upsample(&cur, lpyr[i].len());
+        cur = lpyr[i].iter().zip(&up).map(|(a, b)| a + b).collect();
+    }
+    cur
+}
+
+fn blend(image_a: &[f64], image_b: &[f64], mask: &[f64], levels: usize) -> Vec<f64> {
+    let la = laplacian_pyramid(image_a, levels);
+    let lb = laplacian_pyramid(image_b, levels);
+    let gmask = gaussian_pyramid(mask, levels);
+    let blended: Vec<Vec<f64>> = (0..levels)
+        .map(|i| {
+            (0..la[i].len())
+                .map(|j| gmask[i][j] * la[i][j] + (1.0 - gmask[i][j]) * lb[i][j])
+                .collect()
+        })
+        .collect();
+    reconstruct(&blended)
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+static class LaplacianPyramidBlending
+{
+    // 簡易ガウシアン風の1次元平滑化(端はクランプ)
+    public static double[] Blur(double[] row)
+    {
+        var kernel = new[] { 0.25, 0.5, 0.25 };
+        var outRow = new double[row.Length];
+        for (int i = 0; i < row.Length; i++)
+            for (int k = 0; k < 3; k++)
+                outRow[i] += row[Math.Clamp(i + k - 1, 0, row.Length - 1)] * kernel[k];
+        return outRow;
+    }
+
+    public static double[] Downsample(double[] row) =>
+        row.Where((_, i) => i % 2 == 0).ToArray();
+
+    // 最近傍拡大してからぼかすことで滑らかに補間する
+    public static double[] Upsample(double[] row, int targetLen)
+    {
+        var outRow = new double[targetLen];
+        for (int i = 0; i < targetLen; i++)
+            outRow[i] = row[Math.Min(i / 2, row.Length - 1)];
+        return Blur(outRow);
+    }
+
+    public static List<double[]> GaussianPyramid(double[] row, int levels)
+    {
+        var pyramid = new List<double[]> { row };
+        for (int i = 1; i < levels; i++)
+            pyramid.Add(Downsample(Blur(pyramid[^1])));
+        return pyramid;
+    }
+
+    public static List<double[]> LaplacianPyramid(double[] row, int levels)
+    {
+        var gpyr = GaussianPyramid(row, levels);
+        var lpyr = new List<double[]>();
+        for (int i = 0; i < levels - 1; i++)
+        {
+            var up = Upsample(gpyr[i + 1], gpyr[i].Length);
+            lpyr.Add(gpyr[i].Select((v, j) => v - up[j]).ToArray());
+        }
+        lpyr.Add(gpyr[^1]); // 最終層は最も粗い低周波成分そのもの
+        return lpyr;
+    }
+
+    public static double[] Reconstruct(List<double[]> lpyr)
+    {
+        var cur = lpyr[^1];
+        for (int i = lpyr.Count - 2; i >= 0; i--)
+        {
+            var up = Upsample(cur, lpyr[i].Length);
+            cur = lpyr[i].Select((v, j) => v + up[j]).ToArray();
+        }
+        return cur;
+    }
+
+    public static double[] Blend(double[] imageA, double[] imageB, double[] mask, int levels)
+    {
+        var la = LaplacianPyramid(imageA, levels);
+        var lb = LaplacianPyramid(imageB, levels);
+        var gmask = GaussianPyramid(mask, levels);
+        var blended = new List<double[]>();
+        for (int i = 0; i < levels; i++)
+            blended.Add(la[i].Select((a, j) =>
+                gmask[i][j] * a + (1 - gmask[i][j]) * lb[i][j]).ToArray());
+        return Reconstruct(blended);
+    }
+}
+```

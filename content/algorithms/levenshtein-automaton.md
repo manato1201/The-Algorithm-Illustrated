@@ -150,3 +150,243 @@ function levenshteinAutomatonSearch(
   return results;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <functional>
+#include <memory>
+#include <string>
+#include <utility>
+#include <vector>
+
+struct TrieNode {
+    // 挿入順を保つため、子は出現順のリストで持つ
+    std::vector<std::pair<char, std::unique_ptr<TrieNode>>> children;
+    bool is_word = false;
+};
+
+std::unique_ptr<TrieNode> build_trie(const std::vector<std::string>& words) {
+    auto root = std::make_unique<TrieNode>();
+    for (const std::string& w : words) {
+        TrieNode* node = root.get();
+        for (char c : w) {
+            auto it = std::find_if(
+                node->children.begin(), node->children.end(),
+                [&](const auto& pair) { return pair.first == c; });
+            if (it == node->children.end()) {
+                node->children.push_back({c, std::make_unique<TrieNode>()});
+                it = node->children.end() - 1;
+            }
+            node = it->second.get();
+        }
+        node->is_word = true;
+    }
+    return root;
+}
+
+std::vector<int> initial_row(int m) {
+    std::vector<int> row(m + 1);
+    for (int i = 0; i <= m; i++) row[i] = i;
+    return row;
+}
+
+std::vector<int> next_row(const std::vector<int>& prev_row,
+                          const std::string& query, char ch) {
+    int m = static_cast<int>(query.size());
+    std::vector<int> row = {prev_row[0] + 1};
+    for (int j = 1; j <= m; j++) {
+        int cost = query[j - 1] == ch ? 0 : 1;
+        row.push_back(std::min({
+            row[j - 1] + 1,        // 挿入
+            prev_row[j] + 1,       // 削除
+            prev_row[j - 1] + cost,  // 置換(または一致)
+        }));
+    }
+    return row;
+}
+
+// レーベンシュタインオートマトンをトライと同時に走査し、
+// queryから編集距離k以内の単語を全て返す
+std::vector<std::string> levenshtein_automaton_search(
+    const std::vector<std::string>& words, const std::string& query, int k) {
+    auto trie = build_trie(words);
+    std::vector<std::string> results;
+    std::vector<int> first_row = initial_row(static_cast<int>(query.size()));
+
+    std::function<void(const TrieNode*, std::string, const std::vector<int>&)>
+        dfs = [&](const TrieNode* node, std::string prefix,
+                  const std::vector<int>& row) {
+            if (*std::min_element(row.begin(), row.end()) > k)
+                return;  // この先、編集距離k以内には絶対に到達できない(枝刈り)
+            if (node->is_word && row.back() <= k) results.push_back(prefix);
+            for (const auto& [c, child] : node->children) {
+                dfs(child.get(), prefix + c, next_row(row, query, c));
+            }
+        };
+
+    dfs(trie.get(), "", first_row);
+    return results;
+}
+```
+
+```rust
+struct TrieNode {
+    // 挿入順を保つため、子は出現順のリストで持つ
+    children: Vec<(char, TrieNode)>,
+    is_word: bool,
+}
+
+impl TrieNode {
+    fn new() -> Self {
+        TrieNode { children: Vec::new(), is_word: false }
+    }
+}
+
+fn build_trie(words: &[&str]) -> TrieNode {
+    fn insert(node: &mut TrieNode, chars: &[char]) {
+        if chars.is_empty() {
+            node.is_word = true;
+            return;
+        }
+        let idx = match node.children.iter().position(|(c, _)| *c == chars[0]) {
+            Some(i) => i,
+            None => {
+                node.children.push((chars[0], TrieNode::new()));
+                node.children.len() - 1
+            }
+        };
+        insert(&mut node.children[idx].1, &chars[1..]);
+    }
+
+    let mut root = TrieNode::new();
+    for w in words {
+        let chars: Vec<char> = w.chars().collect();
+        insert(&mut root, &chars);
+    }
+    root
+}
+
+fn initial_row(m: usize) -> Vec<usize> {
+    (0..=m).collect()
+}
+
+fn next_row(prev_row: &[usize], query: &[char], ch: char) -> Vec<usize> {
+    let mut row = vec![prev_row[0] + 1];
+    for j in 1..=query.len() {
+        let cost = if query[j - 1] == ch { 0 } else { 1 };
+        row.push(
+            (row[j - 1] + 1) // 挿入
+                .min(prev_row[j] + 1) // 削除
+                .min(prev_row[j - 1] + cost), // 置換(または一致)
+        );
+    }
+    row
+}
+
+/// レーベンシュタインオートマトンをトライと同時に走査し、
+/// queryから編集距離k以内の単語を全て返す
+fn levenshtein_automaton_search(words: &[&str], query: &str, k: usize)
+    -> Vec<String>
+{
+    fn dfs(node: &TrieNode, prefix: &mut String, row: &[usize],
+           query: &[char], k: usize, results: &mut Vec<String>) {
+        if row.iter().min().copied().unwrap_or(0) > k {
+            return; // この先、編集距離k以内には絶対に到達できない(枝刈り)
+        }
+        if node.is_word && row[row.len() - 1] <= k {
+            results.push(prefix.clone());
+        }
+        for (c, child) in &node.children {
+            let next = next_row(row, query, *c);
+            prefix.push(*c);
+            dfs(child, prefix, &next, query, k, results);
+            prefix.pop();
+        }
+    }
+
+    let trie = build_trie(words);
+    let query_chars: Vec<char> = query.chars().collect();
+    let first_row = initial_row(query_chars.len());
+    let mut results = Vec::new();
+    dfs(&trie, &mut String::new(), &first_row, &query_chars, k, &mut results);
+    results
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+class TrieNode
+{
+    // 挿入順を保つため、子は出現順のリストで持つ
+    public List<(char C, TrieNode Node)> Children = new();
+    public bool IsWord;
+}
+
+static TrieNode BuildTrie(List<string> words)
+{
+    var root = new TrieNode();
+    foreach (string w in words)
+    {
+        var node = root;
+        foreach (char c in w)
+        {
+            int idx = node.Children.FindIndex(p => p.C == c);
+            if (idx < 0)
+            {
+                node.Children.Add((c, new TrieNode()));
+                idx = node.Children.Count - 1;
+            }
+            node = node.Children[idx].Node;
+        }
+        node.IsWord = true;
+    }
+    return root;
+}
+
+static List<int> InitialRow(int m)
+{
+    return Enumerable.Range(0, m + 1).ToList();
+}
+
+static List<int> NextRow(List<int> prevRow, string query, char ch)
+{
+    int m = query.Length;
+    var row = new List<int> { prevRow[0] + 1 };
+    for (int j = 1; j <= m; j++)
+    {
+        int cost = query[j - 1] == ch ? 0 : 1;
+        row.Add(Math.Min(
+            Math.Min(row[j - 1] + 1, prevRow[j] + 1), // 挿入・削除
+            prevRow[j - 1] + cost)); // 置換(または一致)
+    }
+    return row;
+}
+
+// レーベンシュタインオートマトンをトライと同時に走査し、
+// queryから編集距離k以内の単語を全て返す
+static List<string> LevenshteinAutomatonSearch(
+    List<string> words, string query, int k)
+{
+    var trie = BuildTrie(words);
+    var results = new List<string>();
+    var firstRow = InitialRow(query.Length);
+
+    void Dfs(TrieNode node, string prefix, List<int> row)
+    {
+        if (row.Min() > k)
+            return; // この先、編集距離k以内には絶対に到達できない(枝刈り)
+        if (node.IsWord && row[row.Count - 1] <= k)
+            results.Add(prefix);
+        foreach (var (c, child) in node.Children)
+        {
+            Dfs(child, prefix + c, NextRow(row, query, c));
+        }
+    }
+
+    Dfs(trie, "", firstRow);
+    return results;
+}
+```

@@ -128,3 +128,172 @@ console.log(
   t.get(99),
 ); // [0, 1, 2, 3, 4] undefined
 ```
+
+```cpp
+#include <optional>
+#include <utility>
+#include <vector>
+
+class RobinHoodTable {
+public:
+    explicit RobinHoodTable(int capacity = 16)
+        : cap_(capacity), slots_(capacity) {}
+
+    void put(int key, int value) {
+        int i = home(key);
+        Slot item{key, value, 0, true};
+        while (true) {
+            Slot& cur = slots_[i];
+            if (!cur.occupied) {
+                cur = item;
+                return;
+            }
+            if (cur.key == item.key) {
+                cur.value = item.value;
+                return;
+            }
+            if (cur.dib < item.dib) {  // 現在の要素のほうが恵まれている
+                std::swap(cur, item);  // 奪って、追い出された方を挿入し直す
+            }
+            i = (i + 1) % cap_;
+            ++item.dib;
+        }
+    }
+
+    std::optional<int> get(int key) const {
+        int i = home(key);
+        for (int dib = 0;; ++dib) {
+            const Slot& cur = slots_[i];
+            if (!cur.occupied || cur.dib < dib) return std::nullopt;
+            if (cur.key == key) return cur.value;
+            i = (i + 1) % cap_;
+        }
+    }
+
+private:
+    struct Slot {
+        int key = 0;
+        int value = 0;
+        int dib = 0;  // 本来の位置からの距離
+        bool occupied = false;
+    };
+
+    int home(int key) const { return ((key % cap_) + cap_) % cap_; }
+
+    int cap_;
+    std::vector<Slot> slots_;
+};
+```
+
+```rust
+struct RobinHoodTable {
+    cap: usize,
+    slots: Vec<Option<(i64, i64, usize)>>, // (key, value, dib)
+}
+
+impl RobinHoodTable {
+    fn new(capacity: usize) -> Self {
+        RobinHoodTable { cap: capacity, slots: vec![None; capacity] }
+    }
+
+    fn home(&self, key: i64) -> usize {
+        key.rem_euclid(self.cap as i64) as usize
+    }
+
+    fn put(&mut self, key: i64, value: i64) {
+        let mut i = self.home(key);
+        let mut item = (key, value, 0usize);
+        loop {
+            match self.slots[i] {
+                None => {
+                    self.slots[i] = Some(item);
+                    return;
+                }
+                Some(cur) if cur.0 == item.0 => {
+                    self.slots[i] = Some((item.0, item.1, cur.2));
+                    return;
+                }
+                Some(cur) => {
+                    if cur.2 < item.2 {
+                        // 現在の要素のほうが恵まれている。奪って、追い出された方を挿入し直す
+                        self.slots[i] = Some(item);
+                        item = cur;
+                    }
+                }
+            }
+            i = (i + 1) % self.cap;
+            item.2 += 1;
+        }
+    }
+
+    fn get(&self, key: i64) -> Option<i64> {
+        let mut i = self.home(key);
+        let mut dib = 0;
+        loop {
+            match self.slots[i] {
+                None => return None,
+                Some(cur) if cur.2 < dib => return None,
+                Some(cur) if cur.0 == key => return Some(cur.1),
+                _ => {}
+            }
+            i = (i + 1) % self.cap;
+            dib += 1;
+        }
+    }
+}
+```
+
+```csharp
+class RobinHoodTable
+{
+    private readonly (int Key, int Value, int Dib)?[] _slots;
+    private readonly int _cap;
+
+    public RobinHoodTable(int capacity = 16)
+    {
+        _cap = capacity;
+        _slots = new (int, int, int)?[capacity];
+    }
+
+    private int Home(int key) => ((key % _cap) + _cap) % _cap;
+
+    public void Put(int key, int value)
+    {
+        int i = Home(key);
+        var item = (Key: key, Value: value, Dib: 0);
+        while (true)
+        {
+            var cur = _slots[i];
+            if (cur is null)
+            {
+                _slots[i] = item;
+                return;
+            }
+            if (cur.Value.Key == item.Key)
+            {
+                _slots[i] = (item.Key, item.Value, cur.Value.Dib);
+                return;
+            }
+            if (cur.Value.Dib < item.Dib) // 現在の要素のほうが恵まれている
+            {
+                _slots[i] = item; // 奪って、追い出された方を挿入し直す
+                item = cur.Value;
+            }
+            i = (i + 1) % _cap;
+            item.Dib++;
+        }
+    }
+
+    public int? Get(int key)
+    {
+        int i = Home(key);
+        for (int dib = 0; ; dib++)
+        {
+            var cur = _slots[i];
+            if (cur is null || cur.Value.Dib < dib) return null;
+            if (cur.Value.Key == key) return cur.Value.Value;
+            i = (i + 1) % _cap;
+        }
+    }
+}
+```

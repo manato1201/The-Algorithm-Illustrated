@@ -256,3 +256,335 @@ class SACAgent {
   }
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <utility>
+#include <vector>
+struct TinyLinearNet {
+    std::vector<std::vector<double>> weights;
+    TinyLinearNet(int n_in, int n_out) : weights(n_out, std::vector<double>(n_in, 0.0)) {}
+    std::vector<double> forward(const std::vector<double>& x) const {
+        std::vector<double> out;
+        for (const auto& row : weights) {
+            double sum = 0.0;
+            for (size_t i = 0; i < row.size(); i++) sum += row[i] * x[i];
+            out.push_back(sum);
+        }
+        return out;
+    }
+    TinyLinearNet clone() const {
+        TinyLinearNet c((int)weights[0].size(), (int)weights.size());
+        c.weights = weights;
+        return c;
+    }
+    void soft_update_from(const TinyLinearNet& source, double tau) {
+        for (size_t i = 0; i < weights.size(); i++)
+            for (size_t j = 0; j < weights[i].size(); j++)
+                weights[i][j] = tau * source.weights[i][j] + (1 - tau) * weights[i][j];
+    }
+};
+struct Transition {
+    std::vector<double> s;
+    double a, r;
+    std::vector<double> s_next;
+    bool done;
+};
+// ガウス方策 + 2つのCritic + 自動温度調整を単純化した最小実装(1次元行動を想定)
+struct SACAgent {
+    TinyLinearNet mean_net, log_std_net, critic1, critic2, critic1_target, critic2_target;
+    double log_alpha = 0.0;  // alpha = exp(log_alpha)
+    double gamma, tau, actor_lr, critic_lr, alpha_lr, target_entropy;
+    uint32_t rng_state;  // 固定シードの自前乱数(LCG)で再現できるようにする
+    SACAgent(int state_dim, double gamma_ = 0.99, double tau_ = 0.005,
+             double actor_lr_ = 0.001, double critic_lr_ = 0.001, double alpha_lr_ = 0.001,
+             double target_entropy_ = -1.0, uint32_t seed = 0)
+        : mean_net(state_dim, 1), log_std_net(state_dim, 1),
+          critic1(state_dim + 1, 1), critic2(state_dim + 1, 1),
+          critic1_target(critic1.clone()), critic2_target(critic2.clone()),
+          gamma(gamma_), tau(tau_), actor_lr(actor_lr_), critic_lr(critic_lr_),
+          alpha_lr(alpha_lr_), target_entropy(target_entropy_), rng_state(seed) {}
+    double alpha() const { return std::exp(log_alpha); }
+    double uniform() {
+        rng_state = rng_state * 1664525u + 1013904223u;
+        return rng_state / 4294967296.0;
+    }
+    double gauss() {  // Box-Muller法で標準正規乱数を作る
+        return std::sqrt(-2 * std::log(uniform() + 1e-12)) *
+               std::cos(2 * 3.141592653589793 * uniform());
+    }
+    // 再パラメータ化トリックで行動とlog確率をサンプルする
+    std::pair<double, double> sample_action(const std::vector<double>& state) {
+        double mean = mean_net.forward(state)[0];
+        double log_std = log_std_net.forward(state)[0];
+        double std_dev = std::exp(std::max(std::min(log_std, 2.0), -5.0));
+        double eps = gauss();
+        double action = std::tanh(mean + std_dev * eps);
+        // tanh変換を含むガウス分布のlog確率(ヤコビアン補正込み)
+        double log_prob = -0.5 * (eps * eps + std::log(2 * 3.141592653589793)) - std::log(std_dev);
+        log_prob -= std::log(std::max(1 - action * action, 1e-6));
+        return {action, log_prob};
+    }
+    void update(const std::vector<Transition>& batch) {
+        for (const auto& tr : batch) {
+            auto [a_next, log_pi_next] = sample_action(tr.s_next);
+            std::vector<double> next_feat = tr.s_next;
+            next_feat.push_back(a_next);
+            double min_q_next = std::min(critic1_target.forward(next_feat)[0],
+                                         critic2_target.forward(next_feat)[0]) -
+                                alpha() * log_pi_next;
+            double y = tr.done ? tr.r : tr.r + gamma * min_q_next;
+            std::vector<double> feat = tr.s;
+            feat.push_back(tr.a);
+            for (TinyLinearNet* critic : {&critic1, &critic2}) {
+                double td_error = y - critic->forward(feat)[0];
+                for (size_t i = 0; i < feat.size(); i++)
+                    critic->weights[0][i] += critic_lr * td_error * feat[i];
+            }
+            // Actor更新: min(Q1,Q2) - alpha*log_pi を高める方向へ(数値勾配による簡略化)
+            auto [a_new, log_pi_new] = sample_action(tr.s);
+            std::vector<double> new_feat = tr.s;
+            new_feat.push_back(a_new);
+            double objective = std::min(critic1.forward(new_feat)[0],
+                                        critic2.forward(new_feat)[0]) -
+                               alpha() * log_pi_new;
+            const double h = 1e-3;
+            for (size_t i = 0; i < mean_net.weights[0].size(); i++) {
+                auto perturbed = mean_net.weights;
+                perturbed[0][i] += h;
+                double mean_p = 0.0;
+                for (size_t k = 0; k < tr.s.size(); k++) mean_p += perturbed[0][k] * tr.s[k];
+                std::vector<double> p_feat = tr.s;
+                p_feat.push_back(std::tanh(mean_p));
+                double q_p = std::min(critic1.forward(p_feat)[0], critic2.forward(p_feat)[0]);
+                mean_net.weights[0][i] += actor_lr * (q_p - objective) / h;
+            }
+            // 温度alphaの自動調整
+            log_alpha += alpha_lr * (-(log_pi_new + target_entropy));
+        }
+        critic1_target.soft_update_from(critic1, tau);
+        critic2_target.soft_update_from(critic2, tau);
+    }
+};
+```
+
+```rust
+struct TinyLinearNet { weights: Vec<Vec<f64>> }
+impl TinyLinearNet {
+    fn new(n_in: usize, n_out: usize) -> Self {
+        TinyLinearNet { weights: vec![vec![0.0; n_in]; n_out] }
+    }
+    fn forward(&self, x: &[f64]) -> Vec<f64> {
+        self.weights.iter().map(|row| row.iter().zip(x).map(|(w, xi)| w * xi).sum()).collect()
+    }
+    fn clone_net(&self) -> TinyLinearNet {
+        TinyLinearNet { weights: self.weights.clone() }
+    }
+    fn soft_update_from(&mut self, source: &TinyLinearNet, tau: f64) {
+        for i in 0..self.weights.len() {
+            for j in 0..self.weights[i].len() {
+                self.weights[i][j] = tau * source.weights[i][j] + (1.0 - tau) * self.weights[i][j];
+            }
+        }
+    }
+}
+struct Transition { s: Vec<f64>, a: f64, r: f64, s_next: Vec<f64>, done: bool }
+// ガウス方策 + 2つのCritic + 自動温度調整を単純化した最小実装(1次元行動を想定)
+struct SacAgent {
+    mean_net: TinyLinearNet, log_std_net: TinyLinearNet,
+    critic1: TinyLinearNet, critic2: TinyLinearNet,
+    critic1_target: TinyLinearNet, critic2_target: TinyLinearNet,
+    log_alpha: f64, // alpha = exp(log_alpha)
+    gamma: f64, tau: f64,
+    actor_lr: f64, critic_lr: f64, alpha_lr: f64,
+    target_entropy: f64,
+    rng_state: u32, // 固定シードの自前乱数(LCG)
+}
+impl SacAgent {
+    fn new(state_dim: usize) -> Self {
+        let critic1 = TinyLinearNet::new(state_dim + 1, 1);
+        let critic2 = TinyLinearNet::new(state_dim + 1, 1);
+        SacAgent {
+            mean_net: TinyLinearNet::new(state_dim, 1),
+            log_std_net: TinyLinearNet::new(state_dim, 1),
+            critic1_target: critic1.clone_net(),
+            critic2_target: critic2.clone_net(),
+            critic1, critic2,
+            log_alpha: 0.0, gamma: 0.99, tau: 0.005,
+            actor_lr: 0.001, critic_lr: 0.001, alpha_lr: 0.001,
+            target_entropy: -1.0, rng_state: 0,
+        }
+    }
+    fn alpha(&self) -> f64 { self.log_alpha.exp() }
+    fn uniform(&mut self) -> f64 {
+        self.rng_state = self.rng_state.wrapping_mul(1664525).wrapping_add(1013904223);
+        self.rng_state as f64 / 4294967296.0
+    }
+    fn gauss(&mut self) -> f64 {
+        // Box-Muller法で標準正規乱数を作る
+        (-2.0 * (self.uniform() + 1e-12).ln()).sqrt()
+            * (2.0 * std::f64::consts::PI * self.uniform()).cos()
+    }
+    // 再パラメータ化トリックで行動とlog確率をサンプルする
+    fn sample_action(&mut self, state: &[f64]) -> (f64, f64) {
+        let mean = self.mean_net.forward(state)[0];
+        let log_std = self.log_std_net.forward(state)[0];
+        let std_dev = log_std.min(2.0).max(-5.0).exp();
+        let eps = self.gauss();
+        let action = (mean + std_dev * eps).tanh();
+        // tanh変換を含むガウス分布のlog確率(ヤコビアン補正込み)
+        let mut log_prob = -0.5 * (eps * eps + (2.0 * std::f64::consts::PI).ln()) - std_dev.ln();
+        log_prob -= (1.0 - action * action).max(1e-6).ln();
+        (action, log_prob)
+    }
+    fn update(&mut self, batch: &[Transition]) {
+        for tr in batch {
+            let (a_next, log_pi_next) = self.sample_action(&tr.s_next);
+            let mut next_feat = tr.s_next.clone();
+            next_feat.push(a_next);
+            let min_q_next = self.critic1_target.forward(&next_feat)[0]
+                .min(self.critic2_target.forward(&next_feat)[0]) - self.alpha() * log_pi_next;
+            let y = if tr.done { tr.r } else { tr.r + self.gamma * min_q_next };
+            let mut feat = tr.s.clone();
+            feat.push(tr.a);
+            for critic in [&mut self.critic1, &mut self.critic2] {
+                let td_error = y - critic.forward(&feat)[0];
+                for i in 0..feat.len() {
+                    critic.weights[0][i] += self.critic_lr * td_error * feat[i];
+                }
+            }
+            // Actor更新: min(Q1,Q2) - alpha*log_pi を高める方向へ(数値勾配による簡略化)
+            let (a_new, log_pi_new) = self.sample_action(&tr.s);
+            let mut new_feat = tr.s.clone();
+            new_feat.push(a_new);
+            let objective = self.critic1.forward(&new_feat)[0]
+                .min(self.critic2.forward(&new_feat)[0]) - self.alpha() * log_pi_new;
+            let h = 1e-3;
+            for i in 0..self.mean_net.weights[0].len() {
+                let mut perturbed = self.mean_net.weights.clone();
+                perturbed[0][i] += h;
+                let mean_p: f64 = perturbed[0].iter().zip(&tr.s).map(|(w, xi)| w * xi).sum();
+                let mut p_feat = tr.s.clone();
+                p_feat.push(mean_p.tanh());
+                let q_p = self.critic1.forward(&p_feat)[0].min(self.critic2.forward(&p_feat)[0]);
+                self.mean_net.weights[0][i] += self.actor_lr * (q_p - objective) / h;
+            }
+            // 温度alphaの自動調整
+            self.log_alpha += self.alpha_lr * (-(log_pi_new + self.target_entropy));
+        }
+        let (c1, c2, tau) = (self.critic1.clone_net(), self.critic2.clone_net(), self.tau);
+        self.critic1_target.soft_update_from(&c1, tau);
+        self.critic2_target.soft_update_from(&c2, tau);
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+class TinyLinearNet
+{
+    public double[][] Weights;
+    public TinyLinearNet(int nIn, int nOut)
+    {
+        Weights = Enumerable.Range(0, nOut).Select(_ => new double[nIn]).ToArray();
+    }
+    public double[] Forward(double[] x) =>
+        Weights.Select(row => row.Zip(x, (w, xi) => w * xi).Sum()).ToArray();
+    public TinyLinearNet Clone()
+    {
+        var c = new TinyLinearNet(Weights[0].Length, Weights.Length);
+        c.Weights = Weights.Select(row => (double[])row.Clone()).ToArray();
+        return c;
+    }
+    public void SoftUpdateFrom(TinyLinearNet source, double tau)
+    {
+        for (int i = 0; i < Weights.Length; i++)
+            for (int j = 0; j < Weights[i].Length; j++)
+                Weights[i][j] = tau * source.Weights[i][j] + (1 - tau) * Weights[i][j];
+    }
+}
+// ガウス方策 + 2つのCritic + 自動温度調整を単純化した最小実装(1次元行動を想定)
+class SACAgent
+{
+    public TinyLinearNet MeanNet, LogStdNet, Critic1, Critic2, Critic1Target, Critic2Target;
+    public double LogAlpha = 0.0; // alpha = exp(LogAlpha)
+    private readonly double _gamma, _tau, _actorLr, _criticLr, _alphaLr, _targetEntropy;
+    private uint _rngState; // 固定シードの自前乱数(LCG)で再現できるようにする
+    public SACAgent(int stateDim, double gamma = 0.99, double tau = 0.005,
+        double actorLr = 0.001, double criticLr = 0.001, double alphaLr = 0.001,
+        double targetEntropy = -1.0, uint seed = 0)
+    {
+        MeanNet = new TinyLinearNet(stateDim, 1);
+        LogStdNet = new TinyLinearNet(stateDim, 1);
+        Critic1 = new TinyLinearNet(stateDim + 1, 1);
+        Critic2 = new TinyLinearNet(stateDim + 1, 1);
+        Critic1Target = Critic1.Clone();
+        Critic2Target = Critic2.Clone();
+        _gamma = gamma; _tau = tau; _actorLr = actorLr;
+        _criticLr = criticLr; _alphaLr = alphaLr; _targetEntropy = targetEntropy;
+        _rngState = seed;
+    }
+    public double Alpha => Math.Exp(LogAlpha);
+    private double Uniform()
+    {
+        _rngState = _rngState * 1664525u + 1013904223u;
+        return _rngState / 4294967296.0;
+    }
+    private double Gauss() => // Box-Muller法で標準正規乱数を作る
+        Math.Sqrt(-2 * Math.Log(Uniform() + 1e-12)) * Math.Cos(2 * Math.PI * Uniform());
+    // 再パラメータ化トリックで行動とlog確率をサンプルする
+    public (double action, double logProb) SampleAction(double[] state)
+    {
+        double mean = MeanNet.Forward(state)[0];
+        double logStd = LogStdNet.Forward(state)[0];
+        double std = Math.Exp(Math.Max(Math.Min(logStd, 2.0), -5.0));
+        double eps = Gauss();
+        double action = Math.Tanh(mean + std * eps);
+        // tanh変換を含むガウス分布のlog確率(ヤコビアン補正込み)
+        double logProb = -0.5 * (eps * eps + Math.Log(2 * Math.PI)) - Math.Log(std);
+        logProb -= Math.Log(Math.Max(1 - action * action, 1e-6));
+        return (action, logProb);
+    }
+    public void Update(List<(double[] s, double a, double r, double[] sNext, bool done)> batch)
+    {
+        foreach (var (s, a, r, sNext, done) in batch)
+        {
+            var (aNext, logPiNext) = SampleAction(sNext);
+            double[] nextFeat = sNext.Append(aNext).ToArray();
+            double minQNext = Math.Min(Critic1Target.Forward(nextFeat)[0],
+                                       Critic2Target.Forward(nextFeat)[0]) - Alpha * logPiNext;
+            double y = done ? r : r + _gamma * minQNext;
+            double[] feat = s.Append(a).ToArray();
+            foreach (var critic in new[] { Critic1, Critic2 })
+            {
+                double tdError = y - critic.Forward(feat)[0];
+                for (int i = 0; i < feat.Length; i++)
+                    critic.Weights[0][i] += _criticLr * tdError * feat[i];
+            }
+            // Actor更新: min(Q1,Q2) - alpha*log_pi を高める方向へ(数値勾配による簡略化)
+            var (aNew, logPiNew) = SampleAction(s);
+            double[] newFeat = s.Append(aNew).ToArray();
+            double objective = Math.Min(Critic1.Forward(newFeat)[0],
+                                        Critic2.Forward(newFeat)[0]) - Alpha * logPiNew;
+            const double h = 1e-3;
+            for (int i = 0; i < MeanNet.Weights[0].Length; i++)
+            {
+                double[][] perturbed = MeanNet.Weights.Select(row => (double[])row.Clone()).ToArray();
+                perturbed[0][i] += h;
+                double meanP = perturbed[0].Zip(s, (w, xi) => w * xi).Sum();
+                double[] pFeat = s.Append(Math.Tanh(meanP)).ToArray();
+                double qP = Math.Min(Critic1.Forward(pFeat)[0], Critic2.Forward(pFeat)[0]);
+                MeanNet.Weights[0][i] += _actorLr * (qP - objective) / h;
+            }
+            // 温度alphaの自動調整
+            LogAlpha += _alphaLr * (-(logPiNew + _targetEntropy));
+        }
+        Critic1Target.SoftUpdateFrom(Critic1, _tau);
+        Critic2Target.SoftUpdateFrom(Critic2, _tau);
+    }
+}
+```

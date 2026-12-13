@@ -136,3 +136,185 @@ function blendCascadeEdge(
   return 1 - Math.max(0, distanceToEdge / blendDistance);
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <array>
+#include <cmath>
+#include <functional>
+#include <vector>
+
+using Vec3 = std::array<double, 3>;
+
+// 各カスケードのシャドウマップ。射影と深度参照は呼び出し側が渡す
+struct CascadeShadowMap {
+    std::function<Vec3(Vec3)> light_view_proj;              // (x, y, depth)に射影
+    std::function<double(double, double)> depth_lookup;     // 記録された深度
+};
+
+// 近距離を優先する対数分割と均等な線形分割を混ぜてカスケード境界を決める
+std::vector<double> compute_cascade_splits(double near_, double far_, int cascade_count,
+                                           double lambda_factor = 0.5) {
+    std::vector<double> splits = {near_};
+    for (int i = 1; i <= cascade_count; i++) {
+        double t = static_cast<double>(i) / cascade_count;
+        double log_split = near_ * std::pow(far_ / near_, t);
+        double linear_split = near_ + (far_ - near_) * t;
+        splits.push_back(lambda_factor * log_split + (1 - lambda_factor) * linear_split);
+    }
+    return splits;
+}
+
+// ピクセルのカメラからの距離(ビュー空間深度)から、使用すべきカスケードを判定する
+int select_cascade(double view_space_depth, const std::vector<double>& splits) {
+    for (int i = 0; i + 1 < static_cast<int>(splits.size()); i++) {
+        if (splits[i] <= view_space_depth && view_space_depth < splits[i + 1]) return i;
+    }
+    return static_cast<int>(splits.size()) - 2;  // 遠すぎる場合は最遠カスケードを使う
+}
+
+bool is_in_shadow_cascaded(double view_space_depth, Vec3 world_pos,
+                           const std::vector<double>& splits,
+                           const std::vector<CascadeShadowMap>& cascade_shadow_maps,
+                           double bias = 0.005) {
+    int cascade_index = select_cascade(view_space_depth, splits);
+    const CascadeShadowMap& cascade = cascade_shadow_maps[cascade_index];
+    Vec3 light_space_pos = cascade.light_view_proj(world_pos);
+    double recorded_depth = cascade.depth_lookup(light_space_pos[0], light_space_pos[1]);
+    return light_space_pos[2] > recorded_depth + bias;
+}
+
+// カスケード境界付近での隣接カスケードとのブレンド率(0=完全に現カスケード, 1=完全に次カスケード)を返す
+double blend_cascade_edge(double view_space_depth, const std::vector<double>& splits,
+                          int cascade_index, double blend_distance = 2.0) {
+    double next_split = splits[cascade_index + 1];
+    double distance_to_edge = next_split - view_space_depth;
+    if (distance_to_edge >= blend_distance) return 0.0;
+    return 1.0 - std::max(0.0, distance_to_edge / blend_distance);
+}
+```
+
+```rust
+type Vec3 = [f64; 3];
+
+// 各カスケードのシャドウマップ。射影と深度参照は呼び出し側が渡す
+struct CascadeShadowMap {
+    light_view_proj: Box<dyn Fn(Vec3) -> Vec3>, // (x, y, depth)に射影
+    depth_lookup: Box<dyn Fn(f64, f64) -> f64>, // 記録された深度
+}
+
+// 近距離を優先する対数分割と均等な線形分割を混ぜてカスケード境界を決める
+fn compute_cascade_splits(
+    near: f64,
+    far: f64,
+    cascade_count: usize,
+    lambda_factor: f64,
+) -> Vec<f64> {
+    let mut splits = vec![near];
+    for i in 1..=cascade_count {
+        let t = i as f64 / cascade_count as f64;
+        let log_split = near * (far / near).powf(t);
+        let linear_split = near + (far - near) * t;
+        splits.push(lambda_factor * log_split + (1.0 - lambda_factor) * linear_split);
+    }
+    splits
+}
+
+// ピクセルのカメラからの距離(ビュー空間深度)から、使用すべきカスケードを判定する
+fn select_cascade(view_space_depth: f64, splits: &[f64]) -> usize {
+    for i in 0..splits.len() - 1 {
+        if splits[i] <= view_space_depth && view_space_depth < splits[i + 1] {
+            return i;
+        }
+    }
+    splits.len() - 2 // 遠すぎる場合は最遠カスケードを使う
+}
+
+fn is_in_shadow_cascaded(
+    view_space_depth: f64,
+    world_pos: Vec3,
+    splits: &[f64],
+    cascade_shadow_maps: &[CascadeShadowMap],
+    bias: f64,
+) -> bool {
+    let cascade_index = select_cascade(view_space_depth, splits);
+    let cascade = &cascade_shadow_maps[cascade_index];
+    let light_space_pos = (cascade.light_view_proj)(world_pos);
+    let recorded_depth = (cascade.depth_lookup)(light_space_pos[0], light_space_pos[1]);
+    light_space_pos[2] > recorded_depth + bias
+}
+
+// カスケード境界付近での隣接カスケードとのブレンド率(0=完全に現カスケード, 1=完全に次カスケード)を返す
+fn blend_cascade_edge(
+    view_space_depth: f64,
+    splits: &[f64],
+    cascade_index: usize,
+    blend_distance: f64,
+) -> f64 {
+    let next_split = splits[cascade_index + 1];
+    let distance_to_edge = next_split - view_space_depth;
+    if distance_to_edge >= blend_distance {
+        return 0.0;
+    }
+    1.0 - (distance_to_edge / blend_distance).max(0.0)
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// 各カスケードのシャドウマップ。射影と深度参照は呼び出し側が渡す
+class CascadeShadowMap
+{
+    public Func<(double, double, double), (double, double, double)> LightViewProj = null!;
+    public Func<double, double, double> DepthLookup = null!;
+}
+
+static class CascadedShadowMaps
+{
+    // 近距離を優先する対数分割と均等な線形分割を混ぜてカスケード境界を決める
+    public static List<double> ComputeCascadeSplits(
+        double near, double far, int cascadeCount, double lambdaFactor = 0.5)
+    {
+        var splits = new List<double> { near };
+        for (int i = 1; i <= cascadeCount; i++)
+        {
+            double t = (double)i / cascadeCount;
+            double logSplit = near * Math.Pow(far / near, t);
+            double linearSplit = near + (far - near) * t;
+            splits.Add(lambdaFactor * logSplit + (1 - lambdaFactor) * linearSplit);
+        }
+        return splits;
+    }
+
+    // ピクセルのカメラからの距離(ビュー空間深度)から、使用すべきカスケードを判定する
+    public static int SelectCascade(double viewSpaceDepth, List<double> splits)
+    {
+        for (int i = 0; i + 1 < splits.Count; i++)
+            if (splits[i] <= viewSpaceDepth && viewSpaceDepth < splits[i + 1]) return i;
+        return splits.Count - 2; // 遠すぎる場合は最遠カスケードを使う
+    }
+
+    public static bool IsInShadowCascaded(
+        double viewSpaceDepth, (double, double, double) worldPos, List<double> splits,
+        List<CascadeShadowMap> cascadeShadowMaps, double bias = 0.005)
+    {
+        int cascadeIndex = SelectCascade(viewSpaceDepth, splits);
+        var cascade = cascadeShadowMaps[cascadeIndex];
+        var lightSpacePos = cascade.LightViewProj(worldPos);
+        double recordedDepth = cascade.DepthLookup(lightSpacePos.Item1, lightSpacePos.Item2);
+        return lightSpacePos.Item3 > recordedDepth + bias;
+    }
+
+    // カスケード境界付近での隣接カスケードとのブレンド率(0=完全に現カスケード, 1=完全に次カスケード)を返す
+    public static double BlendCascadeEdge(
+        double viewSpaceDepth, List<double> splits, int cascadeIndex, double blendDistance = 2.0)
+    {
+        double nextSplit = splits[cascadeIndex + 1];
+        double distanceToEdge = nextSplit - viewSpaceDepth;
+        if (distanceToEdge >= blendDistance) return 0.0;
+        return 1.0 - Math.Max(0.0, distanceToEdge / blendDistance);
+    }
+}
+```

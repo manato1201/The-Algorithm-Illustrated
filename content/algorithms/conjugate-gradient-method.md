@@ -118,3 +118,148 @@ const a = [
 const b = [1, 2];
 const x = conjugateGradient(a, b);
 ```
+
+```cpp
+#include <cmath>
+#include <optional>
+#include <vector>
+
+std::vector<double> conjugate_gradient(
+    const std::vector<std::vector<double>>& a, const std::vector<double>& b,
+    const std::optional<std::vector<double>>& x0 = std::nullopt,
+    double tol = 1e-10, std::optional<int> max_iter = std::nullopt) {
+    int n = static_cast<int>(b.size());
+    std::vector<double> x = x0 ? *x0 : std::vector<double>(n, 0.0);
+    int iter_limit = (max_iter && *max_iter != 0) ? *max_iter : n;
+
+    auto matvec = [&](const std::vector<double>& v) {
+        std::vector<double> result(n, 0.0);
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < n; j++) result[i] += a[i][j] * v[j];
+        return result;
+    };
+    auto dot = [](const std::vector<double>& u, const std::vector<double>& v) {
+        double sum = 0.0;
+        for (size_t i = 0; i < u.size(); i++) sum += u[i] * v[i];
+        return sum;
+    };
+
+    std::vector<double> ax = matvec(x);
+    std::vector<double> r(n);
+    for (int i = 0; i < n; i++) r[i] = b[i] - ax[i];
+    std::vector<double> p = r;
+    double rs_old = dot(r, r);
+
+    for (int iter = 0; iter < iter_limit; iter++) {
+        if (std::sqrt(rs_old) < tol) break;
+        std::vector<double> ap = matvec(p);
+        double alpha = rs_old / dot(p, ap);
+        for (int i = 0; i < n; i++) x[i] += alpha * p[i];
+        for (int i = 0; i < n; i++) r[i] -= alpha * ap[i];
+        double rs_new = dot(r, r);
+        double beta = rs_new / rs_old;
+        for (int i = 0; i < n; i++) p[i] = r[i] + beta * p[i];
+        rs_old = rs_new;
+    }
+    return x;
+}
+```
+
+```rust
+fn conjugate_gradient(
+    a: &[Vec<f64>],
+    b: &[f64],
+    x0: Option<&[f64]>,
+    tol: f64,
+    max_iter: Option<usize>,
+) -> Vec<f64> {
+    let n = b.len();
+    let mut x: Vec<f64> = x0.map(|v| v.to_vec()).unwrap_or_else(|| vec![0.0; n]);
+    let iter_limit = match max_iter {
+        Some(m) if m != 0 => m,
+        _ => n,
+    };
+
+    let matvec = |v: &[f64]| -> Vec<f64> {
+        a.iter()
+            .map(|row| row.iter().zip(v).map(|(aij, vj)| aij * vj).sum())
+            .collect()
+    };
+    let dot = |u: &[f64], v: &[f64]| -> f64 {
+        u.iter().zip(v).map(|(ui, vi)| ui * vi).sum()
+    };
+
+    let ax = matvec(&x);
+    let mut r: Vec<f64> = b.iter().zip(&ax).map(|(bi, axi)| bi - axi).collect();
+    let mut p = r.clone();
+    let mut rs_old = dot(&r, &r);
+
+    for _ in 0..iter_limit {
+        if rs_old.sqrt() < tol {
+            break;
+        }
+        let ap = matvec(&p);
+        let alpha = rs_old / dot(&p, &ap);
+        for i in 0..n {
+            x[i] += alpha * p[i];
+        }
+        for i in 0..n {
+            r[i] -= alpha * ap[i];
+        }
+        let rs_new = dot(&r, &r);
+        let beta = rs_new / rs_old;
+        for i in 0..n {
+            p[i] = r[i] + beta * p[i];
+        }
+        rs_old = rs_new;
+    }
+    x
+}
+```
+
+```csharp
+using System;
+
+static double[] ConjugateGradient(double[][] a, double[] b,
+    double[]? x0 = null, double tol = 1e-10, int? maxIter = null)
+{
+    int n = b.Length;
+    double[] x = x0 != null ? (double[])x0.Clone() : new double[n];
+    int iterLimit = maxIter is int m && m != 0 ? m : n;
+
+    double[] Matvec(double[] v)
+    {
+        var result = new double[n];
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < n; j++) result[i] += a[i][j] * v[j];
+        return result;
+    }
+
+    static double Dot(double[] u, double[] v)
+    {
+        double sum = 0;
+        for (int i = 0; i < u.Length; i++) sum += u[i] * v[i];
+        return sum;
+    }
+
+    double[] ax = Matvec(x);
+    var r = new double[n];
+    for (int i = 0; i < n; i++) r[i] = b[i] - ax[i];
+    double[] p = (double[])r.Clone();
+    double rsOld = Dot(r, r);
+
+    for (int iter = 0; iter < iterLimit; iter++)
+    {
+        if (Math.Sqrt(rsOld) < tol) break;
+        double[] ap = Matvec(p);
+        double alpha = rsOld / Dot(p, ap);
+        for (int i = 0; i < n; i++) x[i] += alpha * p[i];
+        for (int i = 0; i < n; i++) r[i] -= alpha * ap[i];
+        double rsNew = Dot(r, r);
+        double beta = rsNew / rsOld;
+        for (int i = 0; i < n; i++) p[i] = r[i] + beta * p[i];
+        rsOld = rsNew;
+    }
+    return x;
+}
+```

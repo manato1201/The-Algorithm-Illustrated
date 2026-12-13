@@ -111,3 +111,152 @@ function topicSensitiveScore(
   return score;
 }
 ```
+
+```cpp
+#include <map>
+#include <set>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+std::map<int, double> personalized_pagerank_for_topic(
+    const std::map<int, std::vector<int>>& adj, int n,
+    const std::set<int>& topic_pages, double damping = 0.85, int iterations = 100) {
+    if (topic_pages.empty()) throw std::invalid_argument("topic_pagesが空");
+    double bias = 1.0 / topic_pages.size();
+    std::map<int, double> scores;
+    std::map<int, int> out_degree;
+    for (int v = 0; v < n; ++v) {
+        scores[v] = topic_pages.count(v) ? bias : 0.0;
+        auto it = adj.find(v);
+        out_degree[v] = it == adj.end() ? 0 : static_cast<int>(it->second.size());
+    }
+
+    for (int iter = 0; iter < iterations; ++iter) {
+        std::map<int, double> new_scores;
+        for (int v = 0; v < n; ++v)
+            new_scores[v] = (1.0 - damping) * (topic_pages.count(v) ? bias : 0.0);
+        for (int u = 0; u < n; ++u) {
+            if (out_degree[u] == 0) continue;  // 行き止まりのスコアは配られず消える
+            double share = scores[u] / out_degree[u];
+            for (int v : adj.at(u)) new_scores.at(v) += damping * share;
+        }
+        scores = new_scores;
+    }
+    return scores;
+}
+
+// 事前計算済みのトピックごとのPageRankベクトルを、クエリのトピック分布で加重合成する
+double topic_sensitive_score(
+    const std::map<std::string, std::map<int, double>>& topic_vectors,
+    const std::map<std::string, double>& query_topic_weights, int page) {
+    double score = 0.0;
+    for (const auto& [topic, weight] : query_topic_weights) {
+        const auto& vec = topic_vectors.at(topic);
+        auto it = vec.find(page);
+        score += weight * (it == vec.end() ? 0.0 : it->second);
+    }
+    return score;
+}
+```
+
+```rust
+use std::collections::{BTreeMap, BTreeSet};
+
+fn personalized_pagerank_for_topic(
+    adj: &BTreeMap<i32, Vec<i32>>,
+    n: i32,
+    topic_pages: &BTreeSet<i32>,
+    damping: f64,
+    iterations: usize,
+) -> BTreeMap<i32, f64> {
+    assert!(!topic_pages.is_empty(), "topic_pagesが空");
+    let bias = 1.0 / topic_pages.len() as f64;
+    let mut scores: BTreeMap<i32, f64> = (0..n)
+        .map(|v| (v, if topic_pages.contains(&v) { bias } else { 0.0 }))
+        .collect();
+    let out_degree: BTreeMap<i32, usize> = (0..n)
+        .map(|v| (v, adj.get(&v).map_or(0, |edges| edges.len())))
+        .collect();
+
+    for _ in 0..iterations {
+        let mut new_scores: BTreeMap<i32, f64> = (0..n)
+            .map(|v| {
+                (
+                    v,
+                    (1.0 - damping) * if topic_pages.contains(&v) { bias } else { 0.0 },
+                )
+            })
+            .collect();
+        for u in 0..n {
+            if out_degree[&u] == 0 {
+                continue; // 行き止まりのスコアは配られず消える
+            }
+            let share = scores[&u] / out_degree[&u] as f64;
+            for v in &adj[&u] {
+                *new_scores.get_mut(v).unwrap() += damping * share;
+            }
+        }
+        scores = new_scores;
+    }
+    scores
+}
+
+// 事前計算済みのトピックごとのPageRankベクトルを、クエリのトピック分布で加重合成する
+fn topic_sensitive_score(
+    topic_vectors: &BTreeMap<String, BTreeMap<i32, f64>>,
+    query_topic_weights: &BTreeMap<String, f64>,
+    page: i32,
+) -> f64 {
+    query_topic_weights
+        .iter()
+        .map(|(topic, weight)| weight * topic_vectors[topic].get(&page).copied().unwrap_or(0.0))
+        .sum()
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+static Dictionary<int, double> PersonalizedPageRankForTopic(
+    Dictionary<int, List<int>> adj, int n, HashSet<int> topicPages,
+    double damping = 0.85, int iterations = 100)
+{
+    if (topicPages.Count == 0) throw new ArgumentException("topicPagesが空");
+    double bias = 1.0 / topicPages.Count;
+    var scores = new Dictionary<int, double>();
+    var outDegree = new Dictionary<int, int>();
+    for (int v = 0; v < n; v++)
+    {
+        scores[v] = topicPages.Contains(v) ? bias : 0.0;
+        outDegree[v] = adj.TryGetValue(v, out var edges) ? edges.Count : 0;
+    }
+
+    for (int iter = 0; iter < iterations; iter++)
+    {
+        var newScores = new Dictionary<int, double>();
+        for (int v = 0; v < n; v++)
+            newScores[v] = (1 - damping) * (topicPages.Contains(v) ? bias : 0.0);
+        for (int u = 0; u < n; u++)
+        {
+            if (outDegree[u] == 0) continue; // 行き止まりのスコアは配られず消える
+            double share = scores[u] / outDegree[u];
+            foreach (int v in adj[u]) newScores[v] += damping * share;
+        }
+        scores = newScores;
+    }
+    return scores;
+}
+
+// 事前計算済みのトピックごとのPageRankベクトルを、クエリのトピック分布で加重合成する
+static double TopicSensitiveScore(
+    Dictionary<string, Dictionary<int, double>> topicVectors,
+    Dictionary<string, double> queryTopicWeights, int page)
+{
+    double score = 0;
+    foreach (var (topic, weight) in queryTopicWeights)
+        score += weight * (topicVectors[topic].TryGetValue(page, out var s) ? s : 0.0);
+    return score;
+}
+```

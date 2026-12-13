@@ -131,3 +131,212 @@ function simulatePopulation(
   return strategies.filter((s) => s).length / population;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cstdint>
+#include <numeric>
+#include <stdexcept>
+#include <vector>
+
+// タカハトゲームの進化的安定戦略における集団中のタカの割合 p* = V/C を返す
+double evolutionarilyStableHawkRatio(double value, double cost) {
+    if (cost <= 0) throw std::invalid_argument("コストは正の値である必要があります");
+    return std::min(value / cost, 1.0);
+}
+
+// 固定シードの小さな自前乱数(再現できるようにする)
+struct Rng {
+    uint64_t state;
+    explicit Rng(uint64_t seed) : state(seed ? seed : 88172645463325252ULL) {}
+    uint64_t next() {  // xorshift64
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        return state;
+    }
+    double random() { return (next() >> 11) * (1.0 / 9007199254740992.0); }
+};
+
+// 個体同士をランダムに対戦させ、利得に応じて戦略を模倣する単純な進化シミュレーション
+double simulatePopulation(double value, double cost, int population = 1000,
+                          int generations = 200, uint64_t seed = 1) {
+    Rng rng(seed);
+    std::vector<bool> strategies(population);  // true=タカ, false=ハト
+    for (int i = 0; i < population; ++i) strategies[i] = rng.random() < 0.5;
+
+    for (int gen = 0; gen < generations; ++gen) {
+        std::vector<double> payoffs(population, 0.0);
+        for (int i = population - 1; i > 0; --i) {  // シャッフル
+            int j = static_cast<int>(rng.next() % (i + 1));
+            bool tmp = strategies[i]; strategies[i] = strategies[j]; strategies[j] = tmp;
+        }
+        for (int i = 0; i + 1 < population; i += 2) {
+            bool a = strategies[i], b = strategies[i + 1];
+            if (a && b) payoffs[i] = payoffs[i + 1] = (value - cost) / 2;       // タカ vs タカ
+            else if (a) { payoffs[i] = value; payoffs[i + 1] = 0.0; }            // タカ vs ハト
+            else if (b) { payoffs[i] = 0.0; payoffs[i + 1] = value; }            // ハト vs タカ
+            else payoffs[i] = payoffs[i + 1] = value / 2;                        // ハト vs ハト
+        }
+        // 利得が高い戦略を、確率的に模倣する(簡易的なレプリケータダイナミクス)
+        int hawkCount = std::count(strategies.begin(), strategies.end(), true);
+        double hawkSum = 0.0, doveSum = 0.0;
+        for (int i = 0; i < population; ++i)
+            (strategies[i] ? hawkSum : doveSum) += payoffs[i];
+        double hawkAvg = hawkSum / std::max(1, hawkCount);
+        double doveAvg = doveSum / std::max(1, population - hawkCount);
+        bool flipTarget = hawkAvg <= doveAvg;
+        for (int i = 0; i < population; ++i)
+            if (rng.random() < 0.02) strategies[i] = !flipTarget;
+    }
+    return static_cast<double>(std::count(strategies.begin(), strategies.end(), true)) / population;
+}
+```
+
+```rust
+// タカハトゲームの進化的安定戦略における集団中のタカの割合 p* = V/C を返す
+fn evolutionarily_stable_hawk_ratio(value: f64, cost: f64) -> f64 {
+    assert!(cost > 0.0, "コストは正の値である必要があります");
+    (value / cost).min(1.0)
+}
+
+// 固定シードの小さな自前乱数(再現できるようにする)
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        // xorshift64
+        let mut x = if self.0 == 0 { 88172645463325252 } else { self.0 };
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.0 = x;
+        x
+    }
+    fn random(&mut self) -> f64 {
+        (self.next() >> 11) as f64 * (1.0 / 9007199254740992.0)
+    }
+}
+
+// 個体同士をランダムに対戦させ、利得に応じて戦略を模倣する単純な進化シミュレーション
+fn simulate_population(
+    value: f64,
+    cost: f64,
+    population: usize,
+    generations: usize,
+    seed: u64,
+) -> f64 {
+    let mut rng = Rng(seed);
+    // true=タカ, false=ハト
+    let mut strategies: Vec<bool> = (0..population).map(|_| rng.random() < 0.5).collect();
+
+    for _ in 0..generations {
+        let mut payoffs = vec![0.0; population];
+        for i in (1..population).rev() {
+            // シャッフル
+            let j = (rng.next() % (i as u64 + 1)) as usize;
+            strategies.swap(i, j);
+        }
+        let mut i = 0;
+        while i + 1 < population {
+            let (a, b) = (strategies[i], strategies[i + 1]);
+            if a && b {
+                payoffs[i] = (value - cost) / 2.0; // タカ vs タカ
+                payoffs[i + 1] = payoffs[i];
+            } else if a {
+                payoffs[i] = value; // タカ vs ハト
+            } else if b {
+                payoffs[i + 1] = value; // ハト vs タカ
+            } else {
+                payoffs[i] = value / 2.0; // ハト vs ハト
+                payoffs[i + 1] = payoffs[i];
+            }
+            i += 2;
+        }
+        // 利得が高い戦略を、確率的に模倣する(簡易的なレプリケータダイナミクス)
+        let hawk_count = strategies.iter().filter(|&&s| s).count();
+        let (mut hawk_sum, mut dove_sum) = (0.0, 0.0);
+        for (i, &s) in strategies.iter().enumerate() {
+            if s { hawk_sum += payoffs[i] } else { dove_sum += payoffs[i] }
+        }
+        let hawk_avg = hawk_sum / hawk_count.max(1) as f64;
+        let dove_avg = dove_sum / (population - hawk_count).max(1) as f64;
+        let flip_target = hawk_avg <= dove_avg;
+        for s in strategies.iter_mut() {
+            if rng.random() < 0.02 {
+                *s = !flip_target;
+            }
+        }
+    }
+    strategies.iter().filter(|&&s| s).count() as f64 / population as f64
+}
+```
+
+```csharp
+using System;
+using System.Linq;
+
+// 固定シードの小さな自前乱数(再現できるようにする)
+class Rng
+{
+    private ulong state;
+    public Rng(ulong seed) { state = seed != 0 ? seed : 88172645463325252UL; }
+    public ulong Next()
+    {
+        // xorshift64
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        return state;
+    }
+    public double Random() => (Next() >> 11) * (1.0 / 9007199254740992.0);
+}
+
+static class HawkDove
+{
+    // タカハトゲームの進化的安定戦略における集団中のタカの割合 p* = V/C を返す
+    public static double EvolutionarilyStableHawkRatio(double value, double cost)
+    {
+        if (cost <= 0) throw new ArgumentException("コストは正の値である必要があります");
+        return Math.Min(value / cost, 1.0);
+    }
+
+    // 個体同士をランダムに対戦させ、利得に応じて戦略を模倣する単純な進化シミュレーション
+    public static double SimulatePopulation(
+        double value, double cost, int population = 1000, int generations = 200, ulong seed = 1)
+    {
+        var rng = new Rng(seed);
+        var strategies = new bool[population]; // true=タカ, false=ハト
+        for (int i = 0; i < population; i++) strategies[i] = rng.Random() < 0.5;
+
+        for (int gen = 0; gen < generations; gen++)
+        {
+            var payoffs = new double[population];
+            for (int i = population - 1; i > 0; i--) // シャッフル
+            {
+                int j = (int)(rng.Next() % (ulong)(i + 1));
+                (strategies[i], strategies[j]) = (strategies[j], strategies[i]);
+            }
+            for (int i = 0; i + 1 < population; i += 2)
+            {
+                bool a = strategies[i], b = strategies[i + 1];
+                if (a && b) payoffs[i] = payoffs[i + 1] = (value - cost) / 2; // タカ vs タカ
+                else if (a) { payoffs[i] = value; payoffs[i + 1] = 0.0; }     // タカ vs ハト
+                else if (b) { payoffs[i] = 0.0; payoffs[i + 1] = value; }     // ハト vs タカ
+                else payoffs[i] = payoffs[i + 1] = value / 2;                 // ハト vs ハト
+            }
+            // 利得が高い戦略を、確率的に模倣する(簡易的なレプリケータダイナミクス)
+            int hawkCount = strategies.Count(s => s);
+            double hawkSum = 0.0, doveSum = 0.0;
+            for (int i = 0; i < population; i++)
+                if (strategies[i]) hawkSum += payoffs[i]; else doveSum += payoffs[i];
+            double hawkAvg = hawkSum / Math.Max(1, hawkCount);
+            double doveAvg = doveSum / Math.Max(1, population - hawkCount);
+            bool flipTarget = hawkAvg <= doveAvg;
+            for (int i = 0; i < population; i++)
+                if (rng.Random() < 0.02) strategies[i] = !flipTarget;
+        }
+        return (double)strategies.Count(s => s) / population;
+    }
+}
+```

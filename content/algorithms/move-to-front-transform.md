@@ -79,3 +79,105 @@ function mtfDecode(indices: number[], alphabetSize = 256): number[] {
   return result;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <vector>
+
+std::vector<int> mtfEncode(const std::vector<int>& data,
+                           std::vector<int> alphabet = {}) {
+    // alphabet省略時は0〜255。値渡しなので呼び出し側のリストは変わらない
+    if (alphabet.empty()) {
+        for (int i = 0; i < 256; i++) alphabet.push_back(i);
+    }
+    std::vector<int> result;
+    for (int b : data) {
+        auto it = std::find(alphabet.begin(), alphabet.end(), b);
+        int i = static_cast<int>(it - alphabet.begin());
+        result.push_back(i);
+        alphabet.erase(it);
+        alphabet.insert(alphabet.begin(), b);  // 先頭へ移動
+    }
+    return result;
+}
+
+std::vector<int> mtfDecode(const std::vector<int>& indices,
+                           std::vector<int> alphabet = {}) {
+    if (alphabet.empty()) {
+        for (int i = 0; i < 256; i++) alphabet.push_back(i);
+    }
+    std::vector<int> result;
+    for (int i : indices) {
+        int b = alphabet[i];
+        result.push_back(b);
+        alphabet.erase(alphabet.begin() + i);
+        alphabet.insert(alphabet.begin(), b);  // 先頭へ移動
+    }
+    return result;
+}
+```
+
+```rust
+fn mtf_encode(data: &[u8], alphabet: Option<Vec<u8>>) -> Vec<usize> {
+    // alphabet省略時は0〜255
+    let mut symbols = alphabet.unwrap_or_else(|| (0u8..=255).collect());
+    let mut result = Vec::new();
+    for &b in data {
+        let i = symbols.iter().position(|&s| s == b).unwrap();
+        result.push(i);
+        symbols.remove(i);
+        symbols.insert(0, b); // 先頭へ移動
+    }
+    result
+}
+
+fn mtf_decode(indices: &[usize], alphabet: Option<Vec<u8>>) -> Vec<u8> {
+    let mut symbols = alphabet.unwrap_or_else(|| (0u8..=255).collect());
+    let mut result = Vec::new();
+    for &i in indices {
+        let b = symbols[i];
+        result.push(b);
+        symbols.remove(i);
+        symbols.insert(0, b); // 先頭へ移動
+    }
+    result
+}
+```
+
+```csharp
+using System.Collections.Generic;
+using System.Linq;
+
+static List<int> MtfEncode(byte[] data, List<int>? alphabet = null)
+{
+    // alphabet省略時は0〜255。コピーして使うので呼び出し側のリストは変わらない
+    var symbols = alphabet != null
+        ? new List<int>(alphabet)
+        : Enumerable.Range(0, 256).ToList();
+    var result = new List<int>();
+    foreach (byte b in data)
+    {
+        int i = symbols.IndexOf(b);
+        result.Add(i);
+        symbols.RemoveAt(i);
+        symbols.Insert(0, b); // 先頭へ移動
+    }
+    return result;
+}
+
+static byte[] MtfDecode(List<int> indices, List<int>? alphabet = null)
+{
+    var symbols = alphabet != null
+        ? new List<int>(alphabet)
+        : Enumerable.Range(0, 256).ToList();
+    var result = new List<byte>();
+    foreach (int i in indices)
+    {
+        int b = symbols[i];
+        result.Add((byte)b);
+        symbols.RemoveAt(i);
+        symbols.Insert(0, b); // 先頭へ移動
+    }
+    return result.ToArray();
+}
+```

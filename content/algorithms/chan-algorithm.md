@@ -184,3 +184,260 @@ function chanHull(points: Point[]): Point[] {
   }
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <utility>
+#include <vector>
+
+using Point = std::pair<double, double>;
+
+double cross(const Point& o, const Point& a, const Point& b) {
+    return (a.first - o.first) * (b.second - o.second)
+         - (a.second - o.second) * (b.first - o.first);
+}
+
+std::vector<Point> graham_scan(std::vector<Point> points) {
+    std::sort(points.begin(), points.end());
+    points.erase(std::unique(points.begin(), points.end()), points.end());
+    if (points.size() < 3) return points;
+
+    auto build = [](const std::vector<Point>& seq) {
+        std::vector<Point> hull;
+        for (const auto& p : seq) {
+            while (hull.size() >= 2 &&
+                   cross(hull[hull.size() - 2], hull.back(), p) <= 0)
+                hull.pop_back();
+            hull.push_back(p);
+        }
+        return hull;
+    };
+
+    auto lower = build(points);
+    std::reverse(points.begin(), points.end());
+    auto upper = build(points);
+    lower.pop_back();
+    upper.pop_back();
+    lower.insert(lower.end(), upper.begin(), upper.end());
+    return lower;
+}
+
+// 点pから見て、部分凸包hullの中で最も反時計回りにある頂点を線形探索で求める
+// (実務では凸性を利用した二分探索でO(log m)にできる)
+Point tangent_point(const std::vector<Point>& hull, const Point& p) {
+    Point best = hull[0];
+    for (size_t i = 1; i < hull.size(); i++)
+        if (cross(p, best, hull[i]) < 0) best = hull[i];
+    return best;
+}
+
+std::vector<Point> chan_hull(const std::vector<Point>& points) {
+    int n = static_cast<int>(points.size());
+    if (n < 3) return points;
+
+    for (int t = 1;; t++) {
+        // Pythonの 1 << (1 << t) は際限なく大きくなるため、nで頭打ちにする
+        int m = t >= 5 ? n : std::min(n, 1 << (1 << t));
+        std::vector<std::vector<Point>> sub_hulls;
+        for (int i = 0; i < n; i += m)
+            sub_hulls.push_back(graham_scan(
+                std::vector<Point>(points.begin() + i,
+                                   points.begin() + std::min(n, i + m))));
+
+        Point start = *std::min_element(points.begin(), points.end(),
+            [](const Point& a, const Point& b) {
+                return a.second != b.second ? a.second < b.second
+                                            : a.first < b.first;
+            });
+        std::vector<Point> hull{start};
+        Point current = start;
+        bool success = false;
+
+        for (int step = 0; step < m; step++) {
+            std::vector<Point> candidates;
+            for (const auto& h : sub_hulls)
+                if (!h.empty()) candidates.push_back(tangent_point(h, current));
+            Point next = candidates[0];
+            for (size_t i = 1; i < candidates.size(); i++)
+                if (cross(current, next, candidates[i]) < 0) next = candidates[i];
+            if (next == start) { success = true; break; }
+            hull.push_back(next);
+            current = next;
+        }
+        if (success) return hull;
+    }
+}
+```
+
+```rust
+type Point = (f64, f64);
+
+fn cross(o: Point, a: Point, b: Point) -> f64 {
+    (a.0 - o.0) * (b.1 - o.1) - (a.1 - o.1) * (b.0 - o.0)
+}
+
+fn graham_scan(points: &[Point]) -> Vec<Point> {
+    let mut pts: Vec<Point> = points.to_vec();
+    pts.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    pts.dedup();
+    if pts.len() < 3 {
+        return pts;
+    }
+
+    fn build(seq: &[Point]) -> Vec<Point> {
+        let mut hull: Vec<Point> = Vec::new();
+        for &p in seq {
+            while hull.len() >= 2
+                && cross(hull[hull.len() - 2], hull[hull.len() - 1], p) <= 0.0
+            {
+                hull.pop();
+            }
+            hull.push(p);
+        }
+        hull
+    }
+
+    let mut lower = build(&pts);
+    pts.reverse();
+    let mut upper = build(&pts);
+    lower.pop();
+    upper.pop();
+    lower.extend(upper);
+    lower
+}
+
+// 点pから見て、部分凸包hullの中で最も反時計回りにある頂点を線形探索で求める
+// (実務では凸性を利用した二分探索でO(log m)にできる)
+fn tangent_point(hull: &[Point], p: Point) -> Point {
+    let mut best = hull[0];
+    for &q in &hull[1..] {
+        if cross(p, best, q) < 0.0 {
+            best = q;
+        }
+    }
+    best
+}
+
+fn chan_hull(points: &[Point]) -> Vec<Point> {
+    let n = points.len();
+    if n < 3 {
+        return points.to_vec();
+    }
+
+    let mut t = 1usize;
+    loop {
+        // Pythonの 1 << (1 << t) は際限なく大きくなるため、nで頭打ちにする
+        let m = if t >= 5 { n } else { n.min(1usize << (1usize << t)) };
+        let sub_hulls: Vec<Vec<Point>> =
+            points.chunks(m).map(graham_scan).collect();
+
+        let start = *points
+            .iter()
+            .min_by(|a, b| (a.1, a.0).partial_cmp(&(b.1, b.0)).unwrap())
+            .unwrap();
+        let mut hull = vec![start];
+        let mut current = start;
+        let mut success = false;
+
+        for _ in 0..m {
+            let candidates: Vec<Point> = sub_hulls
+                .iter()
+                .filter(|h| !h.is_empty())
+                .map(|h| tangent_point(h, current))
+                .collect();
+            let mut next = candidates[0];
+            for &c in &candidates[1..] {
+                if cross(current, next, c) < 0.0 {
+                    next = c;
+                }
+            }
+            if next == start {
+                success = true;
+                break;
+            }
+            hull.push(next);
+            current = next;
+        }
+        if success {
+            return hull;
+        }
+        t += 1;
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+using Point = (double X, double Y);
+
+static double Cross(Point o, Point a, Point b) =>
+    (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
+
+static List<Point> GrahamScan(List<Point> points)
+{
+    var pts = points.Distinct().OrderBy(p => p.X).ThenBy(p => p.Y).ToList();
+    if (pts.Count < 3) return pts;
+
+    List<Point> Build(List<Point> seq)
+    {
+        var hull = new List<Point>();
+        foreach (var p in seq)
+        {
+            while (hull.Count >= 2 && Cross(hull[^2], hull[^1], p) <= 0)
+                hull.RemoveAt(hull.Count - 1);
+            hull.Add(p);
+        }
+        return hull;
+    }
+
+    var lower = Build(pts);
+    var upper = Build(pts.AsEnumerable().Reverse().ToList());
+    return lower.Take(lower.Count - 1).Concat(upper.Take(upper.Count - 1)).ToList();
+}
+
+// 点pから見て、部分凸包hullの中で最も反時計回りにある頂点を線形探索で求める
+// (実務では凸性を利用した二分探索でO(log m)にできる)
+static Point TangentPoint(List<Point> hull, Point p)
+{
+    var best = hull[0];
+    foreach (var q in hull.Skip(1))
+        if (Cross(p, best, q) < 0) best = q;
+    return best;
+}
+
+static List<Point> ChanHull(List<Point> points)
+{
+    int n = points.Count;
+    if (n < 3) return points;
+
+    for (int t = 1; ; t++)
+    {
+        // Pythonの 1 << (1 << t) は際限なく大きくなるため、nで頭打ちにする
+        int m = t >= 5 ? n : Math.Min(n, 1 << (1 << t));
+        var subHulls = new List<List<Point>>();
+        for (int i = 0; i < n; i += m)
+            subHulls.Add(GrahamScan(points.Skip(i).Take(m).ToList()));
+
+        var start = points.OrderBy(p => p.Y).ThenBy(p => p.X).First();
+        var hull = new List<Point> { start };
+        var current = start;
+        bool success = false;
+
+        for (int step = 0; step < m; step++)
+        {
+            var candidates = subHulls.Where(h => h.Count > 0)
+                                     .Select(h => TangentPoint(h, current)).ToList();
+            var next = candidates[0];
+            foreach (var c in candidates.Skip(1))
+                if (Cross(current, next, c) < 0) next = c;
+            if (next == start) { success = true; break; }
+            hull.Add(next);
+            current = next;
+        }
+        if (success) return hull;
+    }
+}
+```

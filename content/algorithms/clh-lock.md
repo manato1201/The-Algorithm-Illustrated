@@ -90,3 +90,117 @@ class CLHLock {
   }
 }
 ```
+
+```cpp
+#include <atomic>
+#include <memory>
+#include <mutex>
+
+struct CLHNode {
+    std::atomic<bool> locked{true};
+};
+
+class CLHLock {
+public:
+    CLHLock() : tail_(std::make_shared<CLHNode>()) {
+        tail_->locked = false;  // 初期状態の番兵ノード
+    }
+
+    std::shared_ptr<CLHNode> acquire() {
+        auto my_node = std::make_shared<CLHNode>();
+        std::shared_ptr<CLHNode> predecessor;
+        {
+            // tailの交換をアトミックにする(実機ではswap命令1つで代替)
+            std::lock_guard<std::mutex> guard(swap_lock_);
+            predecessor = tail_;
+            tail_ = my_node;
+        }
+        while (predecessor->locked.load()) {
+            // 先行ノードのフラグだけをスピン監視する
+        }
+        return my_node;  // release時に必要になるので返す
+    }
+
+    void release(const std::shared_ptr<CLHNode>& my_node) {
+        my_node->locked = false;  // 次のスレッドがスピンループで検知する
+    }
+
+private:
+    std::shared_ptr<CLHNode> tail_;
+    std::mutex swap_lock_;
+};
+```
+
+```rust
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+struct ClhNode {
+    locked: AtomicBool,
+}
+
+struct ClhLock {
+    tail: Mutex<Arc<ClhNode>>, // tailの交換をアトミックにする(実機ではswap命令1つで代替)
+}
+
+impl ClhLock {
+    fn new() -> Self {
+        // 初期状態の番兵ノード
+        let sentinel = Arc::new(ClhNode { locked: AtomicBool::new(false) });
+        ClhLock { tail: Mutex::new(sentinel) }
+    }
+
+    fn acquire(&self) -> Arc<ClhNode> {
+        let my_node = Arc::new(ClhNode { locked: AtomicBool::new(true) });
+        let predecessor = {
+            let mut tail = self.tail.lock().unwrap();
+            let prev = tail.clone();
+            *tail = my_node.clone();
+            prev
+        };
+        while predecessor.locked.load(Ordering::Acquire) {
+            std::hint::spin_loop(); // 先行ノードのフラグだけをスピン監視する
+        }
+        my_node // release時に必要になるので返す
+    }
+
+    fn release(&self, my_node: &Arc<ClhNode>) {
+        // 次のスレッドは自身のスピンループでこの変化を検知する
+        my_node.locked.store(false, Ordering::Release);
+    }
+}
+```
+
+```csharp
+class ClhNode
+{
+    public volatile bool Locked = true;
+}
+
+class ClhLock
+{
+    private ClhNode _tail = new() { Locked = false }; // 初期状態の番兵ノード
+    private readonly object _swapLock = new(); // tailの交換用(実機ではswap命令1つで代替)
+
+    public ClhNode Acquire()
+    {
+        var myNode = new ClhNode();
+        ClhNode predecessor;
+        lock (_swapLock)
+        {
+            predecessor = _tail;
+            _tail = myNode;
+        }
+        while (predecessor.Locked)
+        {
+            // 先行ノードのフラグだけをスピン監視する
+        }
+        return myNode; // Release時に必要になるので返す
+    }
+
+    public void Release(ClhNode myNode)
+    {
+        myNode.Locked = false; // 次のスレッドがスピンループで検知する
+    }
+}
+```

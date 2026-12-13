@@ -80,3 +80,69 @@ const bids: Bid[] = [
 const { winnerId, payment } = runVickreyAuction(bids);
 console.log(winnerId, payment); // C 120 (Cが落札、支払いは2番手Aの入札額)
 ```
+
+```cpp
+#include <algorithm>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+struct Bid {
+    std::string bidder_id;
+    double amount;
+};
+
+// 落札者IDと支払額(2番目に高い入札額)を返す。入札者が1人の場合は支払額0とする
+std::pair<std::string, double> run_vickrey_auction(std::vector<Bid> bids) {
+    if (bids.empty()) throw std::invalid_argument("入札がありません");
+
+    // 同額の場合は先に入札した方を落札者にするため安定ソートを使う
+    std::stable_sort(bids.begin(), bids.end(),
+                     [](const Bid& a, const Bid& b) { return a.amount > b.amount; });
+    double payment = bids.size() > 1 ? bids[1].amount : 0.0;
+    return {bids[0].bidder_id, payment};
+}
+```
+
+```rust
+struct Bid {
+    bidder_id: String,
+    amount: f64,
+}
+
+// 落札者IDと支払額(2番目に高い入札額)を返す。入札者が1人の場合は支払額0とする
+fn run_vickrey_auction(bids: &[Bid]) -> (String, f64) {
+    if bids.is_empty() {
+        panic!("入札がありません");
+    }
+
+    // 同額の場合は先に入札した方を落札者にするため安定ソートを使う
+    let mut sorted: Vec<&Bid> = bids.iter().collect();
+    sorted.sort_by(|a, b| b.amount.partial_cmp(&a.amount).unwrap());
+    let payment = if sorted.len() > 1 { sorted[1].amount } else { 0.0 };
+    (sorted[0].bidder_id.clone(), payment)
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+record Bid(string BidderId, double Amount);
+
+static class VickreyAuction
+{
+    // 落札者IDと支払額(2番目に高い入札額)を返す。入札者が1人の場合は支払額0とする
+    public static (string winnerId, double payment) RunVickreyAuction(List<Bid> bids)
+    {
+        if (bids.Count == 0) throw new ArgumentException("入札がありません");
+
+        // OrderByDescending は安定ソートなので、同額の場合は先に入札した方が落札者になる
+        var sorted = bids.OrderByDescending(b => b.Amount).ToList();
+        double payment = sorted.Count > 1 ? sorted[1].Amount : 0.0;
+        return (sorted[0].BidderId, payment);
+    }
+}
+```

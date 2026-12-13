@@ -215,3 +215,330 @@ function twoWaySearch(text: string, pattern: string): number[] {
   return result;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <string>
+#include <utility>
+#include <vector>
+
+// 最大接尾辞の開始位置と、その接尾辞の周期を求める(Two-Wayアルゴリズムの前処理)
+std::pair<int, int> maxSuffix(const std::string& pattern, bool reverseOrder) {
+    auto cmp = [reverseOrder](char a, char b) {
+        if (reverseOrder) std::swap(a, b);
+        return a < b ? -1 : (a > b ? 1 : 0);
+    };
+    int m = static_cast<int>(pattern.size());
+    int i = -1, j = 0, k = 1, p = 1;
+    while (j + k < m) {
+        int c = cmp(pattern[j + k], pattern[i + k]);
+        if (c < 0) {
+            j += k;
+            k = 1;
+            p = j - i;
+        } else if (c == 0) {
+            if (k != p) {
+                k += 1;
+            } else {
+                j += p;
+                k = 1;
+            }
+        } else {  // c > 0
+            i = j;
+            j += 1;
+            k = 1;
+            p = 1;
+        }
+    }
+    return {i + 1, p};
+}
+
+std::pair<int, int> criticalFactorization(const std::string& pattern) {
+    auto [ell1, p1] = maxSuffix(pattern, false);
+    auto [ell2, p2] = maxSuffix(pattern, true);
+    if (ell1 > ell2) return {ell1, p1};
+    return {ell2, p2};
+}
+
+std::vector<int> twoWaySearch(const std::string& text, const std::string& pattern) {
+    int m = static_cast<int>(pattern.size());
+    if (m == 0) {
+        std::vector<int> all;
+        for (int i = 0; i <= static_cast<int>(text.size()); i++) all.push_back(i);
+        return all;
+    }
+    auto [ell, p] = criticalFactorization(pattern);
+    // u = pattern[:ell], v = pattern[ell:]
+    bool isPeriodic = (p <= ell)
+        ? (ell >= m - ell && pattern.substr(0, ell) == pattern.substr(p, ell - p))
+        : false;
+    std::vector<int> result;
+    int n = static_cast<int>(text.size());
+    int pos = 0;
+    int memory = 0;  // uの直近の一致長を覚える定数個の変数
+    if (isPeriodic) {
+        while (pos <= n - m) {
+            int i = std::max(ell, memory);
+            while (i < m && pattern[i] == text[pos + i]) i += 1;
+            if (i < m) {
+                pos += (i - ell + 1);
+                memory = 0;
+                continue;
+            }
+            i = ell - 1;
+            while (i >= memory && pattern[i] == text[pos + i]) i -= 1;
+            if (i < memory) {
+                result.push_back(pos);
+                pos += p;
+                memory = m - p;
+            } else {
+                pos += (i - memory + 1);
+                memory = 0;
+            }
+        }
+    } else {
+        p = std::max(ell, m - ell) + 1;
+        while (pos <= n - m) {
+            int i = ell;
+            while (i < m && pattern[i] == text[pos + i]) i += 1;
+            if (i < m) {
+                pos += (i - ell + 1);
+                continue;
+            }
+            i = ell - 1;
+            while (i >= 0 && pattern[i] == text[pos + i]) i -= 1;
+            if (i < 0) {
+                result.push_back(pos);
+                pos += p;
+            } else {
+                pos += (i + 1);
+            }
+        }
+    }
+    return result;
+}
+```
+
+```rust
+use std::cmp::max;
+
+// 最大接尾辞の開始位置と、その接尾辞の周期を求める(Two-Wayアルゴリズムの前処理)
+fn max_suffix(pattern: &[char], reverse_order: bool) -> (usize, usize) {
+    let cmp = |a: char, b: char| {
+        let (a, b) = if reverse_order { (b, a) } else { (a, b) };
+        if a < b {
+            -1
+        } else if a > b {
+            1
+        } else {
+            0
+        }
+    };
+    let m = pattern.len() as i64;
+    let (mut i, mut j, mut k, mut p) = (-1i64, 0i64, 1i64, 1i64);
+    while j + k < m {
+        let c = cmp(pattern[(j + k) as usize], pattern[(i + k) as usize]);
+        if c < 0 {
+            j += k;
+            k = 1;
+            p = j - i;
+        } else if c == 0 {
+            if k != p {
+                k += 1;
+            } else {
+                j += p;
+                k = 1;
+            }
+        } else {
+            // c > 0
+            i = j;
+            j += 1;
+            k = 1;
+            p = 1;
+        }
+    }
+    ((i + 1) as usize, p as usize)
+}
+
+fn critical_factorization(pattern: &[char]) -> (usize, usize) {
+    let (ell1, p1) = max_suffix(pattern, false);
+    let (ell2, p2) = max_suffix(pattern, true);
+    if ell1 > ell2 {
+        (ell1, p1)
+    } else {
+        (ell2, p2)
+    }
+}
+
+fn two_way_search(text: &str, pattern: &str) -> Vec<usize> {
+    let text: Vec<char> = text.chars().collect();
+    let pattern: Vec<char> = pattern.chars().collect();
+    let m = pattern.len();
+    if m == 0 {
+        return (0..=text.len()).collect();
+    }
+    let (ell, mut p) = critical_factorization(&pattern);
+    // u = pattern[:ell], v = pattern[ell:]
+    let is_periodic = if p <= ell {
+        ell >= m - ell && pattern[..ell] == pattern[p..ell]
+    } else {
+        false
+    };
+    let mut result = Vec::new();
+    let n = text.len();
+    let mut pos = 0usize;
+    let mut memory = 0usize; // uの直近の一致長を覚える定数個の変数
+    if is_periodic {
+        while pos + m <= n {
+            let mut i = max(ell, memory);
+            while i < m && pattern[i] == text[pos + i] {
+                i += 1;
+            }
+            if i < m {
+                pos += i - ell + 1;
+                memory = 0;
+                continue;
+            }
+            let mut i = ell as i64 - 1;
+            while i >= memory as i64 && pattern[i as usize] == text[pos + i as usize] {
+                i -= 1;
+            }
+            if i < memory as i64 {
+                result.push(pos);
+                pos += p;
+                memory = m - p;
+            } else {
+                pos += (i - memory as i64 + 1) as usize;
+                memory = 0;
+            }
+        }
+    } else {
+        p = max(ell, m - ell) + 1;
+        while pos + m <= n {
+            let mut i = ell;
+            while i < m && pattern[i] == text[pos + i] {
+                i += 1;
+            }
+            if i < m {
+                pos += i - ell + 1;
+                continue;
+            }
+            let mut i = ell as i64 - 1;
+            while i >= 0 && pattern[i as usize] == text[pos + i as usize] {
+                i -= 1;
+            }
+            if i < 0 {
+                result.push(pos);
+                pos += p;
+            } else {
+                pos += (i + 1) as usize;
+            }
+        }
+    }
+    result
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+// 最大接尾辞の開始位置と、その接尾辞の周期を求める(Two-Wayアルゴリズムの前処理)
+static (int, int) MaxSuffix(string pattern, bool reverseOrder)
+{
+    int Cmp(char a, char b)
+    {
+        if (reverseOrder) (a, b) = (b, a);
+        return a < b ? -1 : (a > b ? 1 : 0);
+    }
+    int m = pattern.Length;
+    int i = -1, j = 0, k = 1, p = 1;
+    while (j + k < m)
+    {
+        int c = Cmp(pattern[j + k], pattern[i + k]);
+        if (c < 0) { j += k; k = 1; p = j - i; }
+        else if (c == 0)
+        {
+            if (k != p) k += 1;
+            else { j += p; k = 1; }
+        }
+        else { i = j; j += 1; k = 1; p = 1; } // c > 0
+    }
+    return (i + 1, p);
+}
+
+static (int, int) CriticalFactorization(string pattern)
+{
+    var (ell1, p1) = MaxSuffix(pattern, false);
+    var (ell2, p2) = MaxSuffix(pattern, true);
+    if (ell1 > ell2) return (ell1, p1);
+    return (ell2, p2);
+}
+
+static List<int> TwoWaySearch(string text, string pattern)
+{
+    int m = pattern.Length;
+    if (m == 0)
+    {
+        var all = new List<int>();
+        for (int i = 0; i <= text.Length; i++) all.Add(i);
+        return all;
+    }
+
+    var (ell, p) = CriticalFactorization(pattern);
+    // u = pattern[:ell], v = pattern[ell:]
+    bool isPeriodic = p <= ell
+        ? (ell >= m - ell && pattern.Substring(0, ell) == pattern.Substring(p, ell - p))
+        : false;
+    var result = new List<int>();
+    int n = text.Length;
+    int pos = 0;
+    int memory = 0; // uの直近の一致長を覚える定数個の変数
+
+    if (isPeriodic)
+    {
+        while (pos <= n - m)
+        {
+            int i = Math.Max(ell, memory);
+            while (i < m && pattern[i] == text[pos + i]) i += 1;
+            if (i < m)
+            {
+                pos += i - ell + 1;
+                memory = 0;
+                continue;
+            }
+            i = ell - 1;
+            while (i >= memory && pattern[i] == text[pos + i]) i -= 1;
+            if (i < memory)
+            {
+                result.Add(pos);
+                pos += p;
+                memory = m - p;
+            }
+            else { pos += i - memory + 1; memory = 0; }
+        }
+    }
+    else
+    {
+        p = Math.Max(ell, m - ell) + 1;
+        while (pos <= n - m)
+        {
+            int i = ell;
+            while (i < m && pattern[i] == text[pos + i]) i += 1;
+            if (i < m)
+            {
+                pos += i - ell + 1;
+                continue;
+            }
+            i = ell - 1;
+            while (i >= 0 && pattern[i] == text[pos + i]) i -= 1;
+            if (i < 0)
+            {
+                result.Add(pos);
+                pos += p;
+            }
+            else { pos += i + 1; }
+        }
+    }
+    return result;
+}
+```

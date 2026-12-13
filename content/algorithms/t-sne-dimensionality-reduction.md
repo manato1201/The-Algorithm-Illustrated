@@ -167,3 +167,280 @@ function tsne1d(
   return y;
 }
 ```
+
+```cpp
+#include <cmath>
+#include <cstdint>
+#include <vector>
+
+using Matrix = std::vector<std::vector<double>>;
+
+// 固定シードの小さな乱数(再現できるように自前で用意する)
+struct Rng {
+    uint32_t s;
+    explicit Rng(uint32_t seed) : s(seed) {}
+    double next() {
+        s = 1664525u * s + 1013904223u;
+        return s / 4294967296.0;
+    }
+    double gauss() {  // Box-Muller法で標準正規分布にする
+        double u = 1.0 - next(), v = next();
+        return std::sqrt(-2.0 * std::log(u)) * std::cos(6.283185307179586 * v);
+    }
+};
+
+Matrix pairwise_sq_dist(const Matrix& X) {
+    size_t n = X.size();
+    Matrix d2(n, std::vector<double>(n, 0.0));
+    for (size_t i = 0; i < n; i++)
+        for (size_t j = 0; j < n; j++)
+            for (size_t k = 0; k < X[i].size(); k++) {
+                double diff = X[i][k] - X[j][k];
+                d2[i][j] += diff * diff;
+            }
+    return d2;
+}
+
+// 固定分散sigma2のガウス類似度から対称化した同時確率p_ijを求める(perplexity自動調整の簡略版)
+Matrix high_dim_affinities(const Matrix& d2, double sigma2) {
+    size_t n = d2.size();
+    Matrix p(n, std::vector<double>(n, 0.0));
+    for (size_t i = 0; i < n; i++) {
+        double total = 0.0;
+        for (size_t j = 0; j < n; j++) {
+            p[i][j] = (j != i) ? std::exp(-d2[i][j] / (2 * sigma2)) : 0.0;
+            total += p[i][j];
+        }
+        if (total == 0.0) total = 1e-12;
+        for (size_t j = 0; j < n; j++) p[i][j] /= total;
+    }
+    Matrix sym(n, std::vector<double>(n, 0.0));
+    for (size_t i = 0; i < n; i++)
+        for (size_t j = 0; j < n; j++)
+            sym[i][j] = (p[i][j] + p[j][i]) / (2.0 * n);
+    return sym;
+}
+
+std::vector<double> tsne_1d(const Matrix& X, double sigma2 = 1.0, double lr = 10.0,
+                            int iterations = 500, uint32_t seed = 0) {
+    size_t n = X.size();
+    Matrix p = high_dim_affinities(pairwise_sq_dist(X), sigma2);
+    Rng rng(seed);
+    std::vector<double> y(n);
+    for (auto& v : y) v = rng.gauss() * 1e-2;
+
+    for (int iter = 0; iter < iterations; iter++) {
+        // 低次元での類似度q_ij(自由度1のt分布)を計算する
+        Matrix num(n, std::vector<double>(n, 0.0));
+        double total = 0.0;
+        for (size_t i = 0; i < n; i++)
+            for (size_t j = 0; j < n; j++) {
+                if (i == j) continue;
+                double diff = y[i] - y[j];
+                num[i][j] = 1.0 / (1.0 + diff * diff);
+                total += num[i][j];
+            }
+        // KLダイバージェンスの勾配で埋め込み座標yを更新する(引力・斥力として解釈できる)
+        std::vector<double> grad(n, 0.0);
+        for (size_t i = 0; i < n; i++)
+            for (size_t j = 0; j < n; j++) {
+                if (i == j) continue;
+                double q = (total > 0) ? num[i][j] / total : 0.0;
+                grad[i] += 4 * (p[i][j] - q) * num[i][j] * (y[i] - y[j]);
+            }
+        for (size_t i = 0; i < n; i++) y[i] -= lr * grad[i];
+    }
+    return y;
+}
+```
+
+```rust
+// 固定シードの小さな乱数(再現できるように自前で用意する)
+struct Rng {
+    s: u32,
+}
+
+impl Rng {
+    fn new(seed: u32) -> Self {
+        Rng { s: seed }
+    }
+    fn next(&mut self) -> f64 {
+        self.s = self.s.wrapping_mul(1664525).wrapping_add(1013904223);
+        self.s as f64 / 4294967296.0
+    }
+    fn gauss(&mut self) -> f64 {
+        // Box-Muller法で標準正規分布にする
+        let u = 1.0 - self.next();
+        let v = self.next();
+        (-2.0 * u.ln()).sqrt() * (6.283185307179586 * v).cos()
+    }
+}
+
+fn pairwise_sq_dist(x: &[Vec<f64>]) -> Vec<Vec<f64>> {
+    let n = x.len();
+    let mut d2 = vec![vec![0.0; n]; n];
+    for i in 0..n {
+        for j in 0..n {
+            d2[i][j] = x[i].iter().zip(&x[j]).map(|(a, b)| (a - b) * (a - b)).sum();
+        }
+    }
+    d2
+}
+
+// 固定分散sigma2のガウス類似度から対称化した同時確率p_ijを求める(perplexity自動調整の簡略版)
+fn high_dim_affinities(d2: &[Vec<f64>], sigma2: f64) -> Vec<Vec<f64>> {
+    let n = d2.len();
+    let mut p = vec![vec![0.0; n]; n];
+    for i in 0..n {
+        let mut total = 0.0;
+        for j in 0..n {
+            p[i][j] = if j != i { (-d2[i][j] / (2.0 * sigma2)).exp() } else { 0.0 };
+            total += p[i][j];
+        }
+        if total == 0.0 {
+            total = 1e-12;
+        }
+        for j in 0..n {
+            p[i][j] /= total;
+        }
+    }
+    (0..n)
+        .map(|i| (0..n).map(|j| (p[i][j] + p[j][i]) / (2.0 * n as f64)).collect())
+        .collect()
+}
+
+fn tsne_1d(x: &[Vec<f64>], sigma2: f64, lr: f64, iterations: usize, seed: u32) -> Vec<f64> {
+    let n = x.len();
+    let p = high_dim_affinities(&pairwise_sq_dist(x), sigma2);
+    let mut rng = Rng::new(seed);
+    let mut y: Vec<f64> = (0..n).map(|_| rng.gauss() * 1e-2).collect();
+
+    for _ in 0..iterations {
+        // 低次元での類似度q_ij(自由度1のt分布)を計算する
+        let mut num = vec![vec![0.0; n]; n];
+        let mut total = 0.0;
+        for i in 0..n {
+            for j in 0..n {
+                if i == j {
+                    continue;
+                }
+                let diff = y[i] - y[j];
+                num[i][j] = 1.0 / (1.0 + diff * diff);
+                total += num[i][j];
+            }
+        }
+        // KLダイバージェンスの勾配で埋め込み座標yを更新する(引力・斥力として解釈できる)
+        let mut grad = vec![0.0; n];
+        for i in 0..n {
+            for j in 0..n {
+                if i == j {
+                    continue;
+                }
+                let q = if total > 0.0 { num[i][j] / total } else { 0.0 };
+                grad[i] += 4.0 * (p[i][j] - q) * num[i][j] * (y[i] - y[j]);
+            }
+        }
+        for i in 0..n {
+            y[i] -= lr * grad[i];
+        }
+    }
+    y
+}
+```
+
+```csharp
+using System;
+
+// 固定シードの小さな乱数(再現できるように自前で用意する)
+class Rng
+{
+    private uint _s;
+    public Rng(uint seed) { _s = seed; }
+    public double Next()
+    {
+        _s = 1664525u * _s + 1013904223u;
+        return _s / 4294967296.0;
+    }
+    public double Gauss()  // Box-Muller法で標準正規分布にする
+    {
+        double u = 1.0 - Next(), v = Next();
+        return Math.Sqrt(-2.0 * Math.Log(u)) * Math.Cos(6.283185307179586 * v);
+    }
+}
+
+static class Tsne
+{
+    static double[,] PairwiseSqDist(double[][] x)
+    {
+        int n = x.Length;
+        var d2 = new double[n, n];
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < n; j++)
+                for (int k = 0; k < x[i].Length; k++)
+                {
+                    double diff = x[i][k] - x[j][k];
+                    d2[i, j] += diff * diff;
+                }
+        return d2;
+    }
+
+    // 固定分散sigma2のガウス類似度から対称化した同時確率p_ijを求める(perplexity自動調整の簡略版)
+    static double[,] HighDimAffinities(double[,] d2, double sigma2)
+    {
+        int n = d2.GetLength(0);
+        var p = new double[n, n];
+        for (int i = 0; i < n; i++)
+        {
+            double total = 0;
+            for (int j = 0; j < n; j++)
+            {
+                p[i, j] = j != i ? Math.Exp(-d2[i, j] / (2 * sigma2)) : 0.0;
+                total += p[i, j];
+            }
+            if (total == 0) total = 1e-12;
+            for (int j = 0; j < n; j++) p[i, j] /= total;
+        }
+        var sym = new double[n, n];
+        for (int i = 0; i < n; i++)
+            for (int j = 0; j < n; j++)
+                sym[i, j] = (p[i, j] + p[j, i]) / (2.0 * n);
+        return sym;
+    }
+
+    public static double[] Tsne1d(double[][] x, double sigma2 = 1.0, double lr = 10.0,
+                                  int iterations = 500, uint seed = 0)
+    {
+        int n = x.Length;
+        var p = HighDimAffinities(PairwiseSqDist(x), sigma2);
+        var rng = new Rng(seed);
+        var y = new double[n];
+        for (int i = 0; i < n; i++) y[i] = rng.Gauss() * 1e-2;
+
+        for (int iter = 0; iter < iterations; iter++)
+        {
+            // 低次元での類似度q_ij(自由度1のt分布)を計算する
+            var num = new double[n, n];
+            double total = 0;
+            for (int i = 0; i < n; i++)
+                for (int j = 0; j < n; j++)
+                {
+                    if (i == j) continue;
+                    double diff = y[i] - y[j];
+                    num[i, j] = 1.0 / (1.0 + diff * diff);
+                    total += num[i, j];
+                }
+            // KLダイバージェンスの勾配で埋め込み座標yを更新する(引力・斥力として解釈できる)
+            var grad = new double[n];
+            for (int i = 0; i < n; i++)
+                for (int j = 0; j < n; j++)
+                {
+                    if (i == j) continue;
+                    double q = total > 0 ? num[i, j] / total : 0.0;
+                    grad[i] += 4 * (p[i, j] - q) * num[i, j] * (y[i] - y[j]);
+                }
+            for (int i = 0; i < n; i++) y[i] -= lr * grad[i];
+        }
+        return y;
+    }
+}
+```

@@ -193,3 +193,357 @@ function cuckooSearch(
   return { best, val: bestVal };
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <utility>
+#include <vector>
+
+const double PI = 3.141592653589793;
+
+// 固定シードの小さな自前乱数(splitmix64)。[0, 1) を返す
+struct Rng {
+    unsigned long long state;
+    explicit Rng(unsigned long long seed) : state(seed + 0x9e3779b97f4a7c15ULL) {}
+    double next() {
+        unsigned long long z = (state += 0x9e3779b97f4a7c15ULL);
+        z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
+        z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
+        return ((z ^ (z >> 31)) >> 11) * (1.0 / 9007199254740992.0);
+    }
+    double uniform(double lo, double hi) { return lo + next() * (hi - lo); }
+    double gauss(double sigma) {  // Box-Muller法
+        double u1 = std::max(next(), 1e-12);
+        double u2 = next();
+        return sigma * std::sqrt(-2 * std::log(u1)) * std::cos(2 * PI * u2);
+    }
+};
+
+double sphere(const std::vector<double>& x) {
+    double sum = 0.0;
+    for (double xi : x) sum += xi * xi;
+    return sum;
+}
+
+double gamma_approx(double x) {
+    // Lanczos近似(TypeScript版と同じ係数)
+    static const double c[] = {
+        0.99999999999980993, 676.5203681218851, -1259.1392167224028,
+        771.32342877765313, -176.61502916214059, 12.507343278686905,
+        -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7};
+    if (x < 0.5) return PI / (std::sin(PI * x) * gamma_approx(1 - x));
+    x -= 1;
+    double a = c[0];
+    double t = x + 7.5;
+    for (int i = 1; i < 9; i++) a += c[i] / (x + i);
+    return std::sqrt(2 * PI) * std::pow(t, x + 0.5) * std::exp(-t) * a;
+}
+
+std::vector<double> levy_step(int dim, Rng& rng, double beta = 1.5) {
+    // Mantegnaのアルゴリズムによるレヴィ分布に従うステップの近似生成
+    double num = gamma_approx(1 + beta) * std::sin(PI * beta / 2);
+    double den = gamma_approx((1 + beta) / 2) * beta * std::pow(2.0, (beta - 1) / 2);
+    double sigma_u = std::pow(num / den, 1 / beta);
+    std::vector<double> step(dim);
+    for (int d = 0; d < dim; d++) {
+        double u = rng.gauss(sigma_u);
+        double v = rng.gauss(1.0);
+        step[d] = u / std::pow(std::abs(v), 1 / beta);
+    }
+    return step;
+}
+
+std::pair<std::vector<double>, double> cuckoo_search(
+    const std::function<double(const std::vector<double>&)>& objective,
+    int dim, std::pair<double, double> bounds, int n_nests = 25,
+    int iterations = 200, double pa = 0.25, double alpha = 0.01,
+    unsigned long long seed = 0) {
+    Rng rng(seed);
+    double lo = bounds.first, hi = bounds.second;
+    std::vector<std::vector<double>> nests(n_nests, std::vector<double>(dim));
+    for (auto& nest : nests)
+        for (double& v : nest) v = rng.uniform(lo, hi);
+    std::vector<double> fitness(n_nests);
+    for (int i = 0; i < n_nests; i++) fitness[i] = objective(nests[i]);
+
+    int best_idx = static_cast<int>(
+        std::min_element(fitness.begin(), fitness.end()) - fitness.begin());
+    std::vector<double> best = nests[best_idx];
+    double best_val = fitness[best_idx];
+
+    for (int iter = 0; iter < iterations; iter++) {
+        // レヴィ飛行による新しい卵の生成と托卵
+        int i = static_cast<int>(rng.next() * n_nests);
+        std::vector<double> step = levy_step(dim, rng);
+        std::vector<double> candidate(dim);
+        for (int d = 0; d < dim; d++)
+            candidate[d] = std::max(lo, std::min(hi, nests[i][d] + alpha * step[d]));
+        double candidate_val = objective(candidate);
+        int j = static_cast<int>(rng.next() * n_nests);
+        if (candidate_val < fitness[j]) {
+            nests[j] = candidate;
+            fitness[j] = candidate_val;
+        }
+
+        // 発見確率paで巣の一部を放棄し、ランダムな新しい解に置き換える
+        for (int k = 0; k < n_nests; k++) {
+            if (rng.next() < pa) {
+                for (int d = 0; d < dim; d++) nests[k][d] = rng.uniform(lo, hi);
+                fitness[k] = objective(nests[k]);
+            }
+        }
+
+        int gen_best_idx = static_cast<int>(
+            std::min_element(fitness.begin(), fitness.end()) - fitness.begin());
+        if (fitness[gen_best_idx] < best_val) {
+            best_val = fitness[gen_best_idx];
+            best = nests[gen_best_idx];
+        }
+    }
+    return {best, best_val};
+}
+```
+
+```rust
+use std::f64::consts::PI;
+
+// 固定シードの小さな自前乱数(splitmix64)。[0, 1) を返す
+struct Rng {
+    state: u64,
+}
+
+impl Rng {
+    fn new(seed: u64) -> Self {
+        Rng { state: seed.wrapping_add(0x9e3779b97f4a7c15) }
+    }
+    fn next(&mut self) -> f64 {
+        let mut z = self.state.wrapping_add(0x9e3779b97f4a7c15);
+        self.state = z;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
+        ((z ^ (z >> 31)) >> 11) as f64 * (1.0 / 9007199254740992.0)
+    }
+    fn uniform(&mut self, lo: f64, hi: f64) -> f64 {
+        lo + self.next() * (hi - lo)
+    }
+    fn gauss(&mut self, sigma: f64) -> f64 {
+        // Box-Muller法
+        let u1 = self.next().max(1e-12);
+        let u2 = self.next();
+        sigma * (-2.0 * u1.ln()).sqrt() * (2.0 * PI * u2).cos()
+    }
+}
+
+fn sphere(x: &[f64]) -> f64 {
+    x.iter().map(|xi| xi * xi).sum()
+}
+
+fn gamma_approx(x: f64) -> f64 {
+    // Lanczos近似(TypeScript版と同じ係数)
+    let c = [
+        0.99999999999980993, 676.5203681218851, -1259.1392167224028,
+        771.32342877765313, -176.61502916214059, 12.507343278686905,
+        -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7,
+    ];
+    if x < 0.5 {
+        return PI / ((PI * x).sin() * gamma_approx(1.0 - x));
+    }
+    let x = x - 1.0;
+    let mut a = c[0];
+    let t = x + 7.5;
+    for i in 1..9 {
+        a += c[i] / (x + i as f64);
+    }
+    (2.0 * PI).sqrt() * t.powf(x + 0.5) * (-t).exp() * a
+}
+
+fn levy_step(dim: usize, rng: &mut Rng, beta: f64) -> Vec<f64> {
+    // Mantegnaのアルゴリズムによるレヴィ分布に従うステップの近似生成
+    let num = gamma_approx(1.0 + beta) * (PI * beta / 2.0).sin();
+    let den = gamma_approx((1.0 + beta) / 2.0) * beta * 2f64.powf((beta - 1.0) / 2.0);
+    let sigma_u = (num / den).powf(1.0 / beta);
+    (0..dim)
+        .map(|_| {
+            let u = rng.gauss(sigma_u);
+            let v = rng.gauss(1.0);
+            u / v.abs().powf(1.0 / beta)
+        })
+        .collect()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn cuckoo_search(
+    objective: impl Fn(&[f64]) -> f64,
+    dim: usize,
+    bounds: (f64, f64),
+    n_nests: usize,
+    iterations: usize,
+    pa: f64,
+    alpha: f64,
+    seed: u64,
+) -> (Vec<f64>, f64) {
+    let mut rng = Rng::new(seed);
+    let (lo, hi) = bounds;
+    let mut nests: Vec<Vec<f64>> = (0..n_nests)
+        .map(|_| (0..dim).map(|_| rng.uniform(lo, hi)).collect())
+        .collect();
+    let mut fitness: Vec<f64> = nests.iter().map(|x| objective(x)).collect();
+
+    let best_idx = (0..n_nests).min_by(|&a, &b| fitness[a].partial_cmp(&fitness[b]).unwrap()).unwrap();
+    let mut best = nests[best_idx].clone();
+    let mut best_val = fitness[best_idx];
+
+    for _ in 0..iterations {
+        // レヴィ飛行による新しい卵の生成と托卵
+        let i = (rng.next() * n_nests as f64) as usize;
+        let step = levy_step(dim, &mut rng, 1.5);
+        let candidate: Vec<f64> = (0..dim)
+            .map(|d| (nests[i][d] + alpha * step[d]).clamp(lo, hi))
+            .collect();
+        let candidate_val = objective(&candidate);
+        let j = (rng.next() * n_nests as f64) as usize;
+        if candidate_val < fitness[j] {
+            nests[j] = candidate;
+            fitness[j] = candidate_val;
+        }
+
+        // 発見確率paで巣の一部を放棄し、ランダムな新しい解に置き換える
+        for k in 0..n_nests {
+            if rng.next() < pa {
+                nests[k] = (0..dim).map(|_| rng.uniform(lo, hi)).collect();
+                fitness[k] = objective(&nests[k]);
+            }
+        }
+
+        let gen_best_idx =
+            (0..n_nests).min_by(|&a, &b| fitness[a].partial_cmp(&fitness[b]).unwrap()).unwrap();
+        if fitness[gen_best_idx] < best_val {
+            best_val = fitness[gen_best_idx];
+            best = nests[gen_best_idx].clone();
+        }
+    }
+    (best, best_val)
+}
+```
+
+```csharp
+using System;
+
+// 固定シードの小さな自前乱数(splitmix64)。[0, 1) を返す
+struct Rng
+{
+    private ulong _state;
+    public Rng(ulong seed) { _state = seed + 0x9E3779B97F4A7C15UL; }
+    public double Next()
+    {
+        unchecked
+        {
+            ulong z = (_state += 0x9E3779B97F4A7C15UL);
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+            z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+            return ((z ^ (z >> 31)) >> 11) * (1.0 / 9007199254740992.0);
+        }
+    }
+    public double Uniform(double lo, double hi) => lo + Next() * (hi - lo);
+    public double Gauss(double sigma) // Box-Muller法
+    {
+        double u1 = Math.Max(Next(), 1e-12);
+        return sigma * Math.Sqrt(-2 * Math.Log(u1)) * Math.Cos(2 * Math.PI * Next());
+    }
+}
+
+static double Sphere(double[] x)
+{
+    double sum = 0;
+    foreach (double xi in x) sum += xi * xi;
+    return sum;
+}
+
+static double GammaApprox(double x)
+{
+    // Lanczos近似(TypeScript版と同じ係数)
+    double[] c = { 0.99999999999980993, 676.5203681218851, -1259.1392167224028,
+        771.32342877765313, -176.61502916214059, 12.507343278686905,
+        -0.13857109526572012, 9.9843695780195716e-6, 1.5056327351493116e-7 };
+    if (x < 0.5) return Math.PI / (Math.Sin(Math.PI * x) * GammaApprox(1 - x));
+    x -= 1;
+    double a = c[0];
+    double t = x + 7.5;
+    for (int i = 1; i < 9; i++) a += c[i] / (x + i);
+    return Math.Sqrt(2 * Math.PI) * Math.Pow(t, x + 0.5) * Math.Exp(-t) * a;
+}
+
+static double[] LevyStep(int dim, ref Rng rng, double beta = 1.5)
+{
+    // Mantegnaのアルゴリズムによるレヴィ分布に従うステップの近似生成
+    double num = GammaApprox(1 + beta) * Math.Sin(Math.PI * beta / 2);
+    double den = GammaApprox((1 + beta) / 2) * beta * Math.Pow(2, (beta - 1) / 2);
+    double sigmaU = Math.Pow(num / den, 1 / beta);
+    var step = new double[dim];
+    for (int d = 0; d < dim; d++)
+    {
+        double u = rng.Gauss(sigmaU);
+        double v = rng.Gauss(1);
+        step[d] = u / Math.Pow(Math.Abs(v), 1 / beta);
+    }
+    return step;
+}
+
+static (double[] Best, double Val) CuckooSearch(
+    Func<double[], double> objective, int dim, (double Lo, double Hi) bounds,
+    int nNests = 25, int iterations = 200, double pa = 0.25, double alpha = 0.01,
+    ulong seed = 0)
+{
+    var rng = new Rng(seed);
+    var (lo, hi) = bounds;
+    var nests = new double[nNests][];
+    var fitness = new double[nNests];
+    for (int i = 0; i < nNests; i++)
+    {
+        nests[i] = new double[dim];
+        for (int d = 0; d < dim; d++) nests[i][d] = rng.Uniform(lo, hi);
+        fitness[i] = objective(nests[i]);
+    }
+
+    int bestIdx = 0;
+    for (int i = 1; i < nNests; i++) if (fitness[i] < fitness[bestIdx]) bestIdx = i;
+    double[] best = (double[])nests[bestIdx].Clone();
+    double bestVal = fitness[bestIdx];
+
+    for (int iter = 0; iter < iterations; iter++)
+    {
+        // レヴィ飛行による新しい卵の生成と托卵
+        int i = (int)(rng.Next() * nNests);
+        double[] step = LevyStep(dim, ref rng);
+        var candidate = new double[dim];
+        for (int d = 0; d < dim; d++)
+            candidate[d] = Math.Max(lo, Math.Min(hi, nests[i][d] + alpha * step[d]));
+        double candidateVal = objective(candidate);
+        int j = (int)(rng.Next() * nNests);
+        if (candidateVal < fitness[j])
+        {
+            nests[j] = candidate;
+            fitness[j] = candidateVal;
+        }
+
+        // 発見確率paで巣の一部を放棄し、ランダムな新しい解に置き換える
+        for (int k = 0; k < nNests; k++)
+            if (rng.Next() < pa)
+            {
+                for (int d = 0; d < dim; d++) nests[k][d] = rng.Uniform(lo, hi);
+                fitness[k] = objective(nests[k]);
+            }
+
+        int genBestIdx = 0;
+        for (int k = 1; k < nNests; k++) if (fitness[k] < fitness[genBestIdx]) genBestIdx = k;
+        if (fitness[genBestIdx] < bestVal)
+        {
+            bestVal = fitness[genBestIdx];
+            best = (double[])nests[genBestIdx].Clone();
+        }
+    }
+    return (best, bestVal);
+}
+```

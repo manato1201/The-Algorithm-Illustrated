@@ -127,3 +127,183 @@ function linKernighan(tour: number[], dist: number[][], maxIterations = 200): nu
   return current;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <functional>
+#include <optional>
+#include <vector>
+
+using Dist = std::vector<std::vector<double>>;
+
+double tour_length(const std::vector<int>& tour, const Dist& dist) {
+    int n = static_cast<int>(tour.size());
+    double total = 0.0;
+    for (int i = 0; i < n; i++) total += dist[tour[i]][tour[(i + 1) % n]];
+    return total;
+}
+
+std::vector<int> two_opt_swap(const std::vector<int>& tour, int i, int j) {
+    std::vector<int> result = tour;
+    std::reverse(result.begin() + i, result.begin() + j + 1);
+    return result;
+}
+
+// 1本の辺を切ってから、正のゲインが続く限り連鎖的に辺を交換する改善を1つ探す
+std::optional<std::vector<int>> lin_kernighan_step(
+    const std::vector<int>& tour, const Dist& dist, int max_depth = 3) {
+    int n = static_cast<int>(tour.size());
+
+    std::function<std::optional<std::vector<int>>(const std::vector<int>&, int, int)>
+        try_chain = [&](const std::vector<int>& base, int t1_idx, int depth)
+            -> std::optional<std::vector<int>> {
+        if (depth > max_depth) return std::nullopt;
+        for (int j = t1_idx + 1; j < n; j++) {
+            auto candidate = two_opt_swap(base, t1_idx, j);
+            double new_gain = tour_length(base, dist) - tour_length(candidate, dist);
+            if (new_gain > 1e-9) return candidate;  // 改善した時点で確定
+            // まだ改善しないが、さらに深く交換を試す(連鎖)
+            auto deeper = try_chain(candidate, t1_idx, depth + 1);
+            if (deeper) return deeper;
+        }
+        return std::nullopt;
+    };
+
+    for (int i = 0; i < n - 1; i++) {
+        auto result = try_chain(tour, i, 1);
+        if (result) return result;
+    }
+    return std::nullopt;
+}
+
+std::vector<int> lin_kernighan(std::vector<int> tour, const Dist& dist,
+                               int max_iterations = 200) {
+    for (int it = 0; it < max_iterations; it++) {
+        auto improved = lin_kernighan_step(tour, dist);
+        if (!improved) break;
+        tour = *improved;
+    }
+    return tour;
+}
+```
+
+```rust
+fn tour_length(tour: &[usize], dist: &[Vec<f64>]) -> f64 {
+    let n = tour.len();
+    (0..n).map(|i| dist[tour[i]][tour[(i + 1) % n]]).sum()
+}
+
+fn two_opt_swap(tour: &[usize], i: usize, j: usize) -> Vec<usize> {
+    let mut result = tour.to_vec();
+    result[i..=j].reverse();
+    result
+}
+
+fn try_chain(
+    base: &[usize],
+    dist: &[Vec<f64>],
+    t1_idx: usize,
+    depth: usize,
+    max_depth: usize,
+) -> Option<Vec<usize>> {
+    if depth > max_depth {
+        return None;
+    }
+    for j in t1_idx + 1..base.len() {
+        let candidate = two_opt_swap(base, t1_idx, j);
+        let new_gain = tour_length(base, dist) - tour_length(&candidate, dist);
+        if new_gain > 1e-9 {
+            return Some(candidate); // 改善した時点で確定
+        }
+        // まだ改善しないが、さらに深く交換を試す(連鎖)
+        if let Some(deeper) = try_chain(&candidate, dist, t1_idx, depth + 1, max_depth) {
+            return Some(deeper);
+        }
+    }
+    None
+}
+
+// 1本の辺を切ってから、正のゲインが続く限り連鎖的に辺を交換する改善を1つ探す
+fn lin_kernighan_step(tour: &[usize], dist: &[Vec<f64>], max_depth: usize) -> Option<Vec<usize>> {
+    for i in 0..tour.len() - 1 {
+        if let Some(result) = try_chain(tour, dist, i, 1, max_depth) {
+            return Some(result);
+        }
+    }
+    None
+}
+
+fn lin_kernighan(tour: &[usize], dist: &[Vec<f64>], max_iterations: usize) -> Vec<usize> {
+    let mut current = tour.to_vec();
+    for _ in 0..max_iterations {
+        match lin_kernighan_step(&current, dist, 3) {
+            Some(improved) => current = improved,
+            None => break,
+        }
+    }
+    current
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+static class LinKernighanHeuristic
+{
+    public static double TourLength(List<int> tour, double[][] dist)
+    {
+        int n = tour.Count;
+        double total = 0.0;
+        for (int i = 0; i < n; i++) total += dist[tour[i]][tour[(i + 1) % n]];
+        return total;
+    }
+
+    public static List<int> TwoOptSwap(List<int> tour, int i, int j)
+    {
+        var result = new List<int>(tour);
+        result.Reverse(i, j - i + 1);
+        return result;
+    }
+
+    // 1本の辺を切ってから、正のゲインが続く限り連鎖的に辺を交換する改善を1つ探す
+    public static List<int>? Step(List<int> tour, double[][] dist, int maxDepth = 3)
+    {
+        int n = tour.Count;
+
+        List<int>? TryChain(List<int> baseTour, int t1Idx, int depth)
+        {
+            if (depth > maxDepth) return null;
+            for (int j = t1Idx + 1; j < n; j++)
+            {
+                var candidate = TwoOptSwap(baseTour, t1Idx, j);
+                double newGain = TourLength(baseTour, dist) - TourLength(candidate, dist);
+                if (newGain > 1e-9) return candidate; // 改善した時点で確定
+                // まだ改善しないが、さらに深く交換を試す(連鎖)
+                var deeper = TryChain(candidate, t1Idx, depth + 1);
+                if (deeper != null) return deeper;
+            }
+            return null;
+        }
+
+        for (int i = 0; i < n - 1; i++)
+        {
+            var result = TryChain(tour, i, 1);
+            if (result != null) return result;
+        }
+        return null;
+    }
+
+    public static List<int> Search(List<int> tour, double[][] dist, int maxIterations = 200)
+    {
+        var current = new List<int>(tour);
+        for (int it = 0; it < maxIterations; it++)
+        {
+            var improved = Step(current, dist);
+            if (improved == null) break;
+            current = improved;
+        }
+        return current;
+    }
+}
+```

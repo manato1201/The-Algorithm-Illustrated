@@ -113,3 +113,140 @@ function tourLength(points: Point[], tour: number[]): number {
   return total;
 }
 ```
+
+```cpp
+#include <cmath>
+#include <limits>
+#include <utility>
+#include <vector>
+
+std::vector<int> nearestNeighborTsp(
+    const std::vector<std::pair<double, double>>& points, int start = 0) {
+    int n = static_cast<int>(points.size());
+    std::vector<bool> visited(n, false);
+    std::vector<int> tour = {start};
+    visited[start] = true;
+    int current = start;
+    for (int step = 0; step < n - 1; step++) {
+        int nearest = -1;
+        double nearestDist = std::numeric_limits<double>::infinity();
+        for (int j = 0; j < n; j++) {
+            if (visited[j]) continue;
+            double dx = points[current].first - points[j].first;
+            double dy = points[current].second - points[j].second;
+            double dist = std::hypot(dx, dy);
+            // 同点では小さいインデックスを優先する(厳密な < で更新)
+            if (dist < nearestDist) {
+                nearestDist = dist;
+                nearest = j;
+            }
+        }
+        tour.push_back(nearest);
+        visited[nearest] = true;
+        current = nearest;
+    }
+    return tour;
+}
+
+double tourLength(const std::vector<std::pair<double, double>>& points,
+                  const std::vector<int>& tour) {
+    double total = 0.0;
+    for (size_t i = 0; i < tour.size(); i++) {
+        auto a = points[tour[i]];
+        auto b = points[tour[(i + 1) % tour.size()]];
+        total += std::hypot(a.first - b.first, a.second - b.second);
+    }
+    return total;
+}
+```
+
+```rust
+fn nearest_neighbor_tsp(points: &[(f64, f64)], start: usize) -> Vec<usize> {
+    let n = points.len();
+    let mut visited = vec![false; n];
+    let mut tour = vec![start];
+    visited[start] = true;
+    let mut current = start;
+    for _ in 0..n.saturating_sub(1) {
+        let mut nearest = usize::MAX;
+        let mut nearest_dist = f64::INFINITY;
+        for j in 0..n {
+            if visited[j] {
+                continue;
+            }
+            let dx = points[current].0 - points[j].0;
+            let dy = points[current].1 - points[j].1;
+            let dist = dx.hypot(dy);
+            // 同点では小さいインデックスを優先する(厳密な < で更新)
+            if dist < nearest_dist {
+                nearest_dist = dist;
+                nearest = j;
+            }
+        }
+        tour.push(nearest);
+        visited[nearest] = true;
+        current = nearest;
+    }
+    tour
+}
+
+fn tour_length(points: &[(f64, f64)], tour: &[usize]) -> f64 {
+    let mut total = 0.0;
+    for i in 0..tour.len() {
+        let a = points[tour[i]];
+        let b = points[tour[(i + 1) % tour.len()]];
+        total += (a.0 - b.0).hypot(a.1 - b.1);
+    }
+    total
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+static List<int> NearestNeighborTsp(List<(double x, double y)> points, int start = 0)
+{
+    int n = points.Count;
+    var visited = new bool[n];
+    var tour = new List<int> { start };
+    visited[start] = true;
+    int current = start;
+    for (int step = 0; step < n - 1; step++)
+    {
+        int nearest = -1;
+        double nearestDist = double.PositiveInfinity;
+        for (int j = 0; j < n; j++)
+        {
+            if (visited[j]) continue;
+            double dx = points[current].x - points[j].x;
+            double dy = points[current].y - points[j].y;
+            double dist = Math.Sqrt(dx * dx + dy * dy);
+            // 同点では小さいインデックスを優先する(厳密な < で更新)
+            if (dist < nearestDist)
+            {
+                nearestDist = dist;
+                nearest = j;
+            }
+        }
+        tour.Add(nearest);
+        visited[nearest] = true;
+        current = nearest;
+    }
+    return tour;
+}
+
+static double TourLength(List<(double x, double y)> points, List<int> tour)
+{
+    double total = 0.0;
+    for (int i = 0; i < tour.Count; i++)
+    {
+        var a = points[tour[i]];
+        var b = points[tour[(i + 1) % tour.Count]];
+        double dx = a.x - b.x;
+        double dy = a.y - b.y;
+        total += Math.Sqrt(dx * dx + dy * dy);
+    }
+    return total;
+}
+```

@@ -134,3 +134,111 @@ function greedyColorIntervalGraph(
   return { numColors: nextColor, colors };
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <numeric>
+#include <queue>
+#include <utility>
+#include <vector>
+
+// 区間リストを彩色し、(使用色数, 各区間の色番号リスト)を返す
+std::pair<int, std::vector<int>> greedy_color_interval_graph(
+    const std::vector<std::pair<int, int>>& intervals) {
+    std::vector<int> order(intervals.size());
+    std::iota(order.begin(), order.end(), 0);
+    std::stable_sort(order.begin(), order.end(), [&](int a, int b) {
+        return intervals[a].first < intervals[b].first;
+    });
+
+    // (その色の最も遅い終了時刻, 色番号) の最小ヒープ
+    using P = std::pair<int, int>;
+    std::priority_queue<P, std::vector<P>, std::greater<P>> free_colors;
+    int next_color = 0;
+    std::vector<int> colors(intervals.size(), 0);
+
+    for (int i : order) {
+        auto [start, end] = intervals[i];
+        if (!free_colors.empty() && free_colors.top().first <= start) {
+            int color = free_colors.top().second;
+            free_colors.pop();
+            colors[i] = color;
+            free_colors.push({end, color});
+        } else {
+            colors[i] = next_color;
+            free_colors.push({end, next_color});
+            ++next_color;
+        }
+    }
+    return {next_color, colors};
+}
+```
+
+```rust
+use std::cmp::Reverse;
+use std::collections::BinaryHeap;
+
+// 区間リストを彩色し、(使用色数, 各区間の色番号リスト)を返す
+fn greedy_color_interval_graph(intervals: &[(i64, i64)]) -> (usize, Vec<usize>) {
+    let mut order: Vec<usize> = (0..intervals.len()).collect();
+    order.sort_by_key(|&i| intervals[i].0); // 安定ソート(開始時刻順)
+
+    // (その色の最も遅い終了時刻, 色番号) の最小ヒープ
+    let mut free_colors: BinaryHeap<Reverse<(i64, usize)>> = BinaryHeap::new();
+    let mut next_color = 0usize;
+    let mut colors = vec![0usize; intervals.len()];
+
+    for i in order {
+        let (start, end) = intervals[i];
+        if let Some(&Reverse((end_time, color))) = free_colors.peek() {
+            if end_time <= start {
+                free_colors.pop();
+                colors[i] = color;
+                free_colors.push(Reverse((end, color)));
+                continue;
+            }
+        }
+        colors[i] = next_color;
+        free_colors.push(Reverse((end, next_color)));
+        next_color += 1;
+    }
+    (next_color, colors)
+}
+```
+
+```csharp
+using System.Collections.Generic;
+using System.Linq;
+
+// 区間リストを彩色し、(使用色数, 各区間の色番号リスト)を返す
+static (int numColors, List<int> colors) GreedyColorIntervalGraph(
+    List<(int start, int end)> intervals)
+{
+    // OrderBy は安定ソート(開始時刻順)
+    var order = Enumerable.Range(0, intervals.Count)
+        .OrderBy(i => intervals[i].start);
+
+    // 色番号を (その色の最も遅い終了時刻, 色番号) の優先度で保持する最小ヒープ
+    var freeColors = new PriorityQueue<int, (int end, int color)>();
+    int nextColor = 0;
+    var colors = new List<int>(new int[intervals.Count]);
+
+    foreach (int i in order)
+    {
+        var (start, end) = intervals[i];
+        if (freeColors.TryPeek(out int color, out var top) && top.end <= start)
+        {
+            freeColors.Dequeue();
+            colors[i] = color;
+            freeColors.Enqueue(color, (end, color));
+        }
+        else
+        {
+            colors[i] = nextColor;
+            freeColors.Enqueue(nextColor, (end, nextColor));
+            nextColor++;
+        }
+    }
+    return (nextColor, colors);
+}
+```

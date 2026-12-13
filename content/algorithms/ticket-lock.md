@@ -76,3 +76,89 @@ class TicketLock {
   }
 }
 ```
+
+```cpp
+#include <atomic>
+#include <thread>
+
+class TicketLock {
+public:
+    int acquire() {
+        // 発券: fetch-and-add で自分の順番号を受け取る
+        int myTicket = nextTicket_.fetch_add(1, std::memory_order_relaxed);
+        while (nowServing_.load(std::memory_order_acquire) != myTicket) {
+            std::this_thread::yield();  // 自分の番号が呼ばれるまで待機
+        }
+        return myTicket;
+    }
+
+    void release() {
+        // 次の番号を呼ぶ(解放できるのは保持者だけなので単純な加算でよい)
+        nowServing_.fetch_add(1, std::memory_order_release);
+    }
+
+private:
+    std::atomic<int> nextTicket_{0};
+    std::atomic<int> nowServing_{0};
+};
+```
+
+```rust
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+pub struct TicketLock {
+    next_ticket: AtomicUsize,
+    now_serving: AtomicUsize,
+}
+
+impl TicketLock {
+    pub fn new() -> Self {
+        TicketLock {
+            next_ticket: AtomicUsize::new(0),
+            now_serving: AtomicUsize::new(0),
+        }
+    }
+
+    pub fn acquire(&self) -> usize {
+        // 発券: fetch_add で自分の順番号を受け取る
+        let my_ticket = self.next_ticket.fetch_add(1, Ordering::Relaxed);
+        while self.now_serving.load(Ordering::Acquire) != my_ticket {
+            std::hint::spin_loop(); // 自分の番号が呼ばれるまで待機
+        }
+        my_ticket
+    }
+
+    pub fn release(&self) {
+        // 次の番号を呼ぶ(解放できるのは保持者だけなので単純な加算でよい)
+        self.now_serving.fetch_add(1, Ordering::Release);
+    }
+}
+```
+
+```csharp
+using System.Threading;
+
+class TicketLock
+{
+    private int _nextTicket;
+    private int _nowServing;
+
+    public int Acquire()
+    {
+        // 発券: アトミックな加算で自分の順番号を受け取る
+        int myTicket = Interlocked.Increment(ref _nextTicket) - 1;
+        var spin = new SpinWait();
+        while (Volatile.Read(ref _nowServing) != myTicket)
+        {
+            spin.SpinOnce(); // 自分の番号が呼ばれるまで待機
+        }
+        return myTicket;
+    }
+
+    public void Release()
+    {
+        // 次の番号を呼ぶ(解放できるのは保持者だけなので単純な加算でよい)
+        Interlocked.Increment(ref _nowServing);
+    }
+}
+```

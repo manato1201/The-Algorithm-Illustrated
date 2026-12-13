@@ -133,3 +133,193 @@ function svdJacobi(
   return { u, singularValues, v };
 }
 ```
+
+```cpp
+#include <cmath>
+#include <vector>
+
+struct SvdResult {
+    std::vector<std::vector<double>> u;
+    std::vector<double> singular_values;
+    std::vector<std::vector<double>> v;
+};
+
+// 片側ヤコビ法によるSVD。a (m×n, m>=n) を U・特異値・V に分解する
+SvdResult svd_jacobi(const std::vector<std::vector<double>>& a,
+                     int max_sweeps = 60, double tol = 1e-12) {
+    int m = static_cast<int>(a.size());
+    int n = static_cast<int>(a[0].size());
+    auto u = a;  // 反復後、列ベクトルが σ・(左特異ベクトル) になる
+    std::vector<std::vector<double>> v(n, std::vector<double>(n, 0.0));
+    for (int i = 0; i < n; i++) v[i][i] = 1.0;
+
+    for (int sweep = 0; sweep < max_sweeps; sweep++) {
+        bool converged = true;
+        for (int p = 0; p < n - 1; p++) {
+            for (int q = p + 1; q < n; q++) {
+                double alpha = 0, beta = 0, gamma = 0;
+                for (int i = 0; i < m; i++) {
+                    alpha += u[i][p] * u[i][p];
+                    beta += u[i][q] * u[i][q];
+                    gamma += u[i][p] * u[i][q];
+                }
+                if (std::abs(gamma) < tol * std::sqrt(alpha * beta + 1e-30)) continue;
+                converged = false;
+                double zeta = (beta - alpha) / (2.0 * gamma);
+                double t = std::copysign(1.0, zeta) / (std::abs(zeta) + std::sqrt(1.0 + zeta * zeta));
+                double c = 1.0 / std::sqrt(1.0 + t * t);
+                double s = c * t;
+                for (int i = 0; i < m; i++) {
+                    double up = u[i][p], uq = u[i][q];
+                    u[i][p] = c * up - s * uq;
+                    u[i][q] = s * up + c * uq;
+                }
+                for (int i = 0; i < n; i++) {
+                    double vp = v[i][p], vq = v[i][q];
+                    v[i][p] = c * vp - s * vq;
+                    v[i][q] = s * vp + c * vq;
+                }
+            }
+        }
+        if (converged) break;
+    }
+
+    std::vector<double> singular_values(n, 0.0);
+    for (int j = 0; j < n; j++) {
+        double sum = 0;
+        for (int i = 0; i < m; i++) sum += u[i][j] * u[i][j];
+        singular_values[j] = std::sqrt(sum);
+        if (singular_values[j] > 1e-300)
+            for (int i = 0; i < m; i++) u[i][j] /= singular_values[j];
+    }
+    return {u, singular_values, v};
+}
+```
+
+```rust
+// 片側ヤコビ法によるSVD。a (m×n, m>=n) を (U, 特異値, V) に分解する
+fn svd_jacobi(a: &[Vec<f64>], max_sweeps: usize, tol: f64) -> (Vec<Vec<f64>>, Vec<f64>, Vec<Vec<f64>>) {
+    let m = a.len();
+    let n = a[0].len();
+    let mut u = a.to_vec(); // 反復後、列ベクトルが σ・(左特異ベクトル) になる
+    let mut v = vec![vec![0.0; n]; n];
+    for i in 0..n {
+        v[i][i] = 1.0;
+    }
+
+    for _ in 0..max_sweeps {
+        let mut converged = true;
+        for p in 0..n.saturating_sub(1) {
+            for q in (p + 1)..n {
+                let (mut alpha, mut beta, mut gamma) = (0.0, 0.0, 0.0);
+                for i in 0..m {
+                    alpha += u[i][p] * u[i][p];
+                    beta += u[i][q] * u[i][q];
+                    gamma += u[i][p] * u[i][q];
+                }
+                if gamma.abs() < tol * (alpha * beta + 1e-30).sqrt() {
+                    continue;
+                }
+                converged = false;
+                let zeta = (beta - alpha) / (2.0 * gamma);
+                let t = zeta.signum() / (zeta.abs() + (1.0 + zeta * zeta).sqrt());
+                let c = 1.0 / (1.0 + t * t).sqrt();
+                let s = c * t;
+                for i in 0..m {
+                    let (up, uq) = (u[i][p], u[i][q]);
+                    u[i][p] = c * up - s * uq;
+                    u[i][q] = s * up + c * uq;
+                }
+                for i in 0..n {
+                    let (vp, vq) = (v[i][p], v[i][q]);
+                    v[i][p] = c * vp - s * vq;
+                    v[i][q] = s * vp + c * vq;
+                }
+            }
+        }
+        if converged {
+            break;
+        }
+    }
+
+    let mut singular_values = vec![0.0; n];
+    for j in 0..n {
+        let sum: f64 = (0..m).map(|i| u[i][j] * u[i][j]).sum();
+        singular_values[j] = sum.sqrt();
+        if singular_values[j] > 1e-300 {
+            for i in 0..m {
+                u[i][j] /= singular_values[j];
+            }
+        }
+    }
+    (u, singular_values, v)
+}
+```
+
+```csharp
+using System;
+
+// 片側ヤコビ法によるSVD。a (m×n, m>=n) を (U, 特異値, V) に分解する
+public static (double[][] U, double[] SingularValues, double[][] V) SvdJacobi(
+    double[][] a, int maxSweeps = 60, double tol = 1e-12)
+{
+    int m = a.Length;
+    int n = a[0].Length;
+    var u = new double[m][]; // 反復後、列ベクトルが σ・(左特異ベクトル) になる
+    for (int i = 0; i < m; i++) u[i] = (double[])a[i].Clone();
+    var v = new double[n][];
+    for (int i = 0; i < n; i++)
+    {
+        v[i] = new double[n];
+        v[i][i] = 1.0;
+    }
+
+    for (int sweep = 0; sweep < maxSweeps; sweep++)
+    {
+        bool converged = true;
+        for (int p = 0; p < n - 1; p++)
+        {
+            for (int q = p + 1; q < n; q++)
+            {
+                double alpha = 0, beta = 0, gamma = 0;
+                for (int i = 0; i < m; i++)
+                {
+                    alpha += u[i][p] * u[i][p];
+                    beta += u[i][q] * u[i][q];
+                    gamma += u[i][p] * u[i][q];
+                }
+                if (Math.Abs(gamma) < tol * Math.Sqrt(alpha * beta + 1e-30)) continue;
+                converged = false;
+                double zeta = (beta - alpha) / (2.0 * gamma);
+                double t = Math.CopySign(1.0, zeta) / (Math.Abs(zeta) + Math.Sqrt(1.0 + zeta * zeta));
+                double c = 1.0 / Math.Sqrt(1.0 + t * t);
+                double s = c * t;
+                for (int i = 0; i < m; i++)
+                {
+                    double up = u[i][p], uq = u[i][q];
+                    u[i][p] = c * up - s * uq;
+                    u[i][q] = s * up + c * uq;
+                }
+                for (int i = 0; i < n; i++)
+                {
+                    double vp = v[i][p], vq = v[i][q];
+                    v[i][p] = c * vp - s * vq;
+                    v[i][q] = s * vp + c * vq;
+                }
+            }
+        }
+        if (converged) break;
+    }
+
+    var singularValues = new double[n];
+    for (int j = 0; j < n; j++)
+    {
+        double sum = 0;
+        for (int i = 0; i < m; i++) sum += u[i][j] * u[i][j];
+        singularValues[j] = Math.Sqrt(sum);
+        if (singularValues[j] > 1e-300)
+            for (int i = 0; i < m; i++) u[i][j] /= singularValues[j];
+    }
+    return (u, singularValues, v);
+}
+```

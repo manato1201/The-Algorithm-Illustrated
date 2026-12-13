@@ -88,3 +88,107 @@ function dfrPl2Score(
   return score;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <string>
+#include <vector>
+
+// PL2(ポアソン過程 + Laplace正規化)に基づくシンプルなDFRスコア
+double dfrPl2Score(const std::vector<std::string>& query,
+                   const std::vector<std::string>& doc,
+                   const std::vector<std::vector<std::string>>& corpus,
+                   double c = 1.0) {
+    const double n = static_cast<double>(corpus.size());
+    double totalLen = 0.0;
+    for (const auto& d : corpus) totalLen += static_cast<double>(d.size());
+    const double avgdl = totalLen / n;
+    const double docLen = static_cast<double>(doc.size());
+
+    double score = 0.0;
+    for (const auto& term : query) {
+        const double tf = static_cast<double>(std::count(doc.begin(), doc.end(), term));
+        if (tf == 0) continue;
+        double df = 0.0;
+        for (const auto& d : corpus) {
+            if (std::find(d.begin(), d.end(), term) != d.end()) df += 1.0;
+        }
+        // 文書長正規化されたTF(第二正規化)
+        const double tfn = tf * std::log2(1.0 + (c * avgdl) / docLen);
+        const double lam = df / n;  // コーパス全体での出現率(ポアソン過程の期待値)
+
+        // ポアソン分布からの乖離度を情報量として計算(第一正規化込み)
+        const double pi = std::acos(-1.0);
+        const double info = tfn * std::log2(tfn / lam)
+                          + (lam - tfn) * std::log2(std::exp(1.0))
+                          + 0.5 * std::log2(2.0 * pi * tfn);
+        score += info / (tfn + 1.0);
+    }
+    return score;
+}
+```
+
+```rust
+// PL2(ポアソン過程 + Laplace正規化)に基づくシンプルなDFRスコア
+fn dfr_pl2_score(query: &[String], doc: &[String], corpus: &[Vec<String>], c: f64) -> f64 {
+    let n = corpus.len() as f64;
+    let avgdl = corpus.iter().map(|d| d.len()).sum::<usize>() as f64 / n;
+    let doc_len = doc.len() as f64;
+
+    let mut score = 0.0;
+    for term in query {
+        let tf = doc.iter().filter(|w| *w == term).count() as f64;
+        if tf == 0.0 {
+            continue;
+        }
+        let df = corpus.iter().filter(|d| d.contains(term)).count() as f64;
+        // 文書長正規化されたTF(第二正規化)
+        let tfn = tf * (1.0 + (c * avgdl) / doc_len).log2();
+        let lam = df / n; // コーパス全体での出現率(ポアソン過程の期待値)
+
+        // ポアソン分布からの乖離度を情報量として計算(第一正規化込み)
+        let info = tfn * (tfn / lam).log2()
+            + (lam - tfn) * std::f64::consts::E.log2()
+            + 0.5 * (2.0 * std::f64::consts::PI * tfn).log2();
+        score += info / (tfn + 1.0);
+    }
+    score
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+// PL2(ポアソン過程 + Laplace正規化)に基づくシンプルなDFRスコア
+static double DfrPl2Score(
+    List<string> query,
+    List<string> doc,
+    List<List<string>> corpus,
+    double c = 1.0)
+{
+    double n = corpus.Count;
+    double avgdl = corpus.Sum(d => d.Count) / n;
+    double docLen = doc.Count;
+
+    double score = 0.0;
+    foreach (var term in query)
+    {
+        double tf = doc.Count(w => w == term);
+        if (tf == 0) continue;
+        double df = corpus.Count(d => d.Contains(term));
+        // 文書長正規化されたTF(第二正規化)
+        double tfn = tf * Math.Log2(1 + (c * avgdl) / docLen);
+        double lam = df / n; // コーパス全体での出現率(ポアソン過程の期待値)
+
+        // ポアソン分布からの乖離度を情報量として計算(第一正規化込み)
+        double info = tfn * Math.Log2(tfn / lam)
+                    + (lam - tfn) * Math.Log2(Math.E)
+                    + 0.5 * Math.Log2(2 * Math.PI * tfn);
+        score += info / (tfn + 1);
+    }
+    return score;
+}
+```

@@ -93,3 +93,160 @@ function quantizeToNearestCodeword(vector: number[], codebook: number[][]): numb
   return bestIdx;
 }
 ```
+
+```cpp
+#include <stdexcept>
+#include <vector>
+
+// 異方性量子化損失: クエリ方向の誤差(parallel)をより重く罰する
+double anisotropic_loss(const std::vector<double>& original,
+                        const std::vector<double>& quantized,
+                        const std::vector<double>& query_direction, double eta = 4.0) {
+    std::vector<double> error(original.size());
+    for (size_t i = 0; i < original.size(); ++i) error[i] = original[i] - quantized[i];
+
+    // クエリ方向への射影(parallel成分)とそれに直交する成分(perpendicular成分)に分解
+    double dot = 0.0, norm_sq = 0.0;
+    for (size_t i = 0; i < error.size(); ++i) {
+        dot += error[i] * query_direction[i];
+        norm_sq += query_direction[i] * query_direction[i];
+    }
+    if (norm_sq == 0.0) norm_sq = 1e-10;
+
+    double parallel_loss = 0.0, perpendicular_loss = 0.0;
+    for (size_t i = 0; i < error.size(); ++i) {
+        double parallel = dot / norm_sq * query_direction[i];
+        double perpendicular = error[i] - parallel;
+        parallel_loss += parallel * parallel;
+        perpendicular_loss += perpendicular * perpendicular;
+    }
+    // eta(> 1)でparallel方向の誤差をより重く罰し、内積の順位精度を優先する
+    return eta * parallel_loss + perpendicular_loss;
+}
+
+int quantize_to_nearest_codeword(const std::vector<double>& vector,
+                                 const std::vector<std::vector<double>>& codebook) {
+    if (codebook.empty()) throw std::invalid_argument("codebookが空");
+    int best_idx = 0;
+    double best_dist = 0.0;
+    for (size_t i = 0; i < codebook.size(); ++i) {
+        double dist2 = 0.0;
+        for (size_t j = 0; j < vector.size(); ++j) {
+            double d = vector[j] - codebook[i][j];
+            dist2 += d * d;
+        }
+        if (i == 0 || dist2 < best_dist) {  // 同距離では先のコードワードを残す
+            best_idx = static_cast<int>(i);
+            best_dist = dist2;
+        }
+    }
+    return best_idx;
+}
+```
+
+```rust
+// 異方性量子化損失: クエリ方向の誤差(parallel)をより重く罰する
+fn anisotropic_loss(
+    original: &[f64],
+    quantized: &[f64],
+    query_direction: &[f64],
+    eta: f64,
+) -> f64 {
+    let error: Vec<f64> = original
+        .iter()
+        .zip(quantized)
+        .map(|(o, q)| o - q)
+        .collect();
+
+    // クエリ方向への射影(parallel成分)とそれに直交する成分(perpendicular成分)に分解
+    let dot: f64 = error.iter().zip(query_direction).map(|(e, q)| e * q).sum();
+    let norm_sq: f64 = query_direction.iter().map(|q| q * q).sum();
+    let norm_sq = if norm_sq == 0.0 { 1e-10 } else { norm_sq };
+
+    let mut parallel_loss = 0.0;
+    let mut perpendicular_loss = 0.0;
+    for (i, e) in error.iter().enumerate() {
+        let parallel = dot / norm_sq * query_direction[i];
+        let perpendicular = e - parallel;
+        parallel_loss += parallel * parallel;
+        perpendicular_loss += perpendicular * perpendicular;
+    }
+    // eta(> 1)でparallel方向の誤差をより重く罰し、内積の順位精度を優先する
+    eta * parallel_loss + perpendicular_loss
+}
+
+fn quantize_to_nearest_codeword(vector: &[f64], codebook: &[Vec<f64>]) -> usize {
+    assert!(!codebook.is_empty(), "codebookが空");
+    let mut best_idx = 0;
+    let mut best_dist = f64::INFINITY;
+    for (i, codeword) in codebook.iter().enumerate() {
+        let dist2: f64 = vector
+            .iter()
+            .zip(codeword)
+            .map(|(a, b)| (a - b) * (a - b))
+            .sum();
+        if dist2 < best_dist {
+            // 同距離では先のコードワードを残す
+            best_idx = i;
+            best_dist = dist2;
+        }
+    }
+    best_idx
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// 異方性量子化損失: クエリ方向の誤差(parallel)をより重く罰する
+static double AnisotropicLoss(
+    List<double> original, List<double> quantized,
+    List<double> queryDirection, double eta = 4.0)
+{
+    var error = new List<double>();
+    for (int i = 0; i < original.Count; i++) error.Add(original[i] - quantized[i]);
+
+    // クエリ方向への射影(parallel成分)とそれに直交する成分(perpendicular成分)に分解
+    double dot = 0, normSq = 0;
+    for (int i = 0; i < error.Count; i++)
+    {
+        dot += error[i] * queryDirection[i];
+        normSq += queryDirection[i] * queryDirection[i];
+    }
+    if (normSq == 0) normSq = 1e-10;
+
+    double parallelLoss = 0, perpendicularLoss = 0;
+    for (int i = 0; i < error.Count; i++)
+    {
+        double parallel = dot / normSq * queryDirection[i];
+        double perpendicular = error[i] - parallel;
+        parallelLoss += parallel * parallel;
+        perpendicularLoss += perpendicular * perpendicular;
+    }
+    // eta(> 1)でparallel方向の誤差をより重く罰し、内積の順位精度を優先する
+    return eta * parallelLoss + perpendicularLoss;
+}
+
+static int QuantizeToNearestCodeword(List<double> vector, List<List<double>> codebook)
+{
+    if (codebook.Count == 0) throw new ArgumentException("codebookが空");
+    int bestIdx = 0;
+    double bestDist = double.PositiveInfinity;
+    for (int i = 0; i < codebook.Count; i++)
+    {
+        double dist2 = 0;
+        for (int j = 0; j < vector.Count; j++)
+        {
+            double d = vector[j] - codebook[i][j];
+            dist2 += d * d;
+        }
+        if (dist2 < bestDist) // 同距離では先のコードワードを残す
+        {
+            bestIdx = i;
+            bestDist = dist2;
+        }
+    }
+    return bestIdx;
+}
+```

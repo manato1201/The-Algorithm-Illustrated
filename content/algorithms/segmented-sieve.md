@@ -89,3 +89,164 @@ function segmentedSieve(lo: number, hi: number): number[] {
 console.log(segmentedSieve(30, 70));
 // [31, 37, 41, 43, 47, 53, 59, 61, 67]
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <vector>
+
+// 整数の平方根(切り捨て)
+static long long integer_sqrt(long long x) {
+    long long r = static_cast<long long>(std::sqrt(static_cast<double>(x)));
+    while ((__int128)(r + 1) * (r + 1) <= x) r++;
+    while ((__int128)r * r > x) r--;
+    return r;
+}
+
+std::vector<long long> simple_sieve(long long limit) {
+    if (limit < 2) return {};
+    std::vector<char> flags(limit + 1, 1);
+    flags[0] = flags[1] = 0;
+    for (long long i = 2; i <= integer_sqrt(limit); i++) {
+        if (flags[i]) {
+            for (long long j = i * i; j <= limit; j += i) flags[j] = 0;
+        }
+    }
+    std::vector<long long> primes;
+    for (long long i = 2; i <= limit; i++) {
+        if (flags[i]) primes.push_back(i);
+    }
+    return primes;
+}
+
+// [lo, hi) の素数を返す
+std::vector<long long> segmented_sieve(long long lo, long long hi) {
+    lo = std::max(lo, 2LL);
+    if (hi <= lo) return {};
+    std::vector<long long> primes = simple_sieve(integer_sqrt(hi) + 1);
+    std::vector<char> is_prime(hi - lo, 1);
+    for (long long p : primes) {
+        // pの倍数のうち、区間内で最初に消す位置(p自身は消さない)
+        long long start = std::max(p * p, (lo + p - 1) / p * p);
+        for (long long m = start; m < hi; m += p) is_prime[m - lo] = 0;
+    }
+    std::vector<long long> result;
+    for (long long i = 0; i < hi - lo; i++) {
+        if (is_prime[i]) result.push_back(lo + i);
+    }
+    return result;
+}
+```
+
+```rust
+// 整数の平方根(切り捨て)
+fn integer_sqrt(x: i64) -> i64 {
+    let mut r = (x as f64).sqrt() as i64;
+    while (r as i128 + 1) * (r as i128 + 1) <= x as i128 {
+        r += 1;
+    }
+    while (r as i128) * (r as i128) > x as i128 {
+        r -= 1;
+    }
+    r
+}
+
+fn simple_sieve(limit: i64) -> Vec<i64> {
+    if limit < 2 {
+        return Vec::new();
+    }
+    let mut flags = vec![true; (limit + 1) as usize];
+    flags[0] = false;
+    flags[1] = false;
+    for i in 2..=integer_sqrt(limit) {
+        if flags[i as usize] {
+            let mut j = i * i;
+            while j <= limit {
+                flags[j as usize] = false;
+                j += i;
+            }
+        }
+    }
+    (2..=limit).filter(|&i| flags[i as usize]).collect()
+}
+
+// [lo, hi) の素数を返す
+fn segmented_sieve(lo: i64, hi: i64) -> Vec<i64> {
+    let lo = lo.max(2);
+    if hi <= lo {
+        return Vec::new();
+    }
+    let primes = simple_sieve(integer_sqrt(hi) + 1);
+    let mut is_prime = vec![true; (hi - lo) as usize];
+    for p in primes {
+        // pの倍数のうち、区間内で最初に消す位置(p自身は消さない)
+        let start = (p * p).max((lo + p - 1) / p * p);
+        let mut m = start;
+        while m < hi {
+            is_prime[(m - lo) as usize] = false;
+            m += p;
+        }
+    }
+    (0..hi - lo)
+        .filter(|&i| is_prime[i as usize])
+        .map(|i| lo + i)
+        .collect()
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// 整数の平方根(切り捨て)
+static long IntegerSqrt(long x)
+{
+    long r = (long)Math.Sqrt(x);
+    while ((Int128)(r + 1) * (r + 1) <= x) r++;
+    while ((Int128)r * r > x) r--;
+    return r;
+}
+
+static List<long> SimpleSieve(long limit)
+{
+    var primes = new List<long>();
+    if (limit < 2) return primes;
+    var flags = new bool[limit + 1];
+    Array.Fill(flags, true);
+    flags[0] = flags[1] = false;
+    for (long i = 2; i <= IntegerSqrt(limit); i++)
+    {
+        if (flags[i])
+        {
+            for (long j = i * i; j <= limit; j += i) flags[j] = false;
+        }
+    }
+    for (long i = 2; i <= limit; i++)
+    {
+        if (flags[i]) primes.Add(i);
+    }
+    return primes;
+}
+
+// [lo, hi) の素数を返す
+static List<long> SegmentedSieve(long lo, long hi)
+{
+    lo = Math.Max(lo, 2);
+    var result = new List<long>();
+    if (hi <= lo) return result;
+    var primes = SimpleSieve(IntegerSqrt(hi) + 1);
+    var isPrime = new bool[hi - lo];
+    Array.Fill(isPrime, true);
+    foreach (long p in primes)
+    {
+        // pの倍数のうち、区間内で最初に消す位置(p自身は消さない)
+        long start = Math.Max(p * p, (lo + p - 1) / p * p);
+        for (long m = start; m < hi; m += p) isPrime[m - lo] = false;
+    }
+    for (long i = 0; i < hi - lo; i++)
+    {
+        if (isPrime[i]) result.Add(lo + i);
+    }
+    return result;
+}
+```

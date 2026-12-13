@@ -138,3 +138,204 @@ function predictCluster(
   return best;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <tuple>
+#include <vector>
+
+static double gaussian_pdf(double x, double mu, double sigma2) {
+    const double pi = std::acos(-1.0);
+    return std::exp(-((x - mu) * (x - mu)) / (2 * sigma2)) / std::sqrt(2 * pi * sigma2);
+}
+
+// EM法で1次元k成分の混合ガウスモデルを学習する。means/variances/weightsは初期値
+std::tuple<std::vector<double>, std::vector<double>, std::vector<double>> fit_gmm_1d(
+    const std::vector<double>& data, int k, std::vector<double> means,
+    std::vector<double> variances, std::vector<double> weights, int iterations = 100) {
+    int n = static_cast<int>(data.size());
+    for (int iter = 0; iter < iterations; iter++) {
+        // E-step: 各点・各成分の責任度gammaを計算する
+        std::vector<std::vector<double>> gamma(n, std::vector<double>(k, 0.0));
+        for (int i = 0; i < n; i++) {
+            std::vector<double> densities(k);
+            double total = 0.0;
+            for (int j = 0; j < k; j++) {
+                densities[j] = weights[j] * gaussian_pdf(data[i], means[j], variances[j]);
+                total += densities[j];
+            }
+            for (int j = 0; j < k; j++)
+                gamma[i][j] = total > 0 ? densities[j] / total : 1.0 / k;
+        }
+
+        // M-step: 責任度で重み付けしてパラメータを更新する
+        for (int j = 0; j < k; j++) {
+            double nj = 0.0, mean_sum = 0.0;
+            for (int i = 0; i < n; i++) {
+                nj += gamma[i][j];
+                mean_sum += gamma[i][j] * data[i];
+            }
+            weights[j] = n > 0 ? nj / n : 0.0;
+            if (nj == 0) continue;  // 責任度が無い成分は平均・分散を据え置く
+            means[j] = mean_sum / nj;
+            double var_sum = 0.0;
+            for (int i = 0; i < n; i++)
+                var_sum += gamma[i][j] * (data[i] - means[j]) * (data[i] - means[j]);
+            variances[j] = std::max(var_sum / nj, 1e-6);
+        }
+    }
+    return {means, variances, weights};
+}
+
+int predict_cluster(double x, const std::vector<double>& means,
+                    const std::vector<double>& variances,
+                    const std::vector<double>& weights) {
+    int best = 0;
+    double best_density = weights[0] * gaussian_pdf(x, means[0], variances[0]);
+    for (size_t j = 1; j < means.size(); j++) {
+        double density = weights[j] * gaussian_pdf(x, means[j], variances[j]);
+        if (density > best_density) {
+            best_density = density;
+            best = static_cast<int>(j);
+        }
+    }
+    return best;
+}
+```
+
+```rust
+fn gaussian_pdf(x: f64, mu: f64, sigma2: f64) -> f64 {
+    (-((x - mu) * (x - mu)) / (2.0 * sigma2)).exp()
+        / (2.0 * std::f64::consts::PI * sigma2).sqrt()
+}
+
+// EM法で1次元k成分の混合ガウスモデルを学習する。means/variances/weightsは初期値
+fn fit_gmm_1d(
+    data: &[f64],
+    k: usize,
+    means: &[f64],
+    variances: &[f64],
+    weights: &[f64],
+    iterations: usize,
+) -> (Vec<f64>, Vec<f64>, Vec<f64>) {
+    let n = data.len();
+    let (mut means, mut variances, mut weights) =
+        (means.to_vec(), variances.to_vec(), weights.to_vec());
+    for _ in 0..iterations {
+        // E-step: 各点・各成分の責任度gammaを計算する
+        let mut gamma = vec![vec![0.0; k]; n];
+        for (i, &x) in data.iter().enumerate() {
+            let densities: Vec<f64> = (0..k)
+                .map(|j| weights[j] * gaussian_pdf(x, means[j], variances[j]))
+                .collect();
+            let total: f64 = densities.iter().sum();
+            for j in 0..k {
+                gamma[i][j] = if total > 0.0 { densities[j] / total } else { 1.0 / k as f64 };
+            }
+        }
+
+        // M-step: 責任度で重み付けしてパラメータを更新する
+        for j in 0..k {
+            let nj: f64 = (0..n).map(|i| gamma[i][j]).sum();
+            weights[j] = if n > 0 { nj / n as f64 } else { 0.0 };
+            if nj == 0.0 {
+                continue; // 責任度が無い成分は平均・分散を据え置く
+            }
+            means[j] = (0..n).map(|i| gamma[i][j] * data[i]).sum::<f64>() / nj;
+            let var_sum: f64 = (0..n)
+                .map(|i| gamma[i][j] * (data[i] - means[j]) * (data[i] - means[j]))
+                .sum();
+            variances[j] = (var_sum / nj).max(1e-6);
+        }
+    }
+    (means, variances, weights)
+}
+
+fn predict_cluster(x: f64, means: &[f64], variances: &[f64], weights: &[f64]) -> usize {
+    let mut best = 0;
+    let mut best_density = weights[0] * gaussian_pdf(x, means[0], variances[0]);
+    for j in 1..means.len() {
+        let density = weights[j] * gaussian_pdf(x, means[j], variances[j]);
+        if density > best_density {
+            best_density = density;
+            best = j;
+        }
+    }
+    best
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+static double GaussianPdf(double x, double mu, double sigma2)
+{
+    return Math.Exp(-((x - mu) * (x - mu)) / (2 * sigma2))
+        / Math.Sqrt(2 * Math.PI * sigma2);
+}
+
+// EM法で1次元k成分の混合ガウスモデルを学習する。means/variances/weightsは初期値
+static (List<double> Means, List<double> Variances, List<double> Weights) FitGmm1d(
+    List<double> data, int k, List<double> means, List<double> variances,
+    List<double> weights, int iterations = 100)
+{
+    int n = data.Count;
+    means = new List<double>(means);
+    variances = new List<double>(variances);
+    weights = new List<double>(weights);
+    for (int iter = 0; iter < iterations; iter++)
+    {
+        // E-step: 各点・各成分の責任度gammaを計算する
+        var gamma = new double[n, k];
+        for (int i = 0; i < n; i++)
+        {
+            var densities = new double[k];
+            double total = 0;
+            for (int j = 0; j < k; j++)
+            {
+                densities[j] = weights[j] * GaussianPdf(data[i], means[j], variances[j]);
+                total += densities[j];
+            }
+            for (int j = 0; j < k; j++)
+                gamma[i, j] = total > 0 ? densities[j] / total : 1.0 / k;
+        }
+
+        // M-step: 責任度で重み付けしてパラメータを更新する
+        for (int j = 0; j < k; j++)
+        {
+            double nj = 0, meanSum = 0;
+            for (int i = 0; i < n; i++)
+            {
+                nj += gamma[i, j];
+                meanSum += gamma[i, j] * data[i];
+            }
+            weights[j] = n > 0 ? nj / n : 0;
+            if (nj == 0) continue; // 責任度が無い成分は平均・分散を据え置く
+            means[j] = meanSum / nj;
+            double varSum = 0;
+            for (int i = 0; i < n; i++)
+                varSum += gamma[i, j] * (data[i] - means[j]) * (data[i] - means[j]);
+            variances[j] = Math.Max(varSum / nj, 1e-6);
+        }
+    }
+    return (means, variances, weights);
+}
+
+static int PredictCluster(double x, List<double> means, List<double> variances, List<double> weights)
+{
+    int best = 0;
+    double bestDensity = weights[0] * GaussianPdf(x, means[0], variances[0]);
+    for (int j = 1; j < means.Count; j++)
+    {
+        double density = weights[j] * GaussianPdf(x, means[j], variances[j]);
+        if (density > bestDensity)
+        {
+            bestDensity = density;
+            best = j;
+        }
+    }
+    return best;
+}
+```

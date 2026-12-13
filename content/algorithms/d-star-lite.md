@@ -252,3 +252,357 @@ class DStarLite {
   }
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <map>
+#include <optional>
+#include <set>
+#include <tuple>
+#include <utility>
+#include <vector>
+
+using Node = std::pair<int, int>;
+
+// 4近傍グリッド上のD* Liteの簡略実装。costsは (from, to) -> コスト。
+// 障害物は無限大コストとして表現する
+class DStarLite {
+public:
+    DStarLite(std::map<std::pair<Node, Node>, double> costs, Node start, Node goal)
+        : costs_(std::move(costs)), start_(start), goal_(goal) {
+        g_[goal_] = 0.0;
+        rhs_[goal_] = 0.0;
+        open_.insert(entry(goal_));
+    }
+
+    void computeShortestPath() {
+        while (!open_.empty() &&
+               (std::get<0>(*open_.begin()) < key(start_).first ||
+                (std::get<0>(*open_.begin()) == key(start_).first &&
+                 std::get<1>(*open_.begin()) < key(start_).second) ||
+                rhsOf(start_) != gOf(start_))) {
+            auto it = open_.begin();
+            std::pair<double, double> kOld{std::get<0>(*it), std::get<1>(*it)};
+            Node u = std::get<2>(*it);
+            open_.erase(it);
+            if (kOld < key(u)) {
+                open_.insert(entry(u));
+                continue;
+            }
+            if (gOf(u) > rhsOf(u)) {
+                g_[u] = rhsOf(u);
+                for (Node s : neighbors(u)) updateVertex(s);
+            } else {
+                g_[u] = std::numeric_limits<double>::infinity();
+                for (Node s : neighbors(u)) updateVertex(s);
+                updateVertex(u);
+            }
+        }
+    }
+
+    // 環境変化を反映: 辺(a, b)のコストを更新し、影響範囲だけ再計画する
+    void updateEdgeCost(Node a, Node b, double newCost) {
+        costs_[{a, b}] = newCost;
+        updateVertex(a);
+        computeShortestPath();
+    }
+
+    std::optional<std::vector<Node>> extractPath() {
+        if (gOf(start_) == std::numeric_limits<double>::infinity()) return std::nullopt;
+        std::vector<Node> path{start_};
+        Node cur = start_;
+        while (cur != goal_) {
+            Node best = neighbors(cur)[0];
+            for (Node v : neighbors(cur))
+                if (cost(cur, v) + gOf(v) < cost(cur, best) + gOf(best)) best = v;
+            cur = best;
+            path.push_back(cur);
+        }
+        return path;
+    }
+
+private:
+    std::map<std::pair<Node, Node>, double> costs_;
+    Node start_, goal_;
+    double km_ = 0.0;
+    std::map<Node, double> g_, rhs_;
+    std::set<std::tuple<double, double, Node>> open_;  // (key1, key2, ノード)
+
+    static double h(Node a, Node b) {
+        return std::abs(a.first - b.first) + std::abs(a.second - b.second);
+    }
+    double gOf(Node s) const {
+        auto it = g_.find(s);
+        return it == g_.end() ? std::numeric_limits<double>::infinity() : it->second;
+    }
+    double rhsOf(Node s) const {
+        auto it = rhs_.find(s);
+        return it == rhs_.end() ? std::numeric_limits<double>::infinity() : it->second;
+    }
+    std::pair<double, double> key(Node s) const {
+        double m = std::min(gOf(s), rhsOf(s));
+        return {m + h(start_, s) + km_, m};
+    }
+    std::tuple<double, double, Node> entry(Node s) const {
+        auto k = key(s);
+        return {k.first, k.second, s};
+    }
+    static std::vector<Node> neighbors(Node s) {
+        auto [x, y] = s;
+        return {{x + 1, y}, {x - 1, y}, {x, y + 1}, {x, y - 1}};
+    }
+    double cost(Node a, Node b) const {
+        auto it = costs_.find({a, b});
+        return it == costs_.end() ? 1.0 : it->second;
+    }
+    void updateVertex(Node u) {
+        if (u != goal_) {
+            double best = std::numeric_limits<double>::infinity();
+            for (Node v : neighbors(u)) best = std::min(best, gOf(v) + cost(u, v));
+            rhs_[u] = best;
+        }
+        for (auto it = open_.begin(); it != open_.end();)
+            it = (std::get<2>(*it) == u) ? open_.erase(it) : std::next(it);
+        if (gOf(u) != rhsOf(u)) open_.insert(entry(u));
+    }
+};
+```
+
+```rust
+use std::collections::HashMap;
+
+type Node = (i32, i32);
+
+// 4近傍グリッド上のD* Liteの簡略実装。costsは (from, to) -> コスト。
+// 障害物は無限大コストとして表現する
+struct DStarLite {
+    costs: HashMap<(Node, Node), f64>,
+    start: Node,
+    goal: Node,
+    km: f64,
+    g: HashMap<Node, f64>,
+    rhs: HashMap<Node, f64>,
+    open: Vec<((f64, f64), Node)>, // (key, ノード)。最小のものを線形探索で取り出す
+}
+
+impl DStarLite {
+    fn new(costs: HashMap<(Node, Node), f64>, start: Node, goal: Node) -> Self {
+        let mut d = DStarLite {
+            costs,
+            start,
+            goal,
+            km: 0.0,
+            g: HashMap::from([(goal, 0.0)]),
+            rhs: HashMap::from([(goal, 0.0)]),
+            open: Vec::new(),
+        };
+        let k = d.key(goal);
+        d.open.push((k, goal));
+        d
+    }
+    fn h(a: Node, b: Node) -> f64 { ((a.0 - b.0).abs() + (a.1 - b.1).abs()) as f64 }
+    fn g_of(&self, s: Node) -> f64 { *self.g.get(&s).unwrap_or(&f64::INFINITY) }
+    fn rhs_of(&self, s: Node) -> f64 { *self.rhs.get(&s).unwrap_or(&f64::INFINITY) }
+    fn key(&self, s: Node) -> (f64, f64) {
+        let m = self.g_of(s).min(self.rhs_of(s));
+        (m + Self::h(self.start, s) + self.km, m)
+    }
+    fn neighbors(s: Node) -> [Node; 4] {
+        let (x, y) = s;
+        [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)]
+    }
+    fn cost(&self, a: Node, b: Node) -> f64 { *self.costs.get(&(a, b)).unwrap_or(&1.0) }
+    fn update_vertex(&mut self, u: Node) {
+        if u != self.goal {
+            let best = Self::neighbors(u)
+                .iter()
+                .map(|&v| self.g_of(v) + self.cost(u, v))
+                .fold(f64::INFINITY, f64::min);
+            self.rhs.insert(u, best);
+        }
+        self.open.retain(|&(_, n)| n != u);
+        if self.g_of(u) != self.rhs_of(u) {
+            let k = self.key(u);
+            self.open.push((k, u));
+        }
+    }
+    fn pop_min(&mut self) -> ((f64, f64), Node) {
+        // keyの辞書式順序、同点はノードの辞書式順序で最小のものを取り出す
+        let mut best = 0;
+        for i in 1..self.open.len() {
+            let (k, n) = self.open[i];
+            let (bk, bn) = self.open[best];
+            if k.0 < bk.0 || (k.0 == bk.0 && (k.1 < bk.1 || (k.1 == bk.1 && n < bn))) {
+                best = i;
+            }
+        }
+        self.open.swap_remove(best)
+    }
+    fn compute_shortest_path(&mut self) {
+        while !self.open.is_empty() {
+            let min_key = self.open.iter().map(|&(k, _)| k).fold(
+                (f64::INFINITY, f64::INFINITY),
+                |a, b| if b.0 < a.0 || (b.0 == a.0 && b.1 < a.1) { b } else { a },
+            );
+            let ks = self.key(self.start);
+            let key_less = min_key.0 < ks.0 || (min_key.0 == ks.0 && min_key.1 < ks.1);
+            if !key_less && self.rhs_of(self.start) == self.g_of(self.start) { break; }
+            let (k_old, u) = self.pop_min();
+            let k_new = self.key(u);
+            if k_old.0 < k_new.0 || (k_old.0 == k_new.0 && k_old.1 < k_new.1) {
+                self.open.push((k_new, u));
+                continue;
+            }
+            if self.g_of(u) > self.rhs_of(u) {
+                self.g.insert(u, self.rhs_of(u));
+                for s in Self::neighbors(u) { self.update_vertex(s); }
+            } else {
+                self.g.insert(u, f64::INFINITY);
+                for s in Self::neighbors(u) { self.update_vertex(s); }
+                self.update_vertex(u);
+            }
+        }
+    }
+    // 環境変化を反映: 辺(a, b)のコストを更新し、影響範囲だけ再計画する
+    fn update_edge_cost(&mut self, a: Node, b: Node, new_cost: f64) {
+        self.costs.insert((a, b), new_cost);
+        self.update_vertex(a);
+        self.compute_shortest_path();
+    }
+    fn extract_path(&self) -> Option<Vec<Node>> {
+        if self.g_of(self.start) == f64::INFINITY { return None; }
+        let mut path = vec![self.start];
+        let mut cur = self.start;
+        while cur != self.goal {
+            cur = *Self::neighbors(cur)
+                .iter()
+                .min_by(|&&a, &&b| {
+                    (self.cost(cur, a) + self.g_of(a))
+                        .partial_cmp(&(self.cost(cur, b) + self.g_of(b)))
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                })
+                .unwrap();
+            path.push(cur);
+        }
+        Some(path)
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// 4近傍グリッド上のD* Liteの簡略実装。costsは (from, to) -> コスト。
+// 障害物は無限大コストとして表現する
+class DStarLite
+{
+    private readonly Dictionary<((int, int), (int, int)), double> _costs;
+    private readonly (int, int) _start;
+    private readonly (int, int) _goal;
+    private double _km = 0;
+    private readonly Dictionary<(int, int), double> _g = new();
+    private readonly Dictionary<(int, int), double> _rhs = new();
+    private readonly List<((double, double), (int, int))> _open = new();
+
+    public DStarLite(Dictionary<((int, int), (int, int)), double> costs,
+                     (int, int) start, (int, int) goal)
+    {
+        _costs = costs; _start = start; _goal = goal;
+        _g[goal] = 0; _rhs[goal] = 0;
+        _open.Add((Key(goal), goal));
+    }
+
+    private static double H((int, int) a, (int, int) b) =>
+        Math.Abs(a.Item1 - b.Item1) + Math.Abs(a.Item2 - b.Item2);
+    private double GOf((int, int) s) =>
+        _g.TryGetValue(s, out var v) ? v : double.PositiveInfinity;
+    private double RhsOf((int, int) s) =>
+        _rhs.TryGetValue(s, out var v) ? v : double.PositiveInfinity;
+    private (double, double) Key((int, int) s)
+    {
+        double m = Math.Min(GOf(s), RhsOf(s));
+        return (m + H(_start, s) + _km, m);
+    }
+    private static (int, int)[] Neighbors((int, int) s)
+    {
+        var (x, y) = s;
+        return new[] { (x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1) };
+    }
+    private double Cost((int, int) a, (int, int) b) =>
+        _costs.TryGetValue((a, b), out var v) ? v : 1.0;
+
+    private void UpdateVertex((int, int) u)
+    {
+        if (u != _goal)
+        {
+            double best = double.PositiveInfinity;
+            foreach (var v in Neighbors(u)) best = Math.Min(best, GOf(v) + Cost(u, v));
+            _rhs[u] = best;
+        }
+        _open.RemoveAll(e => e.Item2 == u);
+        if (GOf(u) != RhsOf(u)) _open.Add((Key(u), u));
+    }
+    private static bool Less((double, double) a, (double, double) b) =>
+        a.Item1 < b.Item1 || (a.Item1 == b.Item1 && a.Item2 < b.Item2);
+    public void ComputeShortestPath()
+    {
+        while (_open.Count > 0)
+        {
+            var minKey = _open[0].Item1;
+            foreach (var e in _open) if (Less(e.Item1, minKey)) minKey = e.Item1;
+            if (!Less(minKey, Key(_start)) && RhsOf(_start) == GOf(_start)) break;
+
+            int bestIdx = 0;
+            for (int i = 1; i < _open.Count; i++)
+            {
+                var (k, n) = _open[i];
+                var (bk, bn) = _open[bestIdx];
+                if (Less(k, bk) || (k == bk && n.CompareTo(bn) < 0)) bestIdx = i;
+            }
+            var (kOld, u) = _open[bestIdx];
+            _open.RemoveAt(bestIdx);
+            if (Less(kOld, Key(u)))
+            {
+                _open.Add((Key(u), u));
+                continue;
+            }
+            if (GOf(u) > RhsOf(u))
+            {
+                _g[u] = RhsOf(u);
+                foreach (var s in Neighbors(u)) UpdateVertex(s);
+            }
+            else
+            {
+                _g[u] = double.PositiveInfinity;
+                foreach (var s in Neighbors(u)) UpdateVertex(s);
+                UpdateVertex(u);
+            }
+        }
+    }
+    // 環境変化を反映: 辺(a, b)のコストを更新し、影響範囲だけ再計画する
+    public void UpdateEdgeCost((int, int) a, (int, int) b, double newCost)
+    {
+        _costs[(a, b)] = newCost;
+        UpdateVertex(a);
+        ComputeShortestPath();
+    }
+    public List<(int, int)>? ExtractPath()
+    {
+        if (GOf(_start) == double.PositiveInfinity) return null;
+        var path = new List<(int, int)> { _start };
+        var cur = _start;
+        while (cur != _goal)
+        {
+            var best = Neighbors(cur)[0];
+            foreach (var v in Neighbors(cur))
+                if (Cost(cur, v) + GOf(v) < Cost(cur, best) + GOf(best)) best = v;
+            cur = best;
+            path.Add(cur);
+        }
+        return path;
+    }
+}
+```

@@ -208,3 +208,346 @@ class DDPGAgent {
   }
 }
 ```
+
+```cpp
+#include <cmath>
+#include <cstdint>
+#include <vector>
+
+// 固定シードの小さな乱数(再現できるように自前で用意する)
+struct Rng {
+    uint32_t s;
+    explicit Rng(uint32_t seed) : s(seed) {}
+    double next() {
+        s = 1664525u * s + 1013904223u;
+        return s / 4294967296.0;
+    }
+    double gauss() {  // Box-Muller法で標準正規分布にする
+        double u = 1.0 - next(), v = next();
+        return std::sqrt(-2.0 * std::log(u)) * std::cos(6.283185307179586 * v);
+    }
+};
+
+// 状態(特徴ベクトル)を線形変換するだけの最小ネットワーク(説明用)
+struct TinyLinearNet {
+    std::vector<std::vector<double>> weights;
+    TinyLinearNet(int n_in, int n_out) : weights(n_out, std::vector<double>(n_in, 0.0)) {}
+
+    std::vector<double> forward(const std::vector<double>& x) const {
+        std::vector<double> out(weights.size(), 0.0);
+        for (size_t i = 0; i < weights.size(); i++)
+            for (size_t j = 0; j < x.size(); j++) out[i] += weights[i][j] * x[j];
+        return out;
+    }
+    TinyLinearNet clone() const {
+        TinyLinearNet c(static_cast<int>(weights[0].size()), static_cast<int>(weights.size()));
+        c.weights = weights;
+        return c;
+    }
+    void soft_update_from(const TinyLinearNet& source, double tau) {
+        for (size_t i = 0; i < weights.size(); i++)
+            for (size_t j = 0; j < weights[i].size(); j++)
+                weights[i][j] = tau * source.weights[i][j] + (1 - tau) * weights[i][j];
+    }
+};
+
+struct Transition {
+    std::vector<double> s, a;
+    double r;
+    std::vector<double> s_next;
+    bool done;
+};
+
+class DDPGAgent {
+public:
+    TinyLinearNet actor, actor_target, critic, critic_target;
+
+    DDPGAgent(int state_dim, int action_dim, double actor_lr = 0.001, double critic_lr = 0.001,
+              double gamma = 0.99, double tau = 0.005, double noise_std = 0.1, uint32_t seed = 0)
+        : actor(state_dim, action_dim), actor_target(actor.clone()),
+          // Criticは状態+行動を連結した特徴を1つのQ値に線形写像する
+          critic(state_dim + action_dim, 1), critic_target(critic.clone()),
+          gamma_(gamma), tau_(tau), noise_std_(noise_std),
+          actor_lr_(actor_lr), critic_lr_(critic_lr), rng_(seed) {}
+
+    std::vector<double> select_action(const std::vector<double>& state, bool explore = true) {
+        auto action = actor.forward(state);
+        if (explore)
+            for (auto& a : action) a += rng_.gauss() * noise_std_;
+        return action;
+    }
+
+    void update(const std::vector<Transition>& batch) {
+        for (const auto& tr : batch) {
+            auto a_next_target = actor_target.forward(tr.s_next);
+            double q_next_target = critic_forward(critic_target, tr.s_next, a_next_target);
+            double y = tr.done ? tr.r : tr.r + gamma_ * q_next_target;
+
+            double td_error = y - critic_forward(critic, tr.s, tr.a);
+            std::vector<double> features = tr.s;
+            features.insert(features.end(), tr.a.begin(), tr.a.end());
+            for (size_t i = 0; i < features.size(); i++)
+                critic.weights[0][i] += critic_lr_ * td_error * features[i];
+
+            // Actor更新: Criticの評価を高める方向に行動出力をずらす(簡略化した勾配近似)
+            auto a_pred = actor.forward(tr.s);
+            double q_at_pred = critic_forward(critic, tr.s, a_pred);
+            const double h = 1e-3;
+            for (size_t out = 0; out < actor.weights.size(); out++)
+                for (size_t in = 0; in < actor.weights[out].size(); in++) {
+                    auto perturbed = actor.weights;
+                    perturbed[out][in] += h;
+                    std::vector<double> a_perturbed(perturbed.size(), 0.0);
+                    for (size_t i = 0; i < perturbed.size(); i++)
+                        for (size_t j = 0; j < tr.s.size(); j++)
+                            a_perturbed[i] += perturbed[i][j] * tr.s[j];
+                    double grad = (critic_forward(critic, tr.s, a_perturbed) - q_at_pred) / h;
+                    actor.weights[out][in] += actor_lr_ * grad;
+                }
+        }
+        actor_target.soft_update_from(actor, tau_);
+        critic_target.soft_update_from(critic, tau_);
+    }
+
+private:
+    double gamma_, tau_, noise_std_, actor_lr_, critic_lr_;
+    Rng rng_;
+    static double critic_forward(const TinyLinearNet& net, const std::vector<double>& state,
+                                 const std::vector<double>& action) {
+        std::vector<double> features = state;
+        features.insert(features.end(), action.begin(), action.end());
+        return net.forward(features)[0];
+    }
+};
+```
+
+```rust
+// 固定シードの小さな乱数(再現できるように自前で用意する)
+struct Rng { s: u32 }
+impl Rng {
+    fn new(seed: u32) -> Self {
+        Rng { s: seed }
+    }
+    fn next(&mut self) -> f64 {
+        self.s = self.s.wrapping_mul(1664525).wrapping_add(1013904223);
+        self.s as f64 / 4294967296.0
+    }
+    fn gauss(&mut self) -> f64 {
+        // Box-Muller法で標準正規分布にする
+        let u = 1.0 - self.next();
+        let v = self.next();
+        (-2.0 * u.ln()).sqrt() * (6.283185307179586 * v).cos()
+    }
+}
+// 状態(特徴ベクトル)を線形変換するだけの最小ネットワーク(説明用)
+#[derive(Clone)]
+struct TinyLinearNet {
+    weights: Vec<Vec<f64>>,
+}
+impl TinyLinearNet {
+    fn new(n_in: usize, n_out: usize) -> Self {
+        TinyLinearNet { weights: vec![vec![0.0; n_in]; n_out] }
+    }
+    fn forward(&self, x: &[f64]) -> Vec<f64> {
+        self.weights
+            .iter()
+            .map(|row| row.iter().zip(x).map(|(w, xi)| w * xi).sum())
+            .collect()
+    }
+    fn soft_update_from(&mut self, source: &TinyLinearNet, tau: f64) {
+        for i in 0..self.weights.len() {
+            for j in 0..self.weights[i].len() {
+                self.weights[i][j] = tau * source.weights[i][j] + (1.0 - tau) * self.weights[i][j];
+            }
+        }
+    }
+}
+struct Transition {
+    s: Vec<f64>, a: Vec<f64>, r: f64, s_next: Vec<f64>, done: bool,
+}
+struct DdpgAgent {
+    actor: TinyLinearNet, actor_target: TinyLinearNet,
+    critic: TinyLinearNet, critic_target: TinyLinearNet,
+    gamma: f64, tau: f64, noise_std: f64, actor_lr: f64, critic_lr: f64,
+    rng: Rng,
+}
+impl DdpgAgent {
+    fn new(state_dim: usize, action_dim: usize) -> Self {
+        let actor = TinyLinearNet::new(state_dim, action_dim);
+        // Criticは状態+行動を連結した特徴を1つのQ値に線形写像する
+        let critic = TinyLinearNet::new(state_dim + action_dim, 1);
+        DdpgAgent {
+            actor_target: actor.clone(),
+            actor,
+            critic_target: critic.clone(),
+            critic,
+            gamma: 0.99, tau: 0.005, noise_std: 0.1,
+            actor_lr: 0.001, critic_lr: 0.001, rng: Rng::new(0),
+        }
+    }
+    fn select_action(&mut self, state: &[f64], explore: bool) -> Vec<f64> {
+        let mut action = self.actor.forward(state);
+        if explore {
+            for a in action.iter_mut() {
+                *a += self.rng.gauss() * self.noise_std;
+            }
+        }
+        action
+    }
+    fn critic_forward(net: &TinyLinearNet, state: &[f64], action: &[f64]) -> f64 {
+        let features: Vec<f64> = state.iter().chain(action).cloned().collect();
+        net.forward(&features)[0]
+    }
+    fn update(&mut self, batch: &[Transition]) {
+        for tr in batch {
+            let a_next_target = self.actor_target.forward(&tr.s_next);
+            let q_next_target = Self::critic_forward(&self.critic_target, &tr.s_next, &a_next_target);
+            let y = if tr.done { tr.r } else { tr.r + self.gamma * q_next_target };
+            let td_error = y - Self::critic_forward(&self.critic, &tr.s, &tr.a);
+            let features: Vec<f64> = tr.s.iter().chain(&tr.a).cloned().collect();
+            for (i, f) in features.iter().enumerate() {
+                self.critic.weights[0][i] += self.critic_lr * td_error * f;
+            }
+            // Actor更新: Criticの評価を高める方向に行動出力をずらす(簡略化した勾配近似)
+            let a_pred = self.actor.forward(&tr.s);
+            let q_at_pred = Self::critic_forward(&self.critic, &tr.s, &a_pred);
+            let h = 1e-3;
+            for out_idx in 0..self.actor.weights.len() {
+                for in_idx in 0..self.actor.weights[out_idx].len() {
+                    let mut perturbed = self.actor.weights.clone();
+                    perturbed[out_idx][in_idx] += h;
+                    let a_perturbed: Vec<f64> = perturbed
+                        .iter()
+                        .map(|row| row.iter().zip(&tr.s).map(|(w, xi)| w * xi).sum())
+                        .collect();
+                    let grad = (Self::critic_forward(&self.critic, &tr.s, &a_perturbed) - q_at_pred) / h;
+                    self.actor.weights[out_idx][in_idx] += self.actor_lr * grad;
+                }
+            }
+        }
+        self.actor_target.soft_update_from(&self.actor.clone(), self.tau);
+        self.critic_target.soft_update_from(&self.critic.clone(), self.tau);
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+// 固定シードの小さな乱数(再現できるように自前で用意する)
+class Rng
+{
+    private uint _s;
+    public Rng(uint seed) { _s = seed; }
+    public double Next()
+    {
+        _s = 1664525u * _s + 1013904223u;
+        return _s / 4294967296.0;
+    }
+    public double Gauss()  // Box-Muller法で標準正規分布にする
+    {
+        double u = 1.0 - Next(), v = Next();
+        return Math.Sqrt(-2.0 * Math.Log(u)) * Math.Cos(6.283185307179586 * v);
+    }
+}
+// 状態(特徴ベクトル)を線形変換するだけの最小ネットワーク(説明用)
+class TinyLinearNet
+{
+    public double[][] Weights;
+    public TinyLinearNet(int nIn, int nOut)
+    {
+        Weights = new double[nOut][];
+        for (int i = 0; i < nOut; i++) Weights[i] = new double[nIn];
+    }
+    public double[] Forward(double[] x)
+    {
+        var outp = new double[Weights.Length];
+        for (int i = 0; i < Weights.Length; i++)
+            for (int j = 0; j < x.Length; j++) outp[i] += Weights[i][j] * x[j];
+        return outp;
+    }
+    public TinyLinearNet Clone()
+    {
+        var c = new TinyLinearNet(Weights[0].Length, Weights.Length);
+        for (int i = 0; i < Weights.Length; i++) c.Weights[i] = (double[])Weights[i].Clone();
+        return c;
+    }
+    public void SoftUpdateFrom(TinyLinearNet source, double tau)
+    {
+        for (int i = 0; i < Weights.Length; i++)
+            for (int j = 0; j < Weights[i].Length; j++)
+                Weights[i][j] = tau * source.Weights[i][j] + (1 - tau) * Weights[i][j];
+    }
+}
+class Transition
+{
+    public double[] S, A, SNext;
+    public double R;
+    public bool Done;
+}
+class DdpgAgent
+{
+    public TinyLinearNet Actor, ActorTarget, Critic, CriticTarget;
+    private readonly double _actorLr, _criticLr, _gamma, _tau, _noiseStd;
+    private readonly Rng _rng;
+    public DdpgAgent(int stateDim, int actionDim, double actorLr = 0.001, double criticLr = 0.001,
+                     double gamma = 0.99, double tau = 0.005, double noiseStd = 0.1, uint seed = 0)
+    {
+        Actor = new TinyLinearNet(stateDim, actionDim);
+        ActorTarget = Actor.Clone();
+        // Criticは状態+行動を連結した特徴を1つのQ値に線形写像する
+        Critic = new TinyLinearNet(stateDim + actionDim, 1);
+        CriticTarget = Critic.Clone();
+        _actorLr = actorLr; _criticLr = criticLr; _gamma = gamma; _tau = tau;
+        _noiseStd = noiseStd; _rng = new Rng(seed);
+    }
+    public double[] SelectAction(double[] state, bool explore = true)
+    {
+        var action = Actor.Forward(state);
+        if (explore)
+            for (int i = 0; i < action.Length; i++) action[i] += _rng.Gauss() * _noiseStd;
+        return action;
+    }
+    static double CriticForward(TinyLinearNet net, double[] state, double[] action)
+    {
+        var features = new double[state.Length + action.Length];
+        state.CopyTo(features, 0);
+        action.CopyTo(features, state.Length);
+        return net.Forward(features)[0];
+    }
+    public void Update(List<Transition> batch)
+    {
+        foreach (var tr in batch)
+        {
+            var aNextTarget = ActorTarget.Forward(tr.SNext);
+            double qNextTarget = CriticForward(CriticTarget, tr.SNext, aNextTarget);
+            double y = tr.Done ? tr.R : tr.R + _gamma * qNextTarget;
+            double tdError = y - CriticForward(Critic, tr.S, tr.A);
+            var features = new double[tr.S.Length + tr.A.Length];
+            tr.S.CopyTo(features, 0);
+            tr.A.CopyTo(features, tr.S.Length);
+            for (int i = 0; i < features.Length; i++)
+                Critic.Weights[0][i] += _criticLr * tdError * features[i];
+            // Actor更新: Criticの評価を高める方向に行動出力をずらす(簡略化した勾配近似)
+            var aPred = Actor.Forward(tr.S);
+            double qAtPred = CriticForward(Critic, tr.S, aPred);
+            const double h = 1e-3;
+            for (int outIdx = 0; outIdx < Actor.Weights.Length; outIdx++)
+                for (int inIdx = 0; inIdx < Actor.Weights[outIdx].Length; inIdx++)
+                {
+                    var perturbed = new double[Actor.Weights.Length][];
+                    for (int i = 0; i < perturbed.Length; i++) perturbed[i] = (double[])Actor.Weights[i].Clone();
+                    perturbed[outIdx][inIdx] += h;
+                    var aPerturbed = new double[perturbed.Length];
+                    for (int i = 0; i < perturbed.Length; i++)
+                        for (int j = 0; j < tr.S.Length; j++)
+                            aPerturbed[i] += perturbed[i][j] * tr.S[j];
+                    double grad = (CriticForward(Critic, tr.S, aPerturbed) - qAtPred) / h;
+                    Actor.Weights[outIdx][inIdx] += _actorLr * grad;
+                }
+        }
+        ActorTarget.SoftUpdateFrom(Actor, _tau);
+        CriticTarget.SoftUpdateFrom(Critic, _tau);
+    }
+}
+```

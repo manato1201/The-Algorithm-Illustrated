@@ -80,3 +80,70 @@ console.log(root); // -> 2.0 に収束
 // 同じ解 x=2 を不動点に持つにもかかわらず初期値次第で発散する
 const divergingG = (x: number): number => x ** 2 - 2;
 ```
+
+```cpp
+#include <cmath>
+#include <functional>
+
+double fixed_point_iteration(const std::function<double(double)>& g, double x0,
+                             double tol = 1e-10, int max_iter = 200) {
+    double x = x0;
+    for (int i = 0; i < max_iter; i++) {
+        double x_next = g(x);
+        if (std::abs(x_next - x) < tol) return x_next;
+        x = x_next;
+    }
+    return x;
+}
+
+// f(x) = x^2 - x - 2 = 0 を x = sqrt(x + 2) の形に変形(この g は解 x=2 近傍で |g'(x)| < 1 なので収束する)
+// root = fixed_point_iteration([](double x) { return std::sqrt(x + 2); }, 1.0);  // -> 2.0 に収束
+// 悪い変形の例: x = x^2 - 2 は g'(2) = 4 で |g'(x*)| > 1 のため、
+// 同じ解 x=2 を不動点に持つにもかかわらず初期値次第で発散する
+```
+
+```rust
+fn fixed_point_iteration<F: Fn(f64) -> f64>(
+    g: F,
+    x0: f64,
+    tol: f64,
+    max_iter: usize,
+) -> f64 {
+    let mut x = x0;
+    for _ in 0..max_iter {
+        let x_next = g(x);
+        if (x_next - x).abs() < tol {
+            return x_next;
+        }
+        x = x_next;
+    }
+    x
+}
+
+// f(x) = x^2 - x - 2 = 0 を x = sqrt(x + 2) の形に変形(この g は解 x=2 近傍で |g'(x)| < 1 なので収束する)
+// let root = fixed_point_iteration(|x| (x + 2.0).sqrt(), 1.0, 1e-10, 200); // -> 2.0 に収束
+// 悪い変形の例: x = x^2 - 2 は g'(2) = 4 で |g'(x*)| > 1 のため、
+// 同じ解 x=2 を不動点に持つにもかかわらず初期値次第で発散する
+```
+
+```csharp
+using System;
+
+static double FixedPointIteration(Func<double, double> g, double x0,
+    double tol = 1e-10, int maxIter = 200)
+{
+    double x = x0;
+    for (int i = 0; i < maxIter; i++)
+    {
+        double xNext = g(x);
+        if (Math.Abs(xNext - x) < tol) return xNext;
+        x = xNext;
+    }
+    return x;
+}
+
+// f(x) = x^2 - x - 2 = 0 を x = sqrt(x + 2) の形に変形(この g は解 x=2 近傍で |g'(x)| < 1 なので収束する)
+// double root = FixedPointIteration(x => Math.Sqrt(x + 2), 1.0); // -> 2.0 に収束
+// 悪い変形の例: x = x^2 - 2 は g'(2) = 4 で |g'(x*)| > 1 のため、
+// 同じ解 x=2 を不動点に持つにもかかわらず初期値次第で発散する
+```

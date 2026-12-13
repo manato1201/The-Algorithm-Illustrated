@@ -192,3 +192,336 @@ function simulateDM(tasks: DmTask[]) {
   });
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <map>
+#include <numeric>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+struct DmTask {
+    std::string name;
+    int exec;
+    int period;
+    int deadline;
+};
+
+struct DmJobResult {
+    std::string name;
+    int release;
+    std::optional<int> finish;
+    int deadline;
+    bool met;
+};
+
+int lcm(int a, int b) { return a / std::gcd(a, b) * b; }
+
+int hyperperiod(const std::vector<DmTask>& tasks) {
+    int h = 1;
+    for (const auto& t : tasks) h = lcm(h, t.period);
+    return h;
+}
+
+// 締切制約モデル(D <= T)における各タスクの最悪応答時間を反復計算で求める。
+// 優先度順(deadline昇順)に処理し、締切超過が確定したタスクはnulloptになる。
+std::vector<std::pair<std::string, std::optional<int>>> response_time_analysis(
+    const std::vector<DmTask>& tasks) {
+    std::vector<DmTask> ordered = tasks;
+    std::stable_sort(ordered.begin(), ordered.end(),
+                     [](const DmTask& a, const DmTask& b) { return a.deadline < b.deadline; });
+    std::vector<std::pair<std::string, std::optional<int>>> results;
+    for (size_t i = 0; i < ordered.size(); i++) {
+        const DmTask& task = ordered[i];
+        int r = task.exec;
+        while (true) {
+            int interference = 0;
+            for (size_t j = 0; j < i; j++) {  // 締切がより短い=より高優先度のタスク群
+                const DmTask& hp = ordered[j];
+                interference += (r + hp.period - 1) / hp.period * hp.exec;  // ceil(r/period)
+            }
+            int r_next = task.exec + interference;
+            if (r_next > task.deadline) {
+                results.push_back({task.name, std::nullopt});  // 締切超過が確定
+                break;
+            }
+            if (r_next == r) {
+                results.push_back({task.name, r});
+                break;
+            }
+            r = r_next;
+        }
+    }
+    return results;
+}
+
+// 締切(deadline)が短い順に並べ替えたものが、そのままDMの静的優先度順になる。
+std::vector<DmTask> deadline_monotonic_priorities(const std::vector<DmTask>& tasks) {
+    std::vector<DmTask> ordered = tasks;
+    std::stable_sort(ordered.begin(), ordered.end(),
+                     [](const DmTask& a, const DmTask& b) { return a.deadline < b.deadline; });
+    return ordered;
+}
+
+// 締切モノトニックな静的優先度でタスクをシミュレートする。
+std::vector<DmJobResult> simulate_dm(const std::vector<DmTask>& tasks) {
+    std::vector<DmTask> ordered = deadline_monotonic_priorities(tasks);
+    int horizon = hyperperiod(tasks);
+    std::map<std::pair<std::string, int>, int> remaining;
+    struct Job { std::string name; int release; int deadline; };
+    std::vector<Job> jobs;
+    for (const auto& t : ordered) {
+        for (int release = 0; release < horizon; release += t.period) {
+            remaining[{t.name, release}] = t.exec;
+            jobs.push_back({t.name, release, release + t.deadline});
+        }
+    }
+    std::map<std::pair<std::string, int>, int> finish_times;
+    for (int time = 0; time < horizon; time++) {
+        std::optional<std::pair<std::string, int>> chosen;
+        for (const auto& t : ordered) {  // 締切が短い順に実行中の最高優先度タスクを選ぶ
+            int release = (time / t.period) * t.period;
+            auto key = std::make_pair(t.name, release);
+            if (remaining[key] > 0) { chosen = key; break; }
+        }
+        if (chosen) {
+            if (--remaining[*chosen] == 0) finish_times[*chosen] = time + 1;
+        }
+    }
+    std::vector<DmJobResult> results;
+    for (const auto& job : jobs) {
+        auto it = finish_times.find({job.name, job.release});
+        std::optional<int> finish =
+            it == finish_times.end() ? std::nullopt : std::optional<int>(it->second);
+        bool met = finish.has_value() && *finish <= job.deadline;
+        results.push_back({job.name, job.release, finish, job.deadline, met});
+    }
+    return results;
+}
+```
+
+```rust
+use std::collections::HashMap;
+
+#[derive(Clone)]
+struct DmTask {
+    name: String,
+    exec: i32,
+    period: i32,
+    deadline: i32,
+}
+
+struct DmJobResult {
+    name: String,
+    release: i32,
+    finish: Option<i32>,
+    deadline: i32,
+    met: bool,
+}
+
+fn gcd(a: i32, b: i32) -> i32 {
+    if b == 0 { a } else { gcd(b, a % b) }
+}
+
+fn lcm(a: i32, b: i32) -> i32 {
+    a / gcd(a, b) * b
+}
+
+fn hyperperiod(tasks: &[DmTask]) -> i32 {
+    tasks.iter().fold(1, |h, t| lcm(h, t.period))
+}
+
+// 締切制約モデル(D <= T)における各タスクの最悪応答時間を反復計算で求める。
+// 優先度順(deadline昇順)に処理し、締切超過が確定したタスクはNoneになる。
+fn response_time_analysis(tasks: &[DmTask]) -> Vec<(String, Option<i32>)> {
+    let ordered = deadline_monotonic_priorities(tasks);
+    let mut results = Vec::new();
+    for (i, task) in ordered.iter().enumerate() {
+        let mut r = task.exec;
+        loop {
+            // 締切がより短い=より高優先度のタスク群からの干渉
+            let interference: i32 = ordered[..i]
+                .iter()
+                .map(|hp| (r + hp.period - 1) / hp.period * hp.exec) // ceil(r/period)
+                .sum();
+            let r_next = task.exec + interference;
+            if r_next > task.deadline {
+                results.push((task.name.clone(), None)); // 締切超過が確定
+                break;
+            }
+            if r_next == r {
+                results.push((task.name.clone(), Some(r)));
+                break;
+            }
+            r = r_next;
+        }
+    }
+    results
+}
+
+// 締切(deadline)が短い順に並べ替えたものが、そのままDMの静的優先度順になる。
+fn deadline_monotonic_priorities(tasks: &[DmTask]) -> Vec<DmTask> {
+    let mut ordered = tasks.to_vec();
+    ordered.sort_by_key(|t| t.deadline); // 安定ソート
+    ordered
+}
+
+// 締切モノトニックな静的優先度でタスクをシミュレートする。
+fn simulate_dm(tasks: &[DmTask]) -> Vec<DmJobResult> {
+    let ordered = deadline_monotonic_priorities(tasks);
+    let horizon = hyperperiod(tasks);
+    let mut remaining: HashMap<(String, i32), i32> = HashMap::new();
+    let mut jobs: Vec<(String, i32, i32)> = Vec::new(); // (name, release, deadline)
+    for t in &ordered {
+        let mut release = 0;
+        while release < horizon {
+            remaining.insert((t.name.clone(), release), t.exec);
+            jobs.push((t.name.clone(), release, release + t.deadline));
+            release += t.period;
+        }
+    }
+    let mut finish_times: HashMap<(String, i32), i32> = HashMap::new();
+    for time in 0..horizon {
+        let mut chosen: Option<(String, i32)> = None;
+        for t in &ordered {
+            // 締切が短い順に見て、実行中の最高優先度タスクを選ぶ
+            let release = (time / t.period) * t.period;
+            let key = (t.name.clone(), release);
+            if remaining.get(&key).copied().unwrap_or(0) > 0 {
+                chosen = Some(key);
+                break;
+            }
+        }
+        if let Some(key) = chosen {
+            let left = remaining.get_mut(&key).unwrap();
+            *left -= 1;
+            if *left == 0 {
+                finish_times.insert(key, time + 1);
+            }
+        }
+    }
+    jobs.iter()
+        .map(|(name, release, deadline)| {
+            let finish = finish_times.get(&(name.clone(), *release)).copied();
+            DmJobResult {
+                name: name.clone(),
+                release: *release,
+                finish,
+                deadline: *deadline,
+                met: finish.map_or(false, |f| f <= *deadline),
+            }
+        })
+        .collect()
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+struct DmTask
+{
+    public string Name;
+    public int Exec;
+    public int Period;
+    public int Deadline;
+    public DmTask(string name, int exec, int period, int deadline)
+    { Name = name; Exec = exec; Period = period; Deadline = deadline; }
+}
+
+struct DmJobResult
+{
+    public string Name;
+    public int Release;
+    public int? Finish;
+    public int Deadline;
+    public bool Met;
+}
+
+static int Gcd(int a, int b) => b == 0 ? a : Gcd(b, a % b);
+static int Lcm(int a, int b) => a / Gcd(a, b) * b;
+
+static int Hyperperiod(List<DmTask> tasks)
+{
+    int h = 1;
+    foreach (var t in tasks) h = Lcm(h, t.Period);
+    return h;
+}
+
+// 締切制約モデル(D <= T)における各タスクの最悪応答時間を反復計算で求める。
+// 優先度順(deadline昇順)に処理し、締切超過が確定したタスクはnullになる。
+static Dictionary<string, int?> ResponseTimeAnalysis(List<DmTask> tasks)
+{
+    var ordered = DeadlineMonotonicPriorities(tasks);
+    var results = new Dictionary<string, int?>();
+    for (int i = 0; i < ordered.Count; i++)
+    {
+        var task = ordered[i];
+        int r = task.Exec;
+        while (true)
+        {
+            int interference = 0;
+            for (int j = 0; j < i; j++) // 締切がより短い=より高優先度のタスク群
+            {
+                var hp = ordered[j];
+                interference += (r + hp.Period - 1) / hp.Period * hp.Exec; // ceil(r/period)
+            }
+            int rNext = task.Exec + interference;
+            if (rNext > task.Deadline) { results[task.Name] = null; break; } // 締切超過が確定
+            if (rNext == r) { results[task.Name] = r; break; }
+            r = rNext;
+        }
+    }
+    return results;
+}
+
+// 締切(deadline)が短い順に並べ替えたものが、そのままDMの静的優先度順になる。
+static List<DmTask> DeadlineMonotonicPriorities(List<DmTask> tasks)
+    => tasks.OrderBy(t => t.Deadline).ToList(); // OrderByは安定ソート
+
+// 締切モノトニックな静的優先度でタスクをシミュレートする。
+static List<DmJobResult> SimulateDm(List<DmTask> tasks)
+{
+    var ordered = DeadlineMonotonicPriorities(tasks);
+    int horizon = Hyperperiod(tasks);
+    var remaining = new Dictionary<(string, int), int>();
+    var jobs = new List<(string name, int release, int deadline)>();
+    foreach (var t in ordered)
+    {
+        for (int release = 0; release < horizon; release += t.Period)
+        {
+            remaining[(t.Name, release)] = t.Exec;
+            jobs.Add((t.Name, release, release + t.Deadline));
+        }
+    }
+    var finishTimes = new Dictionary<(string, int), int>();
+    for (int time = 0; time < horizon; time++)
+    {
+        (string, int)? chosen = null;
+        foreach (var t in ordered) // 締切が短い順に実行中の最高優先度タスクを選ぶ
+        {
+            int release = time / t.Period * t.Period;
+            var key = (t.Name, release);
+            if (remaining.TryGetValue(key, out var left) && left > 0) { chosen = key; break; }
+        }
+        if (chosen.HasValue)
+        {
+            if (--remaining[chosen.Value] == 0) finishTimes[chosen.Value] = time + 1;
+        }
+    }
+    var results = new List<DmJobResult>();
+    foreach (var (name, release, deadline) in jobs)
+    {
+        int? finish = finishTimes.TryGetValue((name, release), out var f) ? f : null;
+        results.Add(new DmJobResult
+        {
+            Name = name, Release = release, Finish = finish, Deadline = deadline,
+            Met = finish.HasValue && finish.Value <= deadline,
+        });
+    }
+    return results;
+}
+```

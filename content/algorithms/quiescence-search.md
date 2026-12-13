@@ -86,3 +86,87 @@ function quiescenceSearch(
   return alpha;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <vector>
+
+// キャプチャ手のみを対象に静止探索を行う(ネガマックス形式)
+template <typename Node, typename Evaluate,
+          typename GenerateCaptures, typename ApplyMove>
+double quiescence_search(const Node& node, double alpha, double beta,
+                         Evaluate evaluate, GenerateCaptures generate_captures,
+                         ApplyMove apply_move) {
+    double stand_pat = evaluate(node);  // 何もしなかった場合の静的評価値
+    if (stand_pat >= beta) return beta;  // スタンドパットで十分ならこれ以上調べない
+    alpha = std::max(alpha, stand_pat);
+
+    for (const auto& move : generate_captures(node)) {  // 駒を取る手だけに絞る
+        Node child = apply_move(node, move);
+        double score = -quiescence_search(child, -beta, -alpha, evaluate,
+                                          generate_captures, apply_move);
+        if (score >= beta) return beta;
+        alpha = std::max(alpha, score);
+    }
+    return alpha;
+}
+```
+
+```rust
+// キャプチャ手のみを対象に静止探索を行う(ネガマックス形式)
+fn quiescence_search<N, M>(
+    node: &N,
+    mut alpha: f64,
+    beta: f64,
+    evaluate: &dyn Fn(&N) -> f64,
+    generate_captures: &dyn Fn(&N) -> Vec<M>,
+    apply_move: &dyn Fn(&N, &M) -> N,
+) -> f64 {
+    let stand_pat = evaluate(node); // 何もしなかった場合の静的評価値
+    if stand_pat >= beta {
+        return beta; // スタンドパットで十分ならこれ以上調べない
+    }
+    alpha = alpha.max(stand_pat);
+
+    for mv in generate_captures(node) {
+        // 駒を取る手だけに絞って延長探索
+        let child = apply_move(node, &mv);
+        let score = -quiescence_search(&child, -beta, -alpha, evaluate,
+                                       generate_captures, apply_move);
+        if score >= beta {
+            return beta;
+        }
+        alpha = alpha.max(score);
+    }
+    alpha
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+static class QuiescenceSearch
+{
+    // キャプチャ手のみを対象に静止探索を行う(ネガマックス形式)
+    public static double Search<TNode, TMove>(
+        TNode node, double alpha, double beta,
+        Func<TNode, double> evaluate,
+        Func<TNode, List<TMove>> generateCaptures,
+        Func<TNode, TMove, TNode> applyMove)
+    {
+        double standPat = evaluate(node); // 何もしなかった場合の静的評価値
+        if (standPat >= beta) return beta; // スタンドパットで十分ならこれ以上調べない
+        alpha = Math.Max(alpha, standPat);
+
+        foreach (var move in generateCaptures(node)) // 駒を取る手だけに絞る
+        {
+            var child = applyMove(node, move);
+            double score = -Search(child, -beta, -alpha, evaluate, generateCaptures, applyMove);
+            if (score >= beta) return beta;
+            alpha = Math.Max(alpha, score);
+        }
+        return alpha;
+    }
+}
+```

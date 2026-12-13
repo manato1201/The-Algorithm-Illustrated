@@ -142,3 +142,204 @@ console.log(
   ]),
 ); // { c: [2, 1.5], r: 2.5 }
 ```
+
+```cpp
+#include <cmath>
+#include <optional>
+#include <utility>
+#include <vector>
+
+using Point = std::pair<double, double>;
+struct Circle {
+    Point center;
+    double radius;
+};
+
+static double dist(const Point& a, const Point& b) {
+    return std::hypot(a.first - b.first, a.second - b.second);
+}
+
+Circle circleFromTwo(const Point& a, const Point& b) {
+    return {{(a.first + b.first) / 2, (a.second + b.second) / 2}, dist(a, b) / 2};
+}
+
+Circle circleFromThree(const Point& a, const Point& b, const Point& c) {
+    double bx = b.first - a.first, by = b.second - a.second;
+    double cx = c.first - a.first, cy = c.second - a.second;
+    double d = 2 * (bx * cy - by * cx);
+    if (std::abs(d) < 1e-12) {  // ほぼ一直線: 最も離れた2点を直径にする
+        Circle best = circleFromTwo(a, b);
+        for (Circle cand : {circleFromTwo(a, c), circleFromTwo(b, c)})
+            if (cand.radius > best.radius) best = cand;
+        return best;
+    }
+    double ux = (cy * (bx * bx + by * by) - by * (cx * cx + cy * cy)) / d;
+    double uy = (bx * (cx * cx + cy * cy) - cx * (bx * bx + by * by)) / d;
+    return {{a.first + ux, a.second + uy}, std::hypot(ux, uy)};
+}
+
+bool inside(const Circle& circle, const Point& p, double eps = 1e-9) {
+    return dist(circle.center, p) <= circle.radius + eps;
+}
+
+std::optional<Circle> smallestEnclosingCircle(const std::vector<Point>& points, long seed = 0) {
+    std::vector<Point> pts = points;
+    // 固定シードの簡易乱数(線形合同法)で並べ替える
+    for (int i = static_cast<int>(pts.size()) - 1; i > 0; i--) {
+        seed = (1103515245L * seed + 12345) & 0x7fffffffL;
+        std::swap(pts[i], pts[seed % (i + 1)]);
+    }
+    std::optional<Circle> c;
+    for (int i = 0; i < static_cast<int>(pts.size()); i++) {
+        if (!c || !inside(*c, pts[i])) {
+            c = Circle{pts[i], 0.0};
+            for (int j = 0; j < i; j++) {
+                if (!inside(*c, pts[j])) {
+                    c = circleFromTwo(pts[i], pts[j]);
+                    for (int k = 0; k < j; k++)
+                        if (!inside(*c, pts[k])) c = circleFromThree(pts[i], pts[j], pts[k]);
+                }
+            }
+        }
+    }
+    return c;
+}
+```
+
+```rust
+type Point = (f64, f64);
+
+#[derive(Clone, Copy)]
+struct Circle {
+    center: Point,
+    radius: f64,
+}
+
+fn dist(a: Point, b: Point) -> f64 {
+    (a.0 - b.0).hypot(a.1 - b.1)
+}
+
+fn circle_from_two(a: Point, b: Point) -> Circle {
+    Circle {
+        center: ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0),
+        radius: dist(a, b) / 2.0,
+    }
+}
+
+fn circle_from_three(a: Point, b: Point, c: Point) -> Circle {
+    let (bx, by) = (b.0 - a.0, b.1 - a.1);
+    let (cx, cy) = (c.0 - a.0, c.1 - a.1);
+    let d = 2.0 * (bx * cy - by * cx);
+    if d.abs() < 1e-12 {
+        // ほぼ一直線: 最も離れた2点を直径にする
+        let mut best = circle_from_two(a, b);
+        for cand in [circle_from_two(a, c), circle_from_two(b, c)] {
+            if cand.radius > best.radius {
+                best = cand;
+            }
+        }
+        return best;
+    }
+    let ux = (cy * (bx * bx + by * by) - by * (cx * cx + cy * cy)) / d;
+    let uy = (bx * (cx * cx + cy * cy) - cx * (bx * bx + by * by)) / d;
+    Circle {
+        center: (a.0 + ux, a.1 + uy),
+        radius: ux.hypot(uy),
+    }
+}
+
+fn inside(circle: &Circle, p: Point) -> bool {
+    dist(circle.center, p) <= circle.radius + 1e-9
+}
+
+fn smallest_enclosing_circle(points: &[Point], seed: i64) -> Option<Circle> {
+    let mut pts = points.to_vec();
+    let mut seed = seed;
+    // 固定シードの簡易乱数(線形合同法)で並べ替える
+    for i in (1..pts.len()).rev() {
+        seed = (1103515245i64.wrapping_mul(seed) + 12345) & 0x7fff_ffff;
+        pts.swap(i, (seed % (i as i64 + 1)) as usize);
+    }
+    let mut c: Option<Circle> = None;
+    for i in 0..pts.len() {
+        if c.map_or(true, |c| !inside(&c, pts[i])) {
+            c = Some(Circle { center: pts[i], radius: 0.0 });
+            for j in 0..i {
+                if !inside(&c.unwrap(), pts[j]) {
+                    c = Some(circle_from_two(pts[i], pts[j]));
+                    for k in 0..j {
+                        if !inside(&c.unwrap(), pts[k]) {
+                            c = Some(circle_from_three(pts[i], pts[j], pts[k]));
+                        }
+                    }
+                }
+            }
+        }
+    }
+    c
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+using Point = (double X, double Y);
+using Circle = ((double X, double Y) Center, double Radius);
+
+
+static double Dist(Point a, Point b) =>
+    Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Y - b.Y) * (a.Y - b.Y));
+
+static Circle CircleFromTwo(Point a, Point b) =>
+    (((a.X + b.X) / 2, (a.Y + b.Y) / 2), Dist(a, b) / 2);
+
+static Circle CircleFromThree(Point a, Point b, Point c)
+{
+    double bx = b.X - a.X, by = b.Y - a.Y;
+    double cx = c.X - a.X, cy = c.Y - a.Y;
+    double d = 2 * (bx * cy - by * cx);
+    if (Math.Abs(d) < 1e-12)  // ほぼ一直線: 最も離れた2点を直径にする
+    {
+        var best = CircleFromTwo(a, b);
+        foreach (var cand in new[] { CircleFromTwo(a, c), CircleFromTwo(b, c) })
+            if (cand.Radius > best.Radius) best = cand;
+        return best;
+    }
+    double ux = (cy * (bx * bx + by * by) - by * (cx * cx + cy * cy)) / d;
+    double uy = (bx * (cx * cx + cy * cy) - cx * (bx * bx + by * by)) / d;
+    return ((a.X + ux, a.Y + uy), Math.Sqrt(ux * ux + uy * uy));
+}
+
+static bool Inside(Circle circle, Point p) => Dist(circle.Center, p) <= circle.Radius + 1e-9;
+
+static Circle? SmallestEnclosingCircle(List<Point> points, long seed = 0)
+{
+    var pts = new List<Point>(points);
+    // 固定シードの簡易乱数(線形合同法)で並べ替える
+    for (int i = pts.Count - 1; i > 0; i--)
+    {
+        seed = (1103515245L * seed + 12345) & 0x7fffffffL;
+        int j = (int)(seed % (i + 1));
+        (pts[i], pts[j]) = (pts[j], pts[i]);
+    }
+    Circle? c = null;
+    for (int i = 0; i < pts.Count; i++)
+    {
+        if (c is null || !Inside(c.Value, pts[i]))
+        {
+            c = (pts[i], 0.0);
+            for (int j = 0; j < i; j++)
+            {
+                if (!Inside(c.Value, pts[j]))
+                {
+                    c = CircleFromTwo(pts[i], pts[j]);
+                    for (int k = 0; k < j; k++)
+                        if (!Inside(c.Value, pts[k])) c = CircleFromThree(pts[i], pts[j], pts[k]);
+                }
+            }
+        }
+    }
+    return c;
+}
+```

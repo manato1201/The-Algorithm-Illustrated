@@ -166,3 +166,240 @@ function runSimulation(
   return { shared, procs };
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <utility>
+#include <vector>
+
+enum DekkerState { WANT, SPIN, CS, EXIT, DONE };
+
+struct Shared {
+    bool flag[2] = {false, false};
+    int turn = 0;
+    bool in_cs[2] = {false, false};
+    int max_concurrent_cs = 0;
+    int entries[2] = {0, 0};
+};
+
+class Process {
+public:
+    int id;
+    int other;
+    int state = WANT;
+    int rounds_done = 0;
+    int target_rounds;
+
+    Process(int pid, int target) : id(pid), other(1 - pid), target_rounds(target) {}
+
+    void step(Shared& shared) {
+        if (state == WANT) {
+            shared.flag[id] = true;
+            state = SPIN;
+        } else if (state == SPIN) {
+            if (!shared.flag[other]) {
+                state = CS;
+            } else if (shared.turn == other) {
+                // 相手に優先権がある間は一旦意思表示を取り下げて待つ
+                shared.flag[id] = false;
+                if (shared.turn == id) shared.flag[id] = true;
+            } else {
+                state = CS;
+            }
+        } else if (state == CS) {
+            shared.in_cs[id] = true;
+            int concurrent = (shared.in_cs[0] ? 1 : 0) + (shared.in_cs[1] ? 1 : 0);
+            shared.max_concurrent_cs = std::max(shared.max_concurrent_cs, concurrent);
+            ++shared.entries[id];
+            state = EXIT;
+        } else if (state == EXIT) {
+            shared.in_cs[id] = false;
+            shared.turn = other;
+            shared.flag[id] = false;
+            ++rounds_done;
+            state = rounds_done < target_rounds ? WANT : DONE;
+        }
+    }
+};
+
+std::pair<Shared, std::vector<Process>> run_simulation(
+    const std::vector<int>& schedule, int rounds_per_process) {
+    Shared shared;
+    std::vector<Process> procs = {Process(0, rounds_per_process),
+                                  Process(1, rounds_per_process)};
+    size_t idx = 0;
+    while (procs[0].state != DONE || procs[1].state != DONE) {
+        int pid = schedule[idx++ % schedule.size()];
+        if (procs[pid].state != DONE) procs[pid].step(shared);
+    }
+    return {shared, procs};
+}
+```
+
+```rust
+const WANT: i32 = 0;
+const SPIN: i32 = 1;
+const CS: i32 = 2;
+const EXIT: i32 = 3;
+const DONE: i32 = 4;
+
+struct Shared {
+    flag: [bool; 2],
+    turn: usize,
+    in_cs: [bool; 2],
+    max_concurrent_cs: i32,
+    entries: [i32; 2],
+}
+
+impl Shared {
+    fn new() -> Self {
+        Shared { flag: [false; 2], turn: 0, in_cs: [false; 2],
+                 max_concurrent_cs: 0, entries: [0; 2] }
+    }
+}
+
+struct Process {
+    id: usize,
+    other: usize,
+    state: i32,
+    rounds_done: i32,
+    target_rounds: i32,
+}
+
+impl Process {
+    fn new(pid: usize, target_rounds: i32) -> Self {
+        Process { id: pid, other: 1 - pid, state: WANT, rounds_done: 0, target_rounds }
+    }
+
+    fn step(&mut self, shared: &mut Shared) {
+        if self.state == WANT {
+            shared.flag[self.id] = true;
+            self.state = SPIN;
+        } else if self.state == SPIN {
+            if !shared.flag[self.other] {
+                self.state = CS;
+            } else if shared.turn == self.other {
+                // 相手に優先権がある間は一旦意思表示を取り下げて待つ
+                shared.flag[self.id] = false;
+                if shared.turn == self.id { shared.flag[self.id] = true; }
+            } else {
+                self.state = CS;
+            }
+        } else if self.state == CS {
+            shared.in_cs[self.id] = true;
+            let concurrent = shared.in_cs.iter().filter(|&&x| x).count() as i32;
+            shared.max_concurrent_cs = shared.max_concurrent_cs.max(concurrent);
+            shared.entries[self.id] += 1;
+            self.state = EXIT;
+        } else if self.state == EXIT {
+            shared.in_cs[self.id] = false;
+            shared.turn = self.other;
+            shared.flag[self.id] = false;
+            self.rounds_done += 1;
+            self.state = if self.rounds_done < self.target_rounds { WANT } else { DONE };
+        }
+    }
+}
+
+fn run_simulation(schedule: &[usize], rounds_per_process: i32) -> (Shared, Vec<Process>) {
+    let mut shared = Shared::new();
+    let mut procs = vec![Process::new(0, rounds_per_process),
+                         Process::new(1, rounds_per_process)];
+    let mut idx = 0;
+    while procs.iter().any(|p| p.state != DONE) {
+        let pid = schedule[idx % schedule.len()];
+        idx += 1;
+        if procs[pid].state != DONE {
+            let (first, rest) = procs.split_at_mut(1);
+            let proc_ = if pid == 0 { &mut first[0] } else { &mut rest[0] };
+            proc_.step(&mut shared);
+        }
+    }
+    (shared, procs)
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+enum DekkerState { Want, Spin, Cs, Exit, Done }
+
+class Shared
+{
+    public bool[] Flag = { false, false };
+    public int Turn;
+    public bool[] InCs = { false, false };
+    public int MaxConcurrentCs;
+    public int[] Entries = { 0, 0 };
+}
+
+class Process
+{
+    public int Id;
+    public int Other;
+    public DekkerState State = DekkerState.Want;
+    public int RoundsDone;
+    public int TargetRounds;
+
+    public Process(int pid, int targetRounds)
+    {
+        Id = pid;
+        Other = 1 - pid;
+        TargetRounds = targetRounds;
+    }
+
+    public void Step(Shared shared)
+    {
+        if (State == DekkerState.Want)
+        {
+            shared.Flag[Id] = true;
+            State = DekkerState.Spin;
+        }
+        else if (State == DekkerState.Spin)
+        {
+            if (!shared.Flag[Other]) State = DekkerState.Cs;
+            else if (shared.Turn == Other)
+            {
+                // 相手に優先権がある間は一旦意思表示を取り下げて待つ
+                shared.Flag[Id] = false;
+                if (shared.Turn == Id) shared.Flag[Id] = true;
+            }
+            else State = DekkerState.Cs;
+        }
+        else if (State == DekkerState.Cs)
+        {
+            shared.InCs[Id] = true;
+            int concurrent = shared.InCs.Count(x => x);
+            shared.MaxConcurrentCs = Math.Max(shared.MaxConcurrentCs, concurrent);
+            shared.Entries[Id]++;
+            State = DekkerState.Exit;
+        }
+        else if (State == DekkerState.Exit)
+        {
+            shared.InCs[Id] = false;
+            shared.Turn = Other;
+            shared.Flag[Id] = false;
+            RoundsDone++;
+            State = RoundsDone < TargetRounds ? DekkerState.Want : DekkerState.Done;
+        }
+    }
+}
+
+static class Dekker
+{
+    public static (Shared, List<Process>) RunSimulation(List<int> schedule, int roundsPerProcess)
+    {
+        var shared = new Shared();
+        var procs = new List<Process> { new(0, roundsPerProcess), new(1, roundsPerProcess) };
+        int idx = 0;
+        while (procs.Any(p => p.State != DekkerState.Done))
+        {
+            int pid = schedule[idx++ % schedule.Count];
+            if (procs[pid].State != DekkerState.Done) procs[pid].Step(shared);
+        }
+        return (shared, procs);
+    }
+}
+```

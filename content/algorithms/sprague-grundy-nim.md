@@ -108,3 +108,114 @@ const wins = (n: number): boolean => {
 };
 console.log(g.every((v, i) => v !== 0 === wins(i))); // true
 ```
+
+```cpp
+#include <unordered_set>
+#include <vector>
+
+int mex(const std::vector<int>& values) {
+    std::unordered_set<int> s(values.begin(), values.end());
+    int m = 0;
+    while (s.count(m)) ++m;
+    return m;
+}
+
+// 石が 0..n 個のときのGrundy数。moves は一度に取れる個数の集合
+std::vector<int> grundy_table(const std::vector<int>& moves, int n) {
+    std::vector<int> g(n + 1, 0);
+    for (int i = 1; i <= n; ++i) {
+        std::vector<int> reachable;
+        for (int m : moves)
+            if (i >= m) reachable.push_back(g[i - m]);
+        g[i] = mex(reachable);
+    }
+    return g;
+}
+
+// 確認用: 全探索で手番の者が勝てるか(memo[i]: -1=未計算, 0=負け, 1=勝ち)
+bool wins(int n, const std::vector<int>& moves, std::vector<int>& memo) {
+    if (memo[n] >= 0) return memo[n] == 1;
+    bool result = false;
+    for (int m : moves)
+        if (n >= m && !wins(n - m, moves, memo)) result = true;
+    memo[n] = result ? 1 : 0;
+    return result;
+}
+```
+
+```rust
+use std::collections::HashSet;
+
+fn mex(values: &[i32]) -> i32 {
+    let s: HashSet<i32> = values.iter().copied().collect();
+    let mut m = 0;
+    while s.contains(&m) {
+        m += 1;
+    }
+    m
+}
+
+// 石が 0..n 個のときのGrundy数。moves は一度に取れる個数の集合
+fn grundy_table(moves: &[usize], n: usize) -> Vec<i32> {
+    let mut g = vec![0; n + 1];
+    for i in 1..=n {
+        let reachable: Vec<i32> = moves
+            .iter()
+            .filter(|&&m| i >= m)
+            .map(|&m| g[i - m])
+            .collect();
+        g[i] = mex(&reachable);
+    }
+    g
+}
+
+// 確認用: 全探索で手番の者が勝てるか
+fn wins(n: usize, moves: &[usize], memo: &mut Vec<Option<bool>>) -> bool {
+    if let Some(v) = memo[n] {
+        return v;
+    }
+    let result = moves.iter().any(|&m| n >= m && !wins(n - m, moves, memo));
+    memo[n] = Some(result);
+    result
+}
+```
+
+```csharp
+using System.Collections.Generic;
+
+static class SpragueGrundy
+{
+    public static int Mex(IEnumerable<int> values)
+    {
+        var s = new HashSet<int>(values);
+        int m = 0;
+        while (s.Contains(m)) m++;
+        return m;
+    }
+
+    // 石が 0..n 個のときのGrundy数。moves は一度に取れる個数の集合
+    public static int[] GrundyTable(int[] moves, int n)
+    {
+        var g = new int[n + 1];
+        for (int i = 1; i <= n; i++)
+        {
+            var reachable = new List<int>();
+            foreach (int m in moves)
+                if (i >= m) reachable.Add(g[i - m]);
+            g[i] = Mex(reachable);
+        }
+        return g;
+    }
+
+    // 確認用: 全探索で手番の者が勝てるか(memo[i]: null=未計算)
+    public static bool Wins(int n, int[] moves, bool?[] memo)
+    {
+        if (memo[n].HasValue) return memo[n].Value;
+        bool result = false;
+        foreach (int m in moves)
+            if (n >= m && !Wins(n - m, moves, memo)) result = true;
+        memo[n] = result;
+        return result;
+    }
+}
+```

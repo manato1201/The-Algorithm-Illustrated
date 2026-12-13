@@ -161,3 +161,271 @@ function generateQuestChain(): string[] {
   return flatten(root);
 }
 ```
+
+```cpp
+#include <cstdint>
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+struct QuestNode {
+    std::string id;
+    std::string label;  // 非終端なら「[討伐クエスト]」のような抽象名、終端ならアトム名
+    bool isTerminal = false;
+    std::vector<std::shared_ptr<QuestNode>> children;  // 直列の依存関係
+};
+
+// 文法規則: 非終端ラベル -> 展開後の終端ラベル列(直列につながるサブグラフ)
+inline const std::map<std::string, std::vector<std::vector<std::string>>>& grammar() {
+    static const std::map<std::string, std::vector<std::vector<std::string>>> g = {
+        {"[討伐クエスト]",
+         {{"雑魚を倒す", "手がかりを集める", "ボスを倒す"}, {"ボスを倒す"}}},  // 短縮版
+        {"[収集クエスト]", {{"素材を集める", "NPCに届ける"}}},
+        {"[メインクエスト]",
+         {{"[討伐クエスト]", "[収集クエスト]"}, {"[収集クエスト]", "[討伐クエスト]"}}},
+    };
+    return g;
+}
+
+// 固定シードの小さな自前乱数(再現できるようにする)
+struct Rng {
+    uint64_t state;
+    explicit Rng(uint64_t seed) : state(seed ? seed : 88172645463325252ULL) {}
+    uint64_t next() {  // xorshift64
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        return state;
+    }
+    size_t below(size_t n) { return static_cast<size_t>(next() % n); }
+};
+
+// 非終端ノードを文法規則に従って再帰的に展開する
+void expandQuest(QuestNode& node, Rng& rng, int depth = 0, int maxDepth = 6) {
+    if (node.isTerminal || depth >= maxDepth) {
+        node.isTerminal = true;
+        return;
+    }
+    auto it = grammar().find(node.label);
+    if (it == grammar().end()) {
+        node.isTerminal = true;
+        return;
+    }
+    const auto& chosen = it->second[rng.below(it->second.size())];
+    for (size_t i = 0; i < chosen.size(); ++i) {
+        auto child = std::make_shared<QuestNode>();
+        child->id = node.id + "-" + std::to_string(i);
+        child->label = chosen[i];
+        child->isTerminal = grammar().count(chosen[i]) == 0;
+        expandQuest(*child, rng, depth + 1, maxDepth);
+        node.children.push_back(child);
+    }
+}
+
+// 生成されたクエストグラフを、実行順序のフラットなリストに変換する
+std::vector<std::string> flattenQuest(const QuestNode& node) {
+    if (node.isTerminal) return {node.label};
+    std::vector<std::string> result;
+    for (const auto& child : node.children) {
+        auto sub = flattenQuest(*child);
+        result.insert(result.end(), sub.begin(), sub.end());
+    }
+    return result;
+}
+
+std::vector<std::string> generateQuestChain(uint64_t seed = 1) {
+    Rng rng(seed);
+    QuestNode root{"root", "[メインクエスト]", false, {}};
+    expandQuest(root, rng);
+    return flattenQuest(root);
+}
+```
+
+```rust
+use std::collections::HashMap;
+
+struct QuestNode {
+    id: String,
+    label: String, // 非終端なら「[討伐クエスト]」のような抽象名、終端ならアトム名
+    is_terminal: bool,
+    children: Vec<QuestNode>, // 直列の依存関係
+}
+
+// 文法規則: 非終端ラベル -> 展開後の終端ラベル列(直列につながるサブグラフ)
+fn grammar() -> HashMap<&'static str, Vec<Vec<&'static str>>> {
+    let mut g = HashMap::new();
+    g.insert(
+        "[討伐クエスト]",
+        vec![
+            vec!["雑魚を倒す", "手がかりを集める", "ボスを倒す"],
+            vec!["ボスを倒す"], // 短縮版のバリエーション
+        ],
+    );
+    g.insert("[収集クエスト]", vec![vec!["素材を集める", "NPCに届ける"]]);
+    g.insert(
+        "[メインクエスト]",
+        vec![
+            vec!["[討伐クエスト]", "[収集クエスト]"],
+            vec!["[収集クエスト]", "[討伐クエスト]"],
+        ],
+    );
+    g
+}
+
+// 固定シードの小さな自前乱数(再現できるようにする)
+struct Rng(u64);
+
+impl Rng {
+    fn next(&mut self) -> u64 {
+        // xorshift64
+        let mut x = if self.0 == 0 { 88172645463325252 } else { self.0 };
+        x ^= x << 13;
+        x ^= x >> 7;
+        x ^= x << 17;
+        self.0 = x;
+        x
+    }
+    fn below(&mut self, n: usize) -> usize {
+        (self.next() % n as u64) as usize
+    }
+}
+
+// 非終端ノードを文法規則に従って再帰的に展開する
+fn expand(node: &mut QuestNode, rng: &mut Rng, depth: usize, max_depth: usize) {
+    if node.is_terminal || depth >= max_depth {
+        node.is_terminal = true;
+        return;
+    }
+    let g = grammar();
+    let rules = match g.get(node.label.as_str()) {
+        Some(r) => r.clone(),
+        None => {
+            node.is_terminal = true;
+            return;
+        }
+    };
+    let chosen = rules[rng.below(rules.len())].clone();
+    for (i, label) in chosen.iter().enumerate() {
+        let mut child = QuestNode {
+            id: format!("{}-{}", node.id, i),
+            label: label.to_string(),
+            is_terminal: !g.contains_key(label),
+            children: Vec::new(),
+        };
+        expand(&mut child, rng, depth + 1, max_depth);
+        node.children.push(child);
+    }
+}
+
+// 生成されたクエストグラフを、実行順序のフラットなリストに変換する
+fn flatten(node: &QuestNode) -> Vec<String> {
+    if node.is_terminal {
+        return vec![node.label.clone()];
+    }
+    node.children.iter().flat_map(flatten).collect()
+}
+
+fn generate_quest_chain(seed: u64) -> Vec<String> {
+    let mut rng = Rng(seed);
+    let mut root = QuestNode {
+        id: "root".to_string(),
+        label: "[メインクエスト]".to_string(),
+        is_terminal: false,
+        children: Vec::new(),
+    };
+    expand(&mut root, &mut rng, 0, 6);
+    flatten(&root)
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+class QuestNode
+{
+    public string Id { get; set; } = "";
+    public string Label { get; set; } = ""; // 非終端なら「[討伐クエスト]」のような抽象名
+    public bool IsTerminal { get; set; }
+    public List<QuestNode> Children { get; } = new(); // 直列の依存関係
+}
+
+// 固定シードの小さな自前乱数(再現できるようにする)
+class Rng
+{
+    private ulong state;
+    public Rng(ulong seed) { state = seed != 0 ? seed : 88172645463325252UL; }
+    public ulong Next()
+    {
+        // xorshift64
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        return state;
+    }
+    public int Below(int n) => (int)(Next() % (ulong)n);
+}
+
+static class ProceduralQuestGeneration
+{
+    // 文法規則: 非終端ラベル -> 展開後の終端ラベル列(直列につながるサブグラフ)
+    private static readonly Dictionary<string, List<List<string>>> Grammar = new()
+    {
+        ["[討伐クエスト]"] = new()
+        {
+            new() { "雑魚を倒す", "手がかりを集める", "ボスを倒す" },
+            new() { "ボスを倒す" }, // 短縮版のバリエーション
+        },
+        ["[収集クエスト]"] = new() { new() { "素材を集める", "NPCに届ける" } },
+        ["[メインクエスト]"] = new()
+        {
+            new() { "[討伐クエスト]", "[収集クエスト]" },
+            new() { "[収集クエスト]", "[討伐クエスト]" },
+        },
+    };
+
+    // 非終端ノードを文法規則に従って再帰的に展開する
+    public static void Expand(QuestNode node, Rng rng, int depth = 0, int maxDepth = 6)
+    {
+        if (node.IsTerminal || depth >= maxDepth)
+        {
+            node.IsTerminal = true;
+            return;
+        }
+        if (!Grammar.TryGetValue(node.Label, out var rules))
+        {
+            node.IsTerminal = true;
+            return;
+        }
+        var chosen = rules[rng.Below(rules.Count)];
+        for (int i = 0; i < chosen.Count; i++)
+        {
+            var child = new QuestNode
+            {
+                Id = $"{node.Id}-{i}",
+                Label = chosen[i],
+                IsTerminal = !Grammar.ContainsKey(chosen[i]),
+            };
+            Expand(child, rng, depth + 1, maxDepth);
+            node.Children.Add(child);
+        }
+    }
+
+    // 生成されたクエストグラフを、実行順序のフラットなリストに変換する
+    public static List<string> Flatten(QuestNode node)
+    {
+        if (node.IsTerminal) return new List<string> { node.Label };
+        return node.Children.SelectMany(Flatten).ToList();
+    }
+
+    public static List<string> GenerateQuestChain(ulong seed = 1)
+    {
+        var rng = new Rng(seed);
+        var root = new QuestNode { Id = "root", Label = "[メインクエスト]" };
+        Expand(root, rng);
+        return Flatten(root);
+    }
+}
+```

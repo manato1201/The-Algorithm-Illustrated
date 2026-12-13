@@ -204,3 +204,269 @@ function constantPropagation(
   return inState;
 }
 ```
+
+```cpp
+#include <map>
+#include <optional>
+#include <string>
+#include <vector>
+// 3段格子: Top(未到達・未確定)/定数/Bottom(定数ではない)
+struct Lattice {
+    enum Kind { Top, Const, Bottom } kind = Top;
+    double value = 0.0;
+    static Lattice top() { return {Top, 0.0}; }
+    static Lattice bottom() { return {Bottom, 0.0}; }
+    static Lattice constant(double v) { return {Const, v}; }
+    bool operator==(const Lattice& o) const {
+        return kind == o.kind && (kind != Const || value == o.value);
+    }
+    bool operator!=(const Lattice& o) const { return !(*this == o); }
+};
+// 合流演算: 片方がTopならもう片方を採用し、値が食い違えばBottomにする
+Lattice meet(const Lattice& a, const Lattice& b) {
+    if (a.kind == Lattice::Top) return b;
+    if (b.kind == Lattice::Top) return a;
+    return a == b ? a : Lattice::bottom();
+}
+struct Assign {
+    std::string dest;
+    std::string op;  // "const" | "copy" | "+" | "-" | "*"
+    std::string a;   // 定数即値は "#3" のように表記する
+    std::optional<std::string> b;  // copy/constの場合は無し
+};
+struct Block {
+    std::string name;
+    std::vector<Assign> instrs;
+    std::vector<std::string> succs;
+};
+using State = std::map<std::string, Lattice>;
+Lattice evalOperand(const std::string& operand, const State& state) {
+    if (!operand.empty() && operand[0] == '#')
+        return Lattice::constant(std::stod(operand.substr(1)));
+    auto it = state.find(operand);
+    return it == state.end() ? Lattice::top() : it->second;
+}
+// 1命令を適用した後の状態を返す
+State applyInstr(const Assign& instr, const State& state) {
+    State next = state;
+    if (instr.op == "const") {
+        next[instr.dest] = Lattice::constant(std::stod(instr.a.substr(1)));
+    } else if (instr.op == "copy") {
+        next[instr.dest] = evalOperand(instr.a, state);
+    } else {
+        Lattice va = evalOperand(instr.a, state);
+        Lattice vb = evalOperand(*instr.b, state);
+        if (va.kind == Lattice::Bottom || vb.kind == Lattice::Bottom)
+            next[instr.dest] = Lattice::bottom();
+        else if (va.kind == Lattice::Top || vb.kind == Lattice::Top)
+            next[instr.dest] = Lattice::top();
+        else if (instr.op == "+") next[instr.dest] = Lattice::constant(va.value + vb.value);
+        else if (instr.op == "-") next[instr.dest] = Lattice::constant(va.value - vb.value);
+        else next[instr.dest] = Lattice::constant(va.value * vb.value);
+    }
+    return next;
+}
+// 各ブロック入口のデータフロー値を不動点まで反復計算するワークリストアルゴリズム
+std::map<std::string, State> constantPropagation(
+    const std::map<std::string, Block>& blocks, const std::string& entry,
+    const std::vector<std::string>& allVars) {
+    std::map<std::string, State> inState;
+    for (const auto& [name, block] : blocks)
+        for (const auto& v : allVars) inState[name][v] = Lattice::top();
+    std::vector<std::string> worklist = {entry};
+    while (!worklist.empty()) {
+        std::string name = worklist.back();
+        worklist.pop_back();
+        State state = inState[name];
+        for (const auto& instr : blocks.at(name).instrs) state = applyInstr(instr, state);
+        for (const auto& succ : blocks.at(name).succs) {
+            State merged;
+            bool changed = false;
+            for (const auto& v : allVars) {
+                merged[v] = meet(inState[succ][v], state[v]);
+                if (merged[v] != inState[succ][v]) changed = true;
+            }
+            if (changed) {
+                inState[succ] = merged;
+                bool queued = false;
+                for (const auto& w : worklist) queued = queued || w == succ;
+                if (!queued) worklist.push_back(succ);
+            }
+        }
+    }
+    return inState;
+}
+```
+
+```rust
+use std::collections::HashMap;
+// 3段格子: Top(未到達・未確定)/定数/Bottom(定数ではない)
+#[derive(Clone, Copy, PartialEq)]
+enum Lattice { Top, Const(f64), Bottom }
+// 合流演算: 片方がTopならもう片方を採用し、値が食い違えばBottomにする
+fn meet(a: Lattice, b: Lattice) -> Lattice {
+    match (a, b) {
+        (Lattice::Top, _) => b,
+        (_, Lattice::Top) => a,
+        _ if a == b => a,
+        _ => Lattice::Bottom,
+    }
+}
+#[derive(Clone)]
+struct Assign {
+    dest: String,
+    op: String, // "const" | "copy" | "+" | "-" | "*"
+    a: String,  // 定数即値は "#3" のように表記する
+    b: Option<String>, // copy/constの場合はNone
+}
+#[derive(Clone)]
+struct Block { name: String, instrs: Vec<Assign>, succs: Vec<String> }
+type State = HashMap<String, Lattice>;
+fn eval_operand(operand: &str, state: &State) -> Lattice {
+    if let Some(rest) = operand.strip_prefix('#') {
+        Lattice::Const(rest.parse().unwrap())
+    } else {
+        *state.get(operand).unwrap_or(&Lattice::Top)
+    }
+}
+// 1命令を適用した後の状態を返す
+fn apply_instr(instr: &Assign, state: &State) -> State {
+    let mut next = state.clone();
+    let value = match instr.op.as_str() {
+        "const" => Lattice::Const(instr.a[1..].parse().unwrap()),
+        "copy" => eval_operand(&instr.a, state),
+        op => {
+            let va = eval_operand(&instr.a, state);
+            let vb = eval_operand(instr.b.as_ref().unwrap(), state);
+            match (va, vb) {
+                (Lattice::Bottom, _) | (_, Lattice::Bottom) => Lattice::Bottom,
+                (Lattice::Top, _) | (_, Lattice::Top) => Lattice::Top,
+                (Lattice::Const(x), Lattice::Const(y)) => Lattice::Const(match op {
+                    "+" => x + y, "-" => x - y, _ => x * y,
+                }),
+            }
+        }
+    };
+    next.insert(instr.dest.clone(), value);
+    next
+}
+// 各ブロック入口のデータフロー値を不動点まで反復計算するワークリストアルゴリズム
+fn constant_propagation(blocks: &HashMap<String, Block>, entry: &str,
+    all_vars: &[String]) -> HashMap<String, State> {
+    let mut in_state: HashMap<String, State> = blocks.keys().map(|name| {
+        (name.clone(), all_vars.iter().map(|v| (v.clone(), Lattice::Top)).collect())
+    }).collect();
+    let mut worklist = vec![entry.to_string()];
+    while let Some(name) = worklist.pop() {
+        let block = &blocks[&name];
+        let mut state = in_state[&name].clone();
+        for instr in &block.instrs { state = apply_instr(instr, &state); }
+        for succ in &block.succs {
+            let mut merged = State::new();
+            let mut changed = false;
+            for v in all_vars {
+                let m = meet(in_state[succ][v], state[v]);
+                changed = changed || m != in_state[succ][v];
+                merged.insert(v.clone(), m);
+            }
+            if changed {
+                in_state.insert(succ.clone(), merged);
+                if !worklist.contains(succ) { worklist.push(succ.clone()); }
+            }
+        }
+    }
+    in_state
+}
+```
+
+```csharp
+using System.Collections.Generic;
+// 3段格子: Top(未到達・未確定)/定数/Bottom(定数ではない)
+readonly record struct Lattice(int Kind, double Value)
+{
+    public const int TopKind = 0, ConstKind = 1, BottomKind = 2;
+    public static readonly Lattice Top = new(TopKind, 0);
+    public static readonly Lattice Bottom = new(BottomKind, 0);
+    public static Lattice Const(double v) => new(ConstKind, v);
+}
+record Assign(string Dest, string Op, string A, string? B = null);
+// Op: "const" | "copy" | "+" | "-" | "*"。定数即値は "#3" のように表記する
+record Block(string Name, List<Assign> Instrs, List<string> Succs);
+static class ConstantPropagation
+{
+    // 合流演算: 片方がTopならもう片方を採用し、値が食い違えばBottomにする
+    public static Lattice Meet(Lattice a, Lattice b)
+    {
+        if (a.Kind == Lattice.TopKind) return b;
+        if (b.Kind == Lattice.TopKind) return a;
+        return a == b ? a : Lattice.Bottom;
+    }
+    static Lattice EvalOperand(string operand, Dictionary<string, Lattice> state)
+    {
+        if (operand.StartsWith("#")) return Lattice.Const(double.Parse(operand[1..]));
+        return state.TryGetValue(operand, out var v) ? v : Lattice.Top;
+    }
+    // 1命令を適用した後の状態を返す
+    static Dictionary<string, Lattice> ApplyInstr(
+        Assign instr, Dictionary<string, Lattice> state)
+    {
+        var next = new Dictionary<string, Lattice>(state);
+        if (instr.Op == "const")
+            next[instr.Dest] = Lattice.Const(double.Parse(instr.A[1..]));
+        else if (instr.Op == "copy")
+            next[instr.Dest] = EvalOperand(instr.A, state);
+        else
+        {
+            var va = EvalOperand(instr.A, state);
+            var vb = EvalOperand(instr.B!, state);
+            if (va.Kind == Lattice.BottomKind || vb.Kind == Lattice.BottomKind)
+                next[instr.Dest] = Lattice.Bottom;
+            else if (va.Kind == Lattice.TopKind || vb.Kind == Lattice.TopKind)
+                next[instr.Dest] = Lattice.Top;
+            else
+                next[instr.Dest] = Lattice.Const(instr.Op switch
+                {
+                    "+" => va.Value + vb.Value,
+                    "-" => va.Value - vb.Value,
+                    _ => va.Value * vb.Value,
+                });
+        }
+        return next;
+    }
+    // 各ブロック入口のデータフロー値を不動点まで反復計算するワークリストアルゴリズム
+    public static Dictionary<string, Dictionary<string, Lattice>> Run(
+        Dictionary<string, Block> blocks, string entry, List<string> allVars)
+    {
+        var inState = new Dictionary<string, Dictionary<string, Lattice>>();
+        foreach (var name in blocks.Keys)
+        {
+            inState[name] = new Dictionary<string, Lattice>();
+            foreach (var v in allVars) inState[name][v] = Lattice.Top;
+        }
+        var worklist = new List<string> { entry };
+        while (worklist.Count > 0)
+        {
+            var name = worklist[^1];
+            worklist.RemoveAt(worklist.Count - 1);
+            var state = new Dictionary<string, Lattice>(inState[name]);
+            foreach (var instr in blocks[name].Instrs) state = ApplyInstr(instr, state);
+            foreach (var succ in blocks[name].Succs)
+            {
+                var merged = new Dictionary<string, Lattice>();
+                bool changed = false;
+                foreach (var v in allVars)
+                {
+                    merged[v] = Meet(inState[succ][v], state[v]);
+                    if (merged[v] != inState[succ][v]) changed = true;
+                }
+                if (changed)
+                {
+                    inState[succ] = merged;
+                    if (!worklist.Contains(succ)) worklist.Add(succ);
+                }
+            }
+        }
+        return inState;
+    }
+}
+```

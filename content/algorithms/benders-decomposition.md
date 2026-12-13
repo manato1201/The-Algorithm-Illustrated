@@ -150,3 +150,216 @@ function bendersDecomposition(
   return [bestPattern, bestCost];
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <numeric>
+#include <utility>
+#include <vector>
+
+struct Facility {
+    double fixedCost;
+    double capacity;
+};
+
+// y(施設の開設可否)を固定したときの、輸送問題(部分問題)を貪欲法で近似的に解く
+double subproblemCost(const std::vector<bool>& openFacilities,
+                      const std::vector<Facility>& facilities,
+                      const std::vector<double>& demands,
+                      const std::vector<std::vector<double>>& transportCost) {
+    std::vector<double> remainingCapacity(facilities.size());
+    for (size_t i = 0; i < facilities.size(); i++)
+        remainingCapacity[i] = openFacilities[i] ? facilities[i].capacity : 0.0;
+    double totalTransport = 0.0;
+
+    for (size_t c = 0; c < demands.size(); c++) {
+        double need = demands[c];
+        std::vector<int> order(facilities.size());
+        std::iota(order.begin(), order.end(), 0);
+        // コストの低い施設から順に割り当てる(同点は元の順序を保つ)
+        std::stable_sort(order.begin(), order.end(),
+                         [&](int a, int b) { return transportCost[a][c] < transportCost[b][c]; });
+        for (int i : order) {
+            if (need <= 0) break;
+            if (remainingCapacity[i] <= 0) continue;
+            double take = std::min(need, remainingCapacity[i]);
+            totalTransport += take * transportCost[i][c];
+            remainingCapacity[i] -= take;
+            need -= take;
+        }
+        if (need > 1e-9)
+            return std::numeric_limits<double>::infinity();  // 実行不可能(容量不足)
+    }
+    return totalTransport;
+}
+
+// マスター問題(開設パターンの候補生成)と部分問題(輸送コスト計算)を反復する簡略版
+std::pair<std::vector<bool>, double> bendersDecomposition(
+    const std::vector<Facility>& facilities, const std::vector<double>& demands,
+    const std::vector<std::vector<double>>& transportCost) {
+    int n = static_cast<int>(facilities.size());
+    std::vector<bool> bestPattern(n, false);
+    double bestCost = std::numeric_limits<double>::infinity();
+
+    // マスター問題: 本来は反復のたびにカットを追加して絞り込むが、
+    // ここでは概念を示すため全開設パターンを候補として部分問題で評価する
+    for (int mask = 1; mask < (1 << n); mask++) {
+        std::vector<bool> pattern(n);
+        for (int i = 0; i < n; i++) pattern[i] = (mask >> (n - 1 - i)) & 1;
+        double fixed = 0;
+        for (int i = 0; i < n; i++)
+            if (pattern[i]) fixed += facilities[i].fixedCost;
+        double total = fixed + subproblemCost(pattern, facilities, demands, transportCost);
+        if (total < bestCost) {
+            bestCost = total;
+            bestPattern = pattern;
+        }
+    }
+    return {bestPattern, bestCost};
+}
+```
+
+```rust
+struct Facility {
+    fixed_cost: f64,
+    capacity: f64,
+}
+
+// y(施設の開設可否)を固定したときの、輸送問題(部分問題)を貪欲法で近似的に解く
+fn subproblem_cost(
+    open_facilities: &[bool],
+    facilities: &[Facility],
+    demands: &[f64],
+    transport_cost: &[Vec<f64>],
+) -> f64 {
+    let mut remaining_capacity: Vec<f64> = facilities
+        .iter()
+        .enumerate()
+        .map(|(i, f)| if open_facilities[i] { f.capacity } else { 0.0 })
+        .collect();
+    let mut total_transport = 0.0;
+
+    for (c, &demand) in demands.iter().enumerate() {
+        let mut need = demand;
+        let mut order: Vec<usize> = (0..facilities.len()).collect();
+        // コストの低い施設から順に割り当てる(同点は元の順序を保つ)
+        order.sort_by(|&a, &b| transport_cost[a][c].partial_cmp(&transport_cost[b][c]).unwrap());
+        for i in order {
+            if need <= 0.0 {
+                break;
+            }
+            if remaining_capacity[i] <= 0.0 {
+                continue;
+            }
+            let take = need.min(remaining_capacity[i]);
+            total_transport += take * transport_cost[i][c];
+            remaining_capacity[i] -= take;
+            need -= take;
+        }
+        if need > 1e-9 {
+            return f64::INFINITY; // 実行不可能(容量不足) -> 実行可能性カットに相当
+        }
+    }
+    total_transport
+}
+
+// マスター問題(開設パターンの候補生成)と部分問題(輸送コスト計算)を反復する簡略版
+fn benders_decomposition(
+    facilities: &[Facility],
+    demands: &[f64],
+    transport_cost: &[Vec<f64>],
+) -> (Vec<bool>, f64) {
+    let n = facilities.len();
+    let mut best_pattern = vec![false; n];
+    let mut best_cost = f64::INFINITY;
+
+    // マスター問題: 本来は反復のたびにカットを追加して絞り込むが、
+    // ここでは概念を示すため全開設パターンを候補として部分問題で評価する
+    for mask in 1..(1usize << n) {
+        let pattern: Vec<bool> = (0..n).map(|i| (mask >> (n - 1 - i)) & 1 == 1).collect();
+        let fixed: f64 = facilities
+            .iter()
+            .zip(&pattern)
+            .filter(|(_, &open)| open)
+            .map(|(f, _)| f.fixed_cost)
+            .sum();
+        let total = fixed + subproblem_cost(&pattern, facilities, demands, transport_cost);
+        if total < best_cost {
+            best_cost = total;
+            best_pattern = pattern;
+        }
+    }
+    (best_pattern, best_cost)
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+record Facility(double FixedCost, double Capacity);
+
+static class Benders
+{
+    // y(施設の開設可否)を固定したときの、輸送問題(部分問題)を貪欲法で近似的に解く
+    public static double SubproblemCost(
+        List<bool> openFacilities, List<Facility> facilities,
+        List<double> demands, List<List<double>> transportCost)
+    {
+        var remainingCapacity = facilities
+            .Select((f, i) => openFacilities[i] ? f.Capacity : 0.0).ToList();
+        double totalTransport = 0.0;
+
+        for (int c = 0; c < demands.Count; c++)
+        {
+            double need = demands[c];
+            // コストの低い施設から順に割り当てる(同点は元の順序を保つ)
+            var order = Enumerable.Range(0, facilities.Count)
+                .OrderBy(i => transportCost[i][c]).ToList();
+            foreach (int i in order)
+            {
+                if (need <= 0) break;
+                if (remainingCapacity[i] <= 0) continue;
+                double take = Math.Min(need, remainingCapacity[i]);
+                totalTransport += take * transportCost[i][c];
+                remainingCapacity[i] -= take;
+                need -= take;
+            }
+            if (need > 1e-9)
+                return double.PositiveInfinity; // 実行不可能(容量不足)
+        }
+        return totalTransport;
+    }
+
+    // マスター問題(開設パターンの候補生成)と部分問題(輸送コスト計算)を反復する簡略版
+    public static (List<bool> Pattern, double Cost) BendersDecomposition(
+        List<Facility> facilities, List<double> demands,
+        List<List<double>> transportCost)
+    {
+        int n = facilities.Count;
+        var bestPattern = Enumerable.Repeat(false, n).ToList();
+        double bestCost = double.PositiveInfinity;
+
+        // マスター問題: 本来は反復のたびにカットを追加して絞り込むが、
+        // ここでは概念を示すため全開設パターンを候補として部分問題で評価する
+        for (int mask = 1; mask < (1 << n); mask++)
+        {
+            var pattern = Enumerable.Range(0, n)
+                .Select(i => ((mask >> (n - 1 - i)) & 1) == 1).ToList();
+            double fixedCost = facilities
+                .Where((f, i) => pattern[i]).Sum(f => f.FixedCost);
+            double total = fixedCost +
+                SubproblemCost(pattern, facilities, demands, transportCost);
+            if (total < bestCost)
+            {
+                bestCost = total;
+                bestPattern = pattern;
+            }
+        }
+        return (bestPattern, bestCost);
+    }
+}
+```

@@ -160,3 +160,232 @@ function runMpc(startPos: number, target: number, steps = 80, dt = 0.1): number[
   return trace;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <utility>
+#include <vector>
+
+// 1次元の質点モデル: 加速度accelを1ステップ適用した後の(位置, 速度)を返す
+std::pair<double, double> simulate_step(double pos, double vel, double accel, double dt) {
+    double new_vel = vel + accel * dt;
+    double new_pos = pos + vel * dt + 0.5 * accel * dt * dt;
+    return {new_pos, new_vel};
+}
+
+// u_seq(制御入力列)を適用した場合の予測ホライズン全体でのコストを計算する
+double predict_cost(double pos, double vel, const std::vector<double>& u_seq,
+                    double target, double dt,
+                    double q_pos = 1.0, double q_vel = 0.1, double r_u = 0.05) {
+    double cost = 0.0, p = pos, v = vel;
+    for (double u : u_seq) {
+        auto [np, nv] = simulate_step(p, v, u, dt);
+        p = np;
+        v = nv;
+        cost += q_pos * (p - target) * (p - target) + q_vel * v * v + r_u * u * u;
+    }
+    return cost;
+}
+
+// 座標降下法で、制約[u_min, u_max]を満たす入力列を探索する(単純な数値最適化)
+std::vector<double> optimize_control_sequence(double pos, double vel, double target,
+                                              int horizon, double dt,
+                                              double u_min, double u_max,
+                                              int iterations = 60) {
+    std::vector<double> u_seq(horizon, 0.0);
+    double step = (u_max - u_min) * 0.5;
+    for (int iter = 0; iter < iterations; iter++) {
+        for (int i = 0; i < horizon; i++) {
+            double best_u = u_seq[i];
+            double best_cost = predict_cost(pos, vel, u_seq, target, dt);
+            for (double raw : {u_seq[i] - step, u_seq[i] + step}) {
+                double candidate = std::max(u_min, std::min(u_max, raw));
+                std::vector<double> trial = u_seq;
+                trial[i] = candidate;
+                double c = predict_cost(pos, vel, trial, target, dt);
+                if (c < best_cost) {
+                    best_u = candidate;
+                    best_cost = c;
+                }
+            }
+            u_seq[i] = best_u;
+        }
+        step *= 0.7;  // 探索幅を徐々に狭める
+    }
+    return u_seq;
+}
+
+// レシーディングホライズン: 予測ホライズン分を最適化し、最初の1ステップだけを返す
+double mpc_control_step(double pos, double vel, double target, int horizon = 10,
+                        double dt = 0.1, double u_min = -1.0, double u_max = 1.0) {
+    auto u_seq = optimize_control_sequence(pos, vel, target, horizon, dt, u_min, u_max);
+    return u_seq[0];
+}
+
+std::vector<double> run_mpc(double start_pos, double target, int steps = 80, double dt = 0.1) {
+    double pos = start_pos, vel = 0.0;
+    std::vector<double> trace = {pos};
+    for (int i = 0; i < steps; i++) {
+        double u = mpc_control_step(pos, vel, target, 10, dt);
+        auto [np, nv] = simulate_step(pos, vel, u, dt);
+        pos = np;
+        vel = nv;
+        trace.push_back(pos);
+        if (std::abs(pos - target) < 1e-3 && std::abs(vel) < 1e-3) break;
+    }
+    return trace;
+}
+```
+
+```rust
+// 1次元の質点モデル: 加速度accelを1ステップ適用した後の(位置, 速度)を返す
+fn simulate_step(pos: f64, vel: f64, accel: f64, dt: f64) -> (f64, f64) {
+    let new_vel = vel + accel * dt;
+    let new_pos = pos + vel * dt + 0.5 * accel * dt * dt;
+    (new_pos, new_vel)
+}
+
+// u_seq(制御入力列)を適用した場合の予測ホライズン全体でのコストを計算する
+fn predict_cost(pos: f64, vel: f64, u_seq: &[f64], target: f64, dt: f64,
+                q_pos: f64, q_vel: f64, r_u: f64) -> f64 {
+    let mut cost = 0.0;
+    let (mut p, mut v) = (pos, vel);
+    for &u in u_seq {
+        let (np, nv) = simulate_step(p, v, u, dt);
+        p = np;
+        v = nv;
+        cost += q_pos * (p - target) * (p - target) + q_vel * v * v + r_u * u * u;
+    }
+    cost
+}
+
+// 座標降下法で、制約[u_min, u_max]を満たす入力列を探索する(単純な数値最適化)
+fn optimize_control_sequence(pos: f64, vel: f64, target: f64, horizon: usize,
+                             dt: f64, u_min: f64, u_max: f64,
+                             iterations: usize) -> Vec<f64> {
+    let mut u_seq = vec![0.0; horizon];
+    let mut step = (u_max - u_min) * 0.5;
+    for _ in 0..iterations {
+        for i in 0..horizon {
+            let mut best_u = u_seq[i];
+            let mut best_cost = predict_cost(pos, vel, &u_seq, target, dt, 1.0, 0.1, 0.05);
+            for raw in [u_seq[i] - step, u_seq[i] + step] {
+                let candidate = raw.max(u_min).min(u_max);
+                let mut trial = u_seq.clone();
+                trial[i] = candidate;
+                let c = predict_cost(pos, vel, &trial, target, dt, 1.0, 0.1, 0.05);
+                if c < best_cost {
+                    best_u = candidate;
+                    best_cost = c;
+                }
+            }
+            u_seq[i] = best_u;
+        }
+        step *= 0.7; // 探索幅を徐々に狭める
+    }
+    u_seq
+}
+
+// レシーディングホライズン: 予測ホライズン分を最適化し、最初の1ステップだけを返す
+fn mpc_control_step(pos: f64, vel: f64, target: f64, horizon: usize,
+                    dt: f64, u_min: f64, u_max: f64) -> f64 {
+    optimize_control_sequence(pos, vel, target, horizon, dt, u_min, u_max, 60)[0]
+}
+
+fn run_mpc(start_pos: f64, target: f64, steps: usize, dt: f64) -> Vec<f64> {
+    let (mut pos, mut vel) = (start_pos, 0.0);
+    let mut trace = vec![pos];
+    for _ in 0..steps {
+        let u = mpc_control_step(pos, vel, target, 10, dt, -1.0, 1.0);
+        let (np, nv) = simulate_step(pos, vel, u, dt);
+        pos = np;
+        vel = nv;
+        trace.push(pos);
+        if (pos - target).abs() < 1e-3 && vel.abs() < 1e-3 {
+            break;
+        }
+    }
+    trace
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// 1次元の質点モデル: 加速度accelを1ステップ適用した後の(位置, 速度)を返す
+static (double Pos, double Vel) SimulateStep(double pos, double vel, double accel, double dt)
+{
+    double newVel = vel + accel * dt;
+    double newPos = pos + vel * dt + 0.5 * accel * dt * dt;
+    return (newPos, newVel);
+}
+
+// u_seq(制御入力列)を適用した場合の予測ホライズン全体でのコストを計算する
+static double PredictCost(double pos, double vel, List<double> uSeq, double target,
+                          double dt, double qPos = 1.0, double qVel = 0.1, double rU = 0.05)
+{
+    double cost = 0, p = pos, v = vel;
+    foreach (double u in uSeq)
+    {
+        (p, v) = SimulateStep(p, v, u, dt);
+        cost += qPos * (p - target) * (p - target) + qVel * v * v + rU * u * u;
+    }
+    return cost;
+}
+
+// 座標降下法で、制約[u_min, u_max]を満たす入力列を探索する(単純な数値最適化)
+static List<double> OptimizeControlSequence(double pos, double vel, double target,
+                                            int horizon, double dt,
+                                            double uMin, double uMax, int iterations = 60)
+{
+    var uSeq = new List<double>(new double[horizon]);
+    double step = (uMax - uMin) * 0.5;
+    for (int iter = 0; iter < iterations; iter++)
+    {
+        for (int i = 0; i < horizon; i++)
+        {
+            double bestU = uSeq[i];
+            double bestCost = PredictCost(pos, vel, uSeq, target, dt);
+            foreach (double raw in new[] { uSeq[i] - step, uSeq[i] + step })
+            {
+                double candidate = Math.Max(uMin, Math.Min(uMax, raw));
+                var trial = new List<double>(uSeq);
+                trial[i] = candidate;
+                double c = PredictCost(pos, vel, trial, target, dt);
+                if (c < bestCost)
+                {
+                    bestU = candidate;
+                    bestCost = c;
+                }
+            }
+            uSeq[i] = bestU;
+        }
+        step *= 0.7; // 探索幅を徐々に狭める
+    }
+    return uSeq;
+}
+
+// レシーディングホライズン: 予測ホライズン分を最適化し、最初の1ステップだけを返す
+static double MpcControlStep(double pos, double vel, double target, int horizon = 10,
+                             double dt = 0.1, double uMin = -1.0, double uMax = 1.0)
+{
+    var uSeq = OptimizeControlSequence(pos, vel, target, horizon, dt, uMin, uMax);
+    return uSeq[0];
+}
+
+static List<double> RunMpc(double startPos, double target, int steps = 80, double dt = 0.1)
+{
+    double pos = startPos, vel = 0;
+    var trace = new List<double> { pos };
+    for (int i = 0; i < steps; i++)
+    {
+        double u = MpcControlStep(pos, vel, target, 10, dt);
+        (pos, vel) = SimulateStep(pos, vel, u, dt);
+        trace.Add(pos);
+        if (Math.Abs(pos - target) < 1e-3 && Math.Abs(vel) < 1e-3) break;
+    }
+    return trace;
+}
+```

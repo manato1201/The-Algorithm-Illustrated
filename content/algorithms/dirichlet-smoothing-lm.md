@@ -73,3 +73,93 @@ function dirichletSmoothedScore(
   return logProb;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <map>
+#include <string>
+#include <vector>
+
+double dirichlet_smoothed_score(
+    const std::vector<std::string>& query,
+    const std::vector<std::string>& doc,
+    const std::map<std::string, int>& corpus_word_freq,
+    int corpus_total_words,
+    double mu = 1500.0) {
+    double doc_len = static_cast<double>(doc.size());
+    double log_prob = 0.0;
+    for (const auto& term : query) {
+        double tf = static_cast<double>(std::count(doc.begin(), doc.end(), term));
+        auto it = corpus_word_freq.find(term);
+        double freq = it == corpus_word_freq.end() ? 0.0 : it->second;
+        double p_corpus = freq / corpus_total_words;
+        if (p_corpus == 0) continue;
+        // muが大きいほどコーパス全体の分布へ寄る
+        double prob = (tf + mu * p_corpus) / (doc_len + mu);
+        log_prob += prob > 0 ? std::log(prob)
+                             : -std::numeric_limits<double>::infinity();
+    }
+    return log_prob;
+}
+```
+
+```rust
+use std::collections::BTreeMap;
+
+fn dirichlet_smoothed_score(
+    query: &[String],
+    doc: &[String],
+    corpus_word_freq: &BTreeMap<String, i32>,
+    corpus_total_words: i32,
+    mu: f64,
+) -> f64 {
+    let doc_len = doc.len() as f64;
+    let mut log_prob = 0.0;
+    for term in query {
+        let tf = doc.iter().filter(|w| *w == term).count() as f64;
+        let freq = corpus_word_freq.get(term).copied().unwrap_or(0) as f64;
+        let p_corpus = freq / corpus_total_words as f64;
+        if p_corpus == 0.0 {
+            continue;
+        }
+        // muが大きいほどコーパス全体の分布へ寄る
+        let prob = (tf + mu * p_corpus) / (doc_len + mu);
+        log_prob += if prob > 0.0 {
+            prob.ln()
+        } else {
+            f64::NEG_INFINITY
+        };
+    }
+    log_prob
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+static double DirichletSmoothedScore(
+    List<string> query,
+    List<string> doc,
+    Dictionary<string, int> corpusWordFreq,
+    int corpusTotalWords,
+    double mu = 1500.0)
+{
+    double docLen = doc.Count;
+    double logProb = 0.0;
+    foreach (var term in query)
+    {
+        double tf = doc.Count(w => w == term);
+        double pCorpus = (corpusWordFreq.TryGetValue(term, out var freq) ? freq : 0)
+                         / (double)corpusTotalWords;
+        if (pCorpus == 0) continue;
+        // muが大きいほどコーパス全体の分布へ寄る
+        double prob = (tf + mu * pCorpus) / (docLen + mu);
+        logProb += prob > 0 ? Math.Log(prob) : double.NegativeInfinity;
+    }
+    return logProb;
+}
+```

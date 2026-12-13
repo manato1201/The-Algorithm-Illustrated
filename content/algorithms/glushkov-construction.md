@@ -383,3 +383,341 @@ function matches(pattern: string, text: string): boolean {
   return [...current].some((s) => accept.has(s));
 }
 ```
+
+```cpp
+#include <map>
+#include <memory>
+#include <set>
+#include <string>
+#include <utility>
+// 連接・選択(|)・繰り返し(*)・括弧のみの正規表現の構文木(Starはleftが内側)
+struct Node {
+    enum Kind { Leaf, Concat, Alt, Star } kind;
+    char ch = 0; int pos = 0;  // Leafの文字と位置番号(1から。0は開始状態用)
+    std::shared_ptr<Node> left, right;
+    explicit Node(Kind k) : kind(k) {}
+};
+using NodePtr = std::shared_ptr<Node>;
+static NodePtr makeNode(Node::Kind k, NodePtr l, NodePtr r = nullptr) {
+    auto n = std::make_shared<Node>(k); n->left = l; n->right = r; return n;
+}
+// expr := term ('|' term)* / term := factor+ / factor := atom '*'? / atom := char | '(' expr ')'
+struct RegexParser {
+    std::string pattern; size_t index = 0; int nextPosition = 1;
+    std::map<int, char> chars;  // 位置番号 -> 文字
+    explicit RegexParser(std::string p) : pattern(std::move(p)) {}
+    int peek() const { return index < pattern.size() ? pattern[index] : -1; }
+    NodePtr parse() { return expr(); }
+    NodePtr expr() {
+        auto left = term();
+        while (peek() == '|') { index++; left = makeNode(Node::Alt, left, term()); }
+        return left;
+    }
+    NodePtr term() {
+        auto left = factor();
+        while (peek() != -1 && peek() != '|' && peek() != ')')
+            left = makeNode(Node::Concat, left, factor());
+        return left;
+    }
+    NodePtr factor() {
+        auto a = atom();
+        while (peek() == '*') { index++; a = makeNode(Node::Star, a); }
+        return a;
+    }
+    NodePtr atom() {
+        if (peek() == '(') { index++; auto e = expr(); index++; return e; }  // ')'
+        auto leaf = std::make_shared<Node>(Node::Leaf);
+        leaf->ch = pattern[index++]; leaf->pos = nextPosition++;
+        chars[leaf->pos] = leaf->ch;
+        return leaf;
+    }
+};
+bool nullable(const NodePtr& n) {
+    switch (n->kind) {
+        case Node::Leaf: return false;
+        case Node::Concat: return nullable(n->left) && nullable(n->right);
+        case Node::Alt: return nullable(n->left) || nullable(n->right);
+        default: return true;  // Star
+    }
+}
+std::set<int> firstSet(const NodePtr& n) {
+    if (n->kind == Node::Leaf) return {n->pos};
+    if (n->kind == Node::Star) return firstSet(n->left);
+    auto result = firstSet(n->left);
+    if (n->kind == Node::Alt || nullable(n->left))
+        for (int p : firstSet(n->right)) result.insert(p);
+    return result;
+}
+std::set<int> lastSet(const NodePtr& n) {
+    if (n->kind == Node::Leaf) return {n->pos};
+    if (n->kind == Node::Star) return lastSet(n->left);
+    auto result = lastSet(n->right);
+    if (n->kind == Node::Alt || nullable(n->right))
+        for (int p : lastSet(n->left)) result.insert(p);
+    return result;
+}
+// 構文木を辿り、連接と繰り返しに対応するFollow集合を書き込む
+void computeFollow(const NodePtr& n, std::map<int, std::set<int>>& follow) {
+    if (n->kind == Node::Concat) {
+        for (int p : lastSet(n->left))
+            for (int q : firstSet(n->right)) follow[p].insert(q);
+        computeFollow(n->left, follow); computeFollow(n->right, follow);
+    } else if (n->kind == Node::Alt) {
+        computeFollow(n->left, follow); computeFollow(n->right, follow);
+    } else if (n->kind == Node::Star) {
+        for (int p : lastSet(n->left))
+            for (int q : firstSet(n->left)) follow[p].insert(q);
+        computeFollow(n->left, follow);
+    }
+}
+using Transitions = std::map<std::pair<int, char>, std::set<int>>;
+// 正規表現から位置オートマトン(状態数 = 文字出現数+1)を構築する
+std::pair<Transitions, std::set<int>> buildPositionAutomaton(const std::string& pattern) {
+    RegexParser parser(pattern);
+    auto root = parser.parse();
+    auto& chars = parser.chars;
+    std::map<int, std::set<int>> follow;
+    for (const auto& [p, ch] : chars) follow[p] = {};
+    computeFollow(root, follow);
+    Transitions transitions;
+    for (int p : firstSet(root)) transitions[{0, chars[p]}].insert(p);
+    for (const auto& [p, targets] : follow)
+        for (int q : targets) transitions[{p, chars[q]}].insert(q);
+    auto accept = lastSet(root);
+    if (nullable(root)) accept.insert(0);
+    return {transitions, accept};
+}
+bool matches(const std::string& pattern, const std::string& text) {
+    auto [transitions, accept] = buildPositionAutomaton(pattern);
+    std::set<int> current = {0};
+    for (char ch : text) {
+        std::set<int> next;
+        for (int s : current) {
+            auto it = transitions.find({s, ch});
+            if (it != transitions.end()) next.insert(it->second.begin(), it->second.end());
+        }
+        current = next;
+        if (current.empty()) return false;
+    }
+    for (int s : current) if (accept.count(s)) return true;
+    return false;
+}
+```
+
+```rust
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+// 連接・選択(|)・繰り返し(*)・括弧のみの正規表現の構文木
+enum Node {
+    Leaf { pos: usize },
+    Concat(Box<Node>, Box<Node>), Alt(Box<Node>, Box<Node>), Star(Box<Node>),
+}
+// expr := term ('|' term)* / term := factor+ / factor := atom '*'? / atom := char | '(' expr ')'
+struct RegexParser { chars: Vec<char>, index: usize,
+    next_position: usize, // 位置番号は1から始める(0は開始状態用に予約する)
+    positions: HashMap<usize, char>, // 位置番号 -> 文字
+}
+impl RegexParser {
+    fn new(pattern: &str) -> Self {
+        RegexParser { chars: pattern.chars().collect(), index: 0, next_position: 1,
+                      positions: HashMap::new() }
+    }
+    fn peek(&self) -> Option<char> { self.chars.get(self.index).copied() }
+    fn parse(&mut self) -> Node { self.expr() }
+    fn expr(&mut self) -> Node {
+        let mut left = self.term();
+        while self.peek() == Some('|') { self.index += 1;
+            left = Node::Alt(Box::new(left), Box::new(self.term())); }
+        left
+    }
+    fn term(&mut self) -> Node {
+        let mut left = self.factor();
+        while matches!(self.peek(), Some(c) if c != '|' && c != ')') {
+            left = Node::Concat(Box::new(left), Box::new(self.factor()));
+        }
+        left
+    }
+    fn factor(&mut self) -> Node {
+        let mut atom = self.atom();
+        while self.peek() == Some('*') { self.index += 1;
+            atom = Node::Star(Box::new(atom)); }
+        atom
+    }
+    fn atom(&mut self) -> Node {
+        if self.peek() == Some('(') {
+            self.index += 1; let e = self.expr(); self.index += 1; return e; // ')'
+        }
+        let ch = self.chars[self.index]; self.index += 1;
+        let pos = self.next_position; self.next_position += 1;
+        self.positions.insert(pos, ch);
+        Node::Leaf { pos }
+    }
+}
+fn nullable(node: &Node) -> bool {
+    match node {
+        Node::Leaf { .. } => false, Node::Concat(l, r) => nullable(l) && nullable(r),
+        Node::Alt(l, r) => nullable(l) || nullable(r), Node::Star(_) => true,
+    }
+}
+fn first(node: &Node) -> BTreeSet<usize> {
+    match node {
+        Node::Leaf { pos } => [*pos].into_iter().collect(),
+        Node::Concat(l, r) => {
+            let mut result = first(l);
+            if nullable(l) { result.extend(first(r)); } result
+        }
+        Node::Alt(l, r) => first(l).union(&first(r)).copied().collect(),
+        Node::Star(inner) => first(inner),
+    }
+}
+fn last(node: &Node) -> BTreeSet<usize> {
+    match node {
+        Node::Leaf { pos } => [*pos].into_iter().collect(),
+        Node::Concat(l, r) => {
+            let mut result = last(r);
+            if nullable(r) { result.extend(last(l)); } result
+        }
+        Node::Alt(l, r) => last(l).union(&last(r)).copied().collect(), Node::Star(inner) => last(inner),
+    }
+}
+// 構文木を辿り、連接と繰り返しに対応するFollow集合を書き込む
+fn compute_follow(node: &Node, follow: &mut HashMap<usize, BTreeSet<usize>>) {
+    match node {
+        Node::Concat(l, r) => {
+            for p in last(l) { follow.entry(p).or_default().extend(first(r)); }
+            compute_follow(l, follow); compute_follow(r, follow);
+        }
+        Node::Alt(l, r) => { compute_follow(l, follow); compute_follow(r, follow); }
+        Node::Star(inner) => {
+            for p in last(inner) { follow.entry(p).or_default().extend(first(inner)); }
+            compute_follow(inner, follow);
+        }
+        Node::Leaf { .. } => {}
+    }
+}
+type Transitions = BTreeMap<(usize, char), BTreeSet<usize>>; // (状態,文字)->遷移先
+// 正規表現から位置オートマトン(状態数 = 文字出現数+1)を構築する
+fn build_position_automaton(pattern: &str) -> (Transitions, BTreeSet<usize>) {
+    let mut parser = RegexParser::new(pattern);
+    let root = parser.parse();
+    let chars = &parser.positions;
+    let mut follow: HashMap<usize, BTreeSet<usize>> =
+        chars.keys().map(|p| (*p, BTreeSet::new())).collect();
+    compute_follow(&root, &mut follow);
+    let mut transitions = Transitions::new();
+    for p in first(&root) { transitions.entry((0, chars[&p])).or_default().insert(p); }
+    for (p, targets) in &follow {
+        for q in targets { transitions.entry((*p, chars[q])).or_default().insert(*q); }
+    }
+    let mut accept = last(&root);
+    if nullable(&root) { accept.insert(0); } // 空文字列も受理
+    (transitions, accept)
+}
+fn matches(pattern: &str, text: &str) -> bool {
+    let (transitions, accept) = build_position_automaton(pattern);
+    let mut current: BTreeSet<usize> = [0].into_iter().collect();
+    for ch in text.chars() {
+        let mut next = BTreeSet::new();
+        for s in &current {
+            if let Some(targets) = transitions.get(&(*s, ch)) { next.extend(targets); }
+        }
+        current = next;
+        if current.is_empty() { return false; } // 遷移先が無ければ不一致
+    }
+    current.iter().any(|s| accept.contains(s))
+}
+```
+
+```csharp
+using System.Collections.Generic;
+// 連接・選択(|)・繰り返し(*)・括弧のみの正規表現の構文木
+abstract record Node;
+record Leaf(char Char, int Pos) : Node; record Concat(Node Left, Node Right) : Node;
+record Alt(Node Left, Node Right) : Node; record Star(Node Inner) : Node;
+// expr := term ('|' term)* / term := factor+ / factor := atom '*'? / atom := char | '(' expr ')'
+class RegexParser {
+    private readonly string _pattern; private int _index, _nextPosition = 1;
+    // 位置番号は1から(0は開始状態用)。Charsは位置番号 -> 文字
+    public Dictionary<int, char> Chars { get; } = new();
+    public RegexParser(string pattern) => _pattern = pattern;
+    private char? Peek => _index < _pattern.Length ? _pattern[_index] : null;
+    public Node Parse() => Expr();
+    private Node Expr() {
+        var left = Term();
+        while (Peek == '|') { _index++; left = new Alt(left, Term()); }
+        return left; }
+    private Node Term() {
+        var left = Factor();
+        while (Peek is char c && c != '|' && c != ')') left = new Concat(left, Factor());
+        return left; }
+    private Node Factor() {
+        var atom = Atom();
+        while (Peek == '*') { _index++; atom = new Star(atom); }
+        return atom; }
+    private Node Atom() {
+        if (Peek == '(') { _index++; var e = Expr(); _index++; return e; } // ')'
+        var leaf = new Leaf(_pattern[_index++], _nextPosition++);
+        Chars[leaf.Pos] = leaf.Char;
+        return leaf; } }
+static class Glushkov {
+    public static bool Nullable(Node node) => node switch {
+        Leaf => false,
+        Concat c => Nullable(c.Left) && Nullable(c.Right),
+        Alt a => Nullable(a.Left) || Nullable(a.Right),
+        _ => true, // Star
+    };
+    public static HashSet<int> First(Node node) => node switch {
+        Leaf leaf => new HashSet<int> { leaf.Pos },
+        Star star => First(star.Inner),
+        Concat c => Union(First(c.Left), Nullable(c.Left) ? First(c.Right) : null),
+        Alt a => Union(First(a.Left), First(a.Right)),
+        _ => new HashSet<int>(), };
+    public static HashSet<int> Last(Node node) => node switch {
+        Leaf leaf => new HashSet<int> { leaf.Pos },
+        Star star => Last(star.Inner),
+        Concat c => Union(Last(c.Right), Nullable(c.Right) ? Last(c.Left) : null),
+        Alt a => Union(Last(a.Left), Last(a.Right)),
+        _ => new HashSet<int>(), };
+    private static HashSet<int> Union(HashSet<int> a, HashSet<int>? b)
+    { if (b is not null) a.UnionWith(b); return a; }
+    // 構文木を辿り、連接と繰り返しに対応するFollow集合を書き込む
+    static void ComputeFollow(Node node, Dictionary<int, HashSet<int>> follow) {
+        switch (node) {
+            case Concat c:
+                foreach (var p in Last(c.Left)) follow[p].UnionWith(First(c.Right));
+                ComputeFollow(c.Left, follow); ComputeFollow(c.Right, follow); break;
+            case Alt a:
+                ComputeFollow(a.Left, follow); ComputeFollow(a.Right, follow); break;
+            case Star s:
+                foreach (var p in Last(s.Inner)) follow[p].UnionWith(First(s.Inner));
+                ComputeFollow(s.Inner, follow); break; } }
+    // 正規表現から位置オートマトン(状態数 = 文字出現数+1)を構築する
+    public static (Dictionary<(int, char), HashSet<int>>, HashSet<int>)
+        BuildPositionAutomaton(string pattern) {
+        var parser = new RegexParser(pattern);
+        var root = parser.Parse();
+        var chars = parser.Chars;
+        var follow = new Dictionary<int, HashSet<int>>();
+        foreach (var p in chars.Keys) follow[p] = new HashSet<int>();
+        ComputeFollow(root, follow);
+        var transitions = new Dictionary<(int, char), HashSet<int>>();
+        void AddEdge(int from, char ch, int to) {
+            if (!transitions.TryGetValue((from, ch), out var set))
+                transitions[(from, ch)] = set = new HashSet<int>();
+            set.Add(to); }
+        foreach (var p in First(root)) AddEdge(0, chars[p], p);
+        foreach (var (p, targets) in follow)
+            foreach (var q in targets) AddEdge(p, chars[q], q);
+        var accept = Last(root);
+        if (Nullable(root)) accept.Add(0); // 空文字列も受理
+        return (transitions, accept); }
+    public static bool Matches(string pattern, string text) {
+        var (transitions, accept) = BuildPositionAutomaton(pattern);
+        var current = new HashSet<int> { 0 };
+        foreach (var ch in text) {
+            var next = new HashSet<int>();
+            foreach (var s in current)
+                if (transitions.TryGetValue((s, ch), out var targets)) next.UnionWith(targets);
+            current = next;
+            if (current.Count == 0) return false; }
+        return current.Overlaps(accept); } }
+```

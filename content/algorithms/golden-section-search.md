@@ -88,3 +88,80 @@ function goldenSectionSearch(
   return (a + b) / 2;
 }
 ```
+
+```cpp
+#include <cmath>
+
+template <typename F>
+double golden_section_search(F f, double a, double b, double tol = 1e-8) {
+    // [a, b] 上の単峰関数 f の最小値を与える x を返す
+    const double invphi = (std::sqrt(5.0) - 1) / 2; // 1/φ ≈ 0.618
+    double c = b - invphi * (b - a);
+    double d = a + invphi * (b - a);
+    double fc = f(c), fd = f(d);
+    while (std::abs(b - a) > tol) {
+        if (fc < fd) {
+            b = d; d = c; fd = fc;
+            c = b - invphi * (b - a);
+            fc = f(c);
+        } else {
+            a = c; c = d; fc = fd;
+            d = a + invphi * (b - a);
+            fd = f(d);
+        }
+    }
+    return (a + b) / 2;
+}
+```
+
+```rust
+fn golden_section_search<F: Fn(f64) -> f64>(f: F, mut a: f64, mut b: f64, tol: f64) -> f64 {
+    // [a, b] 上の単峰関数 f の最小値を与える x を返す
+    let invphi = (5.0f64.sqrt() - 1.0) / 2.0; // 1/φ ≈ 0.618
+    let mut c = b - invphi * (b - a);
+    let mut d = a + invphi * (b - a);
+    let mut fc = f(c);
+    let mut fd = f(d);
+    while (b - a).abs() > tol {
+        if fc < fd {
+            b = d; d = c; fd = fc;
+            c = b - invphi * (b - a);
+            fc = f(c);
+        } else {
+            a = c; c = d; fc = fd;
+            d = a + invphi * (b - a);
+            fd = f(d);
+        }
+    }
+    (a + b) / 2.0
+}
+```
+
+```csharp
+using System;
+
+static double GoldenSectionSearch(Func<double, double> f, double a, double b, double tol = 1e-8)
+{
+    // [a, b] 上の単峰関数 f の最小値を与える x を返す
+    double invphi = (Math.Sqrt(5) - 1) / 2; // 1/φ ≈ 0.618
+    double c = b - invphi * (b - a);
+    double d = a + invphi * (b - a);
+    double fc = f(c), fd = f(d);
+    while (Math.Abs(b - a) > tol)
+    {
+        if (fc < fd)
+        {
+            b = d; d = c; fd = fc;
+            c = b - invphi * (b - a);
+            fc = f(c);
+        }
+        else
+        {
+            a = c; c = d; fc = fd;
+            d = a + invphi * (b - a);
+            fd = f(d);
+        }
+    }
+    return (a + b) / 2;
+}
+```

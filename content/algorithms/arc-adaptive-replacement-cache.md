@@ -161,3 +161,329 @@ class ArcCache {
   }
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <list>
+#include <unordered_map>
+
+// 挿入順を保つ集合(PythonのOrderedDictの代わり)。先頭が古い方、末尾が新しい方
+class OrderedSet {
+public:
+    bool contains(int key) const { return pos_.count(key) > 0; }
+    bool empty() const { return order_.empty(); }
+    int size() const { return static_cast<int>(order_.size()); }
+    void add(int key) {  // 末尾へ追加(既にあれば何もしない)
+        if (!contains(key)) pos_[key] = order_.insert(order_.end(), key);
+    }
+    void erase(int key) {
+        auto it = pos_.find(key);
+        if (it != pos_.end()) { order_.erase(it->second); pos_.erase(it); }
+    }
+    int popFront() {  // 先頭(最古)を取り除いて返す
+        int key = order_.front();
+        erase(key);
+        return key;
+    }
+    void moveToEnd(int key) { order_.splice(order_.end(), order_, pos_[key]); }
+
+private:
+    std::list<int> order_;
+    std::unordered_map<int, std::list<int>::iterator> pos_;
+};
+
+class ArcCache {
+public:
+    explicit ArcCache(int capacity) : c_(capacity) {}
+
+    int p() const { return p_; }  // T1優先の目標サイズ
+
+    // 既にキャッシュ済みならtrueを返す
+    bool access(int key) {
+        if (t1_.contains(key)) {
+            t1_.erase(key);
+            t2_.add(key);
+            return true;
+        }
+        if (t2_.contains(key)) {
+            t2_.moveToEnd(key);
+            return true;
+        }
+        if (b1_.contains(key)) {
+            p_ = std::min(c_, p_ + std::max(1, b2_.size() / std::max(1, b1_.size())));
+            replace(false);
+            b1_.erase(key);
+            t2_.add(key);
+            return false;
+        }
+        if (b2_.contains(key)) {
+            p_ = std::max(0, p_ - std::max(1, b1_.size() / std::max(1, b2_.size())));
+            replace(true);
+            b2_.erase(key);
+            t2_.add(key);
+            return false;
+        }
+        // 完全な新規ページ
+        if (t1_.size() + b1_.size() == c_) {
+            if (t1_.size() < c_) {
+                b1_.popFront();
+                replace(false);
+            } else {
+                t1_.popFront();
+            }
+        } else if (t1_.size() + b1_.size() < c_ &&
+                   c_ <= t1_.size() + t2_.size() + b1_.size() + b2_.size()) {
+            if (t1_.size() + t2_.size() + b1_.size() + b2_.size() == 2 * c_) b2_.popFront();
+            replace(false);
+        }
+        t1_.add(key);
+        return false;
+    }
+
+private:
+    void replace(bool inB2) {
+        if (!t1_.empty() && (t1_.size() > p_ || (inB2 && t1_.size() == p_))) {
+            b1_.add(t1_.popFront());
+        } else if (!t2_.empty()) {
+            b2_.add(t2_.popFront());
+        }
+    }
+
+    int c_;
+    int p_ = 0;  // T1優先の目標サイズ
+    OrderedSet t1_, t2_, b1_, b2_;
+};
+```
+
+```rust
+use std::collections::{BTreeMap, HashMap};
+
+// 挿入順を保つ集合(PythonのOrderedDictの代わり)。
+// 連番を振って順序を表す。先頭が古い方、末尾が新しい方
+#[derive(Default)]
+struct OrderedSet {
+    seq_of: HashMap<i32, u64>,
+    by_seq: BTreeMap<u64, i32>,
+    next_seq: u64,
+}
+
+impl OrderedSet {
+    fn contains(&self, key: i32) -> bool { self.seq_of.contains_key(&key) }
+    fn is_empty(&self) -> bool { self.seq_of.is_empty() }
+    fn len(&self) -> usize { self.seq_of.len() }
+    fn add(&mut self, key: i32) {  // 末尾へ追加(既にあれば何もしない)
+        if !self.contains(key) {
+            self.seq_of.insert(key, self.next_seq);
+            self.by_seq.insert(self.next_seq, key);
+            self.next_seq += 1;
+        }
+    }
+    fn erase(&mut self, key: i32) {
+        if let Some(seq) = self.seq_of.remove(&key) { self.by_seq.remove(&seq); }
+    }
+    fn pop_front(&mut self) -> i32 {  // 先頭(最古)を取り除いて返す
+        let key = *self.by_seq.values().next().unwrap();
+        self.erase(key);
+        key
+    }
+    fn move_to_end(&mut self, key: i32) { self.erase(key); self.add(key); }
+}
+
+struct ArcCache {
+    c: usize,
+    p: usize, // T1優先の目標サイズ
+    t1: OrderedSet,
+    t2: OrderedSet,
+    b1: OrderedSet,
+    b2: OrderedSet,
+}
+
+impl ArcCache {
+    fn new(capacity: usize) -> Self {
+        ArcCache {
+            c: capacity,
+            p: 0,
+            t1: OrderedSet::default(),
+            t2: OrderedSet::default(),
+            b1: OrderedSet::default(),
+            b2: OrderedSet::default(),
+        }
+    }
+
+    fn p_value(&self) -> usize {
+        self.p
+    }
+
+    fn replace(&mut self, in_b2: bool) {
+        if !self.t1.is_empty() && (self.t1.len() > self.p || (in_b2 && self.t1.len() == self.p)) {
+            let key = self.t1.pop_front();
+            self.b1.add(key);
+        } else if !self.t2.is_empty() {
+            let key = self.t2.pop_front();
+            self.b2.add(key);
+        }
+    }
+
+    // 既にキャッシュ済みならtrueを返す
+    fn access(&mut self, key: i32) -> bool {
+        if self.t1.contains(key) {
+            self.t1.erase(key);
+            self.t2.add(key);
+            return true;
+        }
+        if self.t2.contains(key) {
+            self.t2.move_to_end(key);
+            return true;
+        }
+        if self.b1.contains(key) {
+            self.p = self
+                .c
+                .min(self.p + (self.b2.len() / self.b1.len().max(1)).max(1));
+            self.replace(false);
+            self.b1.erase(key);
+            self.t2.add(key);
+            return false;
+        }
+        if self.b2.contains(key) {
+            self.p = self
+                .p
+                .saturating_sub((self.b1.len() / self.b2.len().max(1)).max(1));
+            self.replace(true);
+            self.b2.erase(key);
+            self.t2.add(key);
+            return false;
+        }
+        // 完全な新規ページ
+        let total = self.t1.len() + self.t2.len() + self.b1.len() + self.b2.len();
+        if self.t1.len() + self.b1.len() == self.c {
+            if self.t1.len() < self.c {
+                self.b1.pop_front();
+                self.replace(false);
+            } else {
+                self.t1.pop_front();
+            }
+        } else if self.t1.len() + self.b1.len() < self.c && self.c <= total {
+            if total == 2 * self.c {
+                self.b2.pop_front();
+            }
+            self.replace(false);
+        }
+        self.t1.add(key);
+        false
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// 挿入順を保つ集合(PythonのOrderedDictの代わり)。先頭が古い方、末尾が新しい方
+class OrderedSet
+{
+    private readonly LinkedList<int> _order = new();
+    private readonly Dictionary<int, LinkedListNode<int>> _pos = new();
+
+    public bool Contains(int key) => _pos.ContainsKey(key);
+    public int Count => _order.Count;
+
+    public void Add(int key) // 末尾へ追加(既にあれば何もしない)
+    {
+        if (!Contains(key)) _pos[key] = _order.AddLast(key);
+    }
+
+    public void Erase(int key)
+    {
+        if (_pos.TryGetValue(key, out var node))
+        {
+            _order.Remove(node);
+            _pos.Remove(key);
+        }
+    }
+
+    public int PopFront() // 先頭(最古)を取り除いて返す
+    {
+        int key = _order.First!.Value;
+        Erase(key);
+        return key;
+    }
+
+    public void MoveToEnd(int key)
+    {
+        var node = _pos[key];
+        _order.Remove(node);
+        _order.AddLast(node);
+    }
+}
+
+class ArcCache
+{
+    private readonly int _c;
+    private readonly OrderedSet _t1 = new(), _t2 = new(), _b1 = new(), _b2 = new();
+
+    public int P { get; private set; } // T1優先の目標サイズ
+
+    public ArcCache(int capacity) { _c = capacity; }
+
+    private void Replace(bool inB2)
+    {
+        if (_t1.Count > 0 && (_t1.Count > P || (inB2 && _t1.Count == P)))
+            _b1.Add(_t1.PopFront());
+        else if (_t2.Count > 0)
+            _b2.Add(_t2.PopFront());
+    }
+
+    // 既にキャッシュ済みならtrueを返す
+    public bool Access(int key)
+    {
+        if (_t1.Contains(key))
+        {
+            _t1.Erase(key);
+            _t2.Add(key);
+            return true;
+        }
+        if (_t2.Contains(key))
+        {
+            _t2.MoveToEnd(key);
+            return true;
+        }
+        if (_b1.Contains(key))
+        {
+            P = Math.Min(_c, P + Math.Max(1, _b2.Count / Math.Max(1, _b1.Count)));
+            Replace(false);
+            _b1.Erase(key);
+            _t2.Add(key);
+            return false;
+        }
+        if (_b2.Contains(key))
+        {
+            P = Math.Max(0, P - Math.Max(1, _b1.Count / Math.Max(1, _b2.Count)));
+            Replace(true);
+            _b2.Erase(key);
+            _t2.Add(key);
+            return false;
+        }
+        // 完全な新規ページ
+        int total = _t1.Count + _t2.Count + _b1.Count + _b2.Count;
+        if (_t1.Count + _b1.Count == _c)
+        {
+            if (_t1.Count < _c)
+            {
+                _b1.PopFront();
+                Replace(false);
+            }
+            else
+            {
+                _t1.PopFront();
+            }
+        }
+        else if (_t1.Count + _b1.Count < _c && _c <= total)
+        {
+            if (total == 2 * _c) _b2.PopFront();
+            Replace(false);
+        }
+        _t1.Add(key);
+        return false;
+    }
+}
+```

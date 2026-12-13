@@ -193,3 +193,309 @@ const names = Object.keys(subsets);
 const dlx = new DancingLinks(7, names.map((k) => subsets[k]));
 console.log([...dlx.solve()].map((sol) => sol.map((r) => names[r]))); // [["B","D","F"]](行番号を探索順に並べた結果)
 ```
+
+```cpp
+#include <vector>
+
+// rows[i]は、行iが覆う列の番号(0始まり)のリスト
+class DancingLinks {
+public:
+    DancingLinks(int n_cols, const std::vector<std::vector<int>>& rows) {
+        int n = n_cols;
+        L.resize(n + 1); R.resize(n + 1); U.resize(n + 1);
+        D.resize(n + 1); C.resize(n + 1); S.assign(n + 1, 0);
+        row.assign(n + 1, -1);
+        for (int i = 0; i <= n; i++) {
+            L[i] = (i - 1 + n + 1) % (n + 1);
+            R[i] = (i + 1) % (n + 1);
+            U[i] = D[i] = C[i] = i;
+        }
+        for (int r = 0; r < (int)rows.size(); r++) {
+            int first = -1;
+            for (int col : rows[r]) {
+                int c = col + 1;
+                int x = (int)L.size();
+                U.push_back(U[c]); D.push_back(c);
+                D[U[c]] = x; U[c] = x;
+                C.push_back(c); row.push_back(r); S[c] += 1;
+                if (first < 0) {
+                    L.push_back(x); R.push_back(x); first = x;
+                } else {
+                    L.push_back(L[first]); R.push_back(first);
+                    R[L[first]] = x; L[first] = x;
+                }
+            }
+        }
+    }
+
+    // 厳密被覆の解(行番号の組)をすべて返す
+    std::vector<std::vector<int>> solve() {
+        std::vector<std::vector<int>> results;
+        std::vector<int> solution;
+        dfs(solution, results);
+        return results;
+    }
+
+private:
+    std::vector<int> L, R, U, D, C, S, row;
+
+    void cover(int c) {
+        R[L[c]] = R[c]; L[R[c]] = L[c];
+        for (int i = D[c]; i != c; i = D[i]) {
+            for (int j = R[i]; j != i; j = R[j]) {
+                D[U[j]] = D[j]; U[D[j]] = U[j];
+                S[C[j]] -= 1;
+            }
+        }
+    }
+
+    void uncover(int c) {
+        for (int i = U[c]; i != c; i = U[i]) {
+            for (int j = L[i]; j != i; j = L[j]) {
+                S[C[j]] += 1;
+                D[U[j]] = j; U[D[j]] = j;
+            }
+        }
+        R[L[c]] = c; L[R[c]] = c;
+    }
+
+    void dfs(std::vector<int>& solution,
+             std::vector<std::vector<int>>& results) {
+        if (R[0] == 0) {
+            results.push_back(solution);
+            return;
+        }
+        int c = R[0], s = S[R[0]];
+        for (int j = R[c]; j != 0; j = R[j]) {  // 1の数が最小の列を選ぶ
+            if (S[j] < s) { c = j; s = S[j]; }
+        }
+        cover(c);
+        for (int r = D[c]; r != c; r = D[r]) {
+            solution.push_back(row[r]);
+            for (int j = R[r]; j != r; j = R[j]) cover(C[j]);
+            dfs(solution, results);
+            for (int j = L[r]; j != r; j = L[j]) uncover(C[j]);
+            solution.pop_back();
+        }
+        uncover(c);
+    }
+};
+```
+
+```rust
+// rows[i]は、行iが覆う列の番号(0始まり)のリスト
+struct DancingLinks {
+    l: Vec<usize>, r: Vec<usize>, u: Vec<usize>, d: Vec<usize>,
+    c: Vec<usize>, s: Vec<usize>, row: Vec<i32>,
+}
+
+impl DancingLinks {
+    fn new(n_cols: usize, rows: &[Vec<usize>]) -> Self {
+        let n = n_cols;
+        let mut dlx = DancingLinks {
+            l: (0..=n).map(|i| (i + n) % (n + 1)).collect(),
+            r: (0..=n).map(|i| (i + 1) % (n + 1)).collect(),
+            u: (0..=n).collect(), d: (0..=n).collect(), c: (0..=n).collect(),
+            s: vec![0; n + 1], row: vec![-1; n + 1],
+        };
+        for (r, cols) in rows.iter().enumerate() {
+            let mut first: Option<usize> = None;
+            for &col in cols {
+                let c = col + 1;
+                let x = dlx.l.len();
+                dlx.u.push(dlx.u[c]); dlx.d.push(c);
+                let above = dlx.u[c];
+                dlx.d[above] = x; dlx.u[c] = x;
+                dlx.c.push(c); dlx.row.push(r as i32); dlx.s[c] += 1;
+                match first {
+                    None => {
+                        dlx.l.push(x); dlx.r.push(x); first = Some(x);
+                    }
+                    Some(f) => {
+                        dlx.l.push(dlx.l[f]); dlx.r.push(f);
+                        let left = dlx.l[f];
+                        dlx.r[left] = x; dlx.l[f] = x;
+                    }
+                }
+            }
+        }
+        dlx
+    }
+
+    fn cover(&mut self, c: usize) {
+        let (left, right) = (self.l[c], self.r[c]);
+        self.r[left] = right; self.l[right] = left;
+        let mut i = self.d[c];
+        while i != c {
+            let mut j = self.r[i];
+            while j != i {
+                let (above, below) = (self.u[j], self.d[j]);
+                self.d[above] = below; self.u[below] = above;
+                self.s[self.c[j]] -= 1;
+                j = self.r[j];
+            }
+            i = self.d[i];
+        }
+    }
+
+    fn uncover(&mut self, c: usize) {
+        let mut i = self.u[c];
+        while i != c {
+            let mut j = self.l[i];
+            while j != i {
+                self.s[self.c[j]] += 1;
+                let (above, below) = (self.u[j], self.d[j]);
+                self.d[above] = j; self.u[below] = j;
+                j = self.l[j];
+            }
+            i = self.u[i];
+        }
+        let (left, right) = (self.l[c], self.r[c]);
+        self.r[left] = c; self.l[right] = c;
+    }
+
+    // 厳密被覆の解(行番号の組)をすべて返す
+    fn solve(&mut self) -> Vec<Vec<i32>> {
+        let mut results = Vec::new();
+        let mut solution = Vec::new();
+        self.dfs(&mut solution, &mut results);
+        results
+    }
+
+    fn dfs(&mut self, solution: &mut Vec<i32>, results: &mut Vec<Vec<i32>>) {
+        if self.r[0] == 0 {
+            results.push(solution.clone());
+            return;
+        }
+        let mut c = self.r[0];
+        let mut s = self.s[c];
+        let mut j = self.r[c];
+        while j != 0 {  // 1の数が最小の列を選ぶ
+            if self.s[j] < s { c = j; s = self.s[j]; }
+            j = self.r[j];
+        }
+        self.cover(c);
+        let mut r = self.d[c];
+        while r != c {
+            solution.push(self.row[r]);
+            let mut j = self.r[r];
+            while j != r {
+                let col = self.c[j];
+                self.cover(col);
+                j = self.r[j];
+            }
+            self.dfs(solution, results);
+            let mut j = self.l[r];
+            while j != r {
+                let col = self.c[j];
+                self.uncover(col);
+                j = self.l[j];
+            }
+            solution.pop();
+            r = self.d[r];
+        }
+        self.uncover(c);
+    }
+}
+```
+
+```csharp
+using System.Collections.Generic;
+
+// rows[i]は、行iが覆う列の番号(0始まり)のリスト
+class DancingLinks
+{
+    private readonly List<int> _l = new(), _r = new(), _u = new(), _d = new();
+    private readonly List<int> _c = new(), _s = new(), _row = new();
+
+    public DancingLinks(int nCols, List<List<int>> rows)
+    {
+        int n = nCols;
+        for (int i = 0; i <= n; i++)
+        {
+            _l.Add((i - 1 + n + 1) % (n + 1));
+            _r.Add((i + 1) % (n + 1));
+            _u.Add(i); _d.Add(i); _c.Add(i); _s.Add(0); _row.Add(-1);
+        }
+        for (int r = 0; r < rows.Count; r++)
+        {
+            int first = -1;
+            foreach (int col in rows[r])
+            {
+                int c = col + 1;
+                int x = _l.Count;
+                _u.Add(_u[c]); _d.Add(c);
+                _d[_u[c]] = x; _u[c] = x;
+                _c.Add(c); _row.Add(r); _s[c] += 1;
+                if (first < 0)
+                {
+                    _l.Add(x); _r.Add(x); first = x;
+                }
+                else
+                {
+                    _l.Add(_l[first]); _r.Add(first);
+                    _r[_l[first]] = x; _l[first] = x;
+                }
+            }
+        }
+    }
+
+    private void Cover(int c)
+    {
+        _r[_l[c]] = _r[c]; _l[_r[c]] = _l[c];
+        for (int i = _d[c]; i != c; i = _d[i])
+        {
+            for (int j = _r[i]; j != i; j = _r[j])
+            {
+                _d[_u[j]] = _d[j]; _u[_d[j]] = _u[j];
+                _s[_c[j]] -= 1;
+            }
+        }
+    }
+
+    private void Uncover(int c)
+    {
+        for (int i = _u[c]; i != c; i = _u[i])
+        {
+            for (int j = _l[i]; j != i; j = _l[j])
+            {
+                _s[_c[j]] += 1;
+                _d[_u[j]] = j; _u[_d[j]] = j;
+            }
+        }
+        _r[_l[c]] = c; _l[_r[c]] = c;
+    }
+
+    // 厳密被覆の解(行番号の組)をすべて返す
+    public List<List<int>> Solve()
+    {
+        var results = new List<List<int>>();
+        Dfs(new List<int>(), results);
+        return results;
+    }
+
+    private void Dfs(List<int> solution, List<List<int>> results)
+    {
+        if (_r[0] == 0)
+        {
+            results.Add(new List<int>(solution));
+            return;
+        }
+        int c = _r[0], s = _s[_r[0]];
+        for (int j = _r[c]; j != 0; j = _r[j])  // 1の数が最小の列を選ぶ
+        {
+            if (_s[j] < s) { c = j; s = _s[j]; }
+        }
+        Cover(c);
+        for (int r = _d[c]; r != c; r = _d[r])
+        {
+            solution.Add(_row[r]);
+            for (int j = _r[r]; j != r; j = _r[j]) Cover(_c[j]);
+            Dfs(solution, results);
+            for (int j = _l[r]; j != r; j = _l[j]) Uncover(_c[j]);
+            solution.RemoveAt(solution.Count - 1);
+        }
+        Uncover(c);
+    }
+}
+```

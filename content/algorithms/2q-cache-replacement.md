@@ -147,3 +147,279 @@ class TwoQCache {
   }
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <list>
+#include <unordered_map>
+
+// 挿入順を保つ集合(PythonのOrderedDictの代わり)。先頭が古い方、末尾が新しい方
+class OrderedSet {
+public:
+    bool contains(int key) const { return pos_.count(key) > 0; }
+    bool empty() const { return order_.empty(); }
+    int size() const { return static_cast<int>(order_.size()); }
+    void add(int key) {  // 末尾へ追加(既にあれば何もしない)
+        if (!contains(key)) pos_[key] = order_.insert(order_.end(), key);
+    }
+    void erase(int key) {
+        auto it = pos_.find(key);
+        if (it != pos_.end()) { order_.erase(it->second); pos_.erase(it); }
+    }
+    int popFront() {  // 先頭(最古)を取り除いて返す
+        int key = order_.front();
+        erase(key);
+        return key;
+    }
+    void moveToEnd(int key) { order_.splice(order_.end(), order_, pos_[key]); }
+
+private:
+    std::list<int> order_;
+    std::unordered_map<int, std::list<int>::iterator> pos_;
+};
+
+class TwoQCache {
+public:
+    explicit TwoQCache(int capacity, double kinRatio = 0.25, double koutRatio = 0.5)
+        : capacity_(capacity),
+          kin_(std::max(1, static_cast<int>(capacity * kinRatio))),
+          kout_(std::max(1, static_cast<int>(capacity * koutRatio))) {}
+
+    // 既にキャッシュ済み(a1inまたはam)ならtrueを返す
+    bool access(int key) {
+        if (am_.contains(key)) {
+            am_.moveToEnd(key);
+            return true;
+        }
+        if (a1in_.contains(key)) return true;
+        if (a1out_.contains(key)) {
+            a1out_.erase(key);
+            if (a1in_.size() + am_.size() >= capacity_) evictOne();
+            am_.add(key);
+            return false;
+        }
+        // 完全な新規ページ
+        if (a1in_.size() + am_.size() >= capacity_) evictOne();
+        a1in_.add(key);
+        if (a1in_.size() > kin_) {
+            a1out_.add(a1in_.popFront());
+            if (a1out_.size() > kout_) a1out_.popFront();
+        }
+        return false;
+    }
+
+private:
+    void evictOne() {
+        if (!a1in_.empty()) {
+            a1out_.add(a1in_.popFront());
+            if (a1out_.size() > kout_) a1out_.popFront();
+        } else if (!am_.empty()) {
+            am_.popFront();
+        }
+    }
+
+    int capacity_, kin_, kout_;
+    OrderedSet a1in_;   // 1回だけ参照されたページ(実データ)
+    OrderedSet am_;     // 繰り返し参照されたページ(実データ)
+    OrderedSet a1out_;  // a1inから追い出された履歴(IDのみ)
+};
+```
+
+```rust
+use std::collections::{BTreeMap, HashMap};
+
+// 挿入順を保つ集合(PythonのOrderedDictの代わり)。
+// 連番を振って順序を表す。先頭が古い方、末尾が新しい方
+#[derive(Default)]
+struct OrderedSet {
+    seq_of: HashMap<i32, u64>,
+    by_seq: BTreeMap<u64, i32>,
+    next_seq: u64,
+}
+
+impl OrderedSet {
+    fn contains(&self, key: i32) -> bool { self.seq_of.contains_key(&key) }
+    fn is_empty(&self) -> bool { self.seq_of.is_empty() }
+    fn len(&self) -> usize { self.seq_of.len() }
+    fn add(&mut self, key: i32) {  // 末尾へ追加(既にあれば何もしない)
+        if !self.contains(key) {
+            self.seq_of.insert(key, self.next_seq);
+            self.by_seq.insert(self.next_seq, key);
+            self.next_seq += 1;
+        }
+    }
+    fn erase(&mut self, key: i32) {
+        if let Some(seq) = self.seq_of.remove(&key) { self.by_seq.remove(&seq); }
+    }
+    fn pop_front(&mut self) -> i32 {  // 先頭(最古)を取り除いて返す
+        let key = *self.by_seq.values().next().unwrap();
+        self.erase(key);
+        key
+    }
+    fn move_to_end(&mut self, key: i32) { self.erase(key); self.add(key); }
+}
+
+struct TwoQCache {
+    capacity: usize,
+    kin: usize,
+    kout: usize,
+    a1in: OrderedSet,  // 1回だけ参照されたページ(実データ)
+    am: OrderedSet,    // 繰り返し参照されたページ(実データ)
+    a1out: OrderedSet, // a1inから追い出された履歴(IDのみ)
+}
+
+impl TwoQCache {
+    fn new(capacity: usize, kin_ratio: f64, kout_ratio: f64) -> Self {
+        TwoQCache {
+            capacity,
+            kin: ((capacity as f64 * kin_ratio) as usize).max(1),
+            kout: ((capacity as f64 * kout_ratio) as usize).max(1),
+            a1in: OrderedSet::default(),
+            am: OrderedSet::default(),
+            a1out: OrderedSet::default(),
+        }
+    }
+
+    fn evict_one(&mut self) {
+        if !self.a1in.is_empty() {
+            let key = self.a1in.pop_front();
+            self.a1out.add(key);
+            if self.a1out.len() > self.kout {
+                self.a1out.pop_front();
+            }
+        } else if !self.am.is_empty() {
+            self.am.pop_front();
+        }
+    }
+
+    // 既にキャッシュ済み(a1inまたはam)ならtrueを返す
+    fn access(&mut self, key: i32) -> bool {
+        if self.am.contains(key) {
+            self.am.move_to_end(key);
+            return true;
+        }
+        if self.a1in.contains(key) {
+            return true;
+        }
+        if self.a1out.contains(key) {
+            self.a1out.erase(key);
+            if self.a1in.len() + self.am.len() >= self.capacity {
+                self.evict_one();
+            }
+            self.am.add(key);
+            return false;
+        }
+        // 完全な新規ページ
+        if self.a1in.len() + self.am.len() >= self.capacity {
+            self.evict_one();
+        }
+        self.a1in.add(key);
+        if self.a1in.len() > self.kin {
+            let oldest = self.a1in.pop_front();
+            self.a1out.add(oldest);
+            if self.a1out.len() > self.kout {
+                self.a1out.pop_front();
+            }
+        }
+        false
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+// 挿入順を保つ集合(PythonのOrderedDictの代わり)。先頭が古い方、末尾が新しい方
+class OrderedSet
+{
+    private readonly LinkedList<int> _order = new();
+    private readonly Dictionary<int, LinkedListNode<int>> _pos = new();
+
+    public bool Contains(int key) => _pos.ContainsKey(key);
+    public int Count => _order.Count;
+
+    public void Add(int key) // 末尾へ追加(既にあれば何もしない)
+    {
+        if (!Contains(key)) _pos[key] = _order.AddLast(key);
+    }
+
+    public void Erase(int key)
+    {
+        if (_pos.TryGetValue(key, out var node))
+        {
+            _order.Remove(node);
+            _pos.Remove(key);
+        }
+    }
+
+    public int PopFront() // 先頭(最古)を取り除いて返す
+    {
+        int key = _order.First!.Value;
+        Erase(key);
+        return key;
+    }
+
+    public void MoveToEnd(int key)
+    {
+        var node = _pos[key];
+        _order.Remove(node);
+        _order.AddLast(node);
+    }
+}
+
+class TwoQCache
+{
+    private readonly int _capacity, _kin, _kout;
+    private readonly OrderedSet _a1in = new();  // 1回だけ参照されたページ(実データ)
+    private readonly OrderedSet _am = new();    // 繰り返し参照されたページ(実データ)
+    private readonly OrderedSet _a1out = new(); // a1inから追い出された履歴(IDのみ)
+
+    public TwoQCache(int capacity, double kinRatio = 0.25, double koutRatio = 0.5)
+    {
+        _capacity = capacity;
+        _kin = Math.Max(1, (int)(capacity * kinRatio));
+        _kout = Math.Max(1, (int)(capacity * koutRatio));
+    }
+
+    private void EvictOne()
+    {
+        if (_a1in.Count > 0)
+        {
+            _a1out.Add(_a1in.PopFront());
+            if (_a1out.Count > _kout) _a1out.PopFront();
+        }
+        else if (_am.Count > 0)
+        {
+            _am.PopFront();
+        }
+    }
+
+    // 既にキャッシュ済み(a1inまたはam)ならtrueを返す
+    public bool Access(int key)
+    {
+        if (_am.Contains(key))
+        {
+            _am.MoveToEnd(key);
+            return true;
+        }
+        if (_a1in.Contains(key)) return true;
+        if (_a1out.Contains(key))
+        {
+            _a1out.Erase(key);
+            if (_a1in.Count + _am.Count >= _capacity) EvictOne();
+            _am.Add(key);
+            return false;
+        }
+        // 完全な新規ページ
+        if (_a1in.Count + _am.Count >= _capacity) EvictOne();
+        _a1in.Add(key);
+        if (_a1in.Count > _kin)
+        {
+            _a1out.Add(_a1in.PopFront());
+            if (_a1out.Count > _kout) _a1out.PopFront();
+        }
+        return false;
+    }
+}
+```

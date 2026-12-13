@@ -174,3 +174,306 @@ class LinearProbingTable {
   }
 }
 ```
+
+```cpp
+#include <optional>
+#include <utility>
+#include <vector>
+
+// 線形探査法のハッシュ表。キーはint、値は任意の型
+template <typename V>
+class LinearProbingTable {
+public:
+    explicit LinearProbingTable(int capacity = 16)
+        : capacity_(capacity), slots_(capacity), keys_(capacity) {}
+
+    void insert(int key, const V& value) {
+        if (static_cast<double>(size_) / capacity_ > 0.7) resize();
+        int idx = hash(key);
+        int firstDeleted = -1;
+        while (slots_[idx].state != State::Empty) {
+            if (slots_[idx].state == State::Deleted && firstDeleted == -1) {
+                firstDeleted = idx;
+            } else if (slots_[idx].state != State::Deleted && keys_[idx] == key) {
+                slots_[idx].value = value;  // 既存キーは上書き
+                return;
+            }
+            idx = (idx + 1) % capacity_;
+        }
+        int target = firstDeleted != -1 ? firstDeleted : idx;
+        keys_[target] = key;
+        slots_[target] = {State::Occupied, value};
+        ++size_;
+    }
+
+    std::optional<V> search(int key) const {
+        int idx = hash(key);
+        int start = idx;
+        while (slots_[idx].state != State::Empty) {
+            if (slots_[idx].state != State::Deleted && keys_[idx] == key)
+                return slots_[idx].value;
+            idx = (idx + 1) % capacity_;
+            if (idx == start) break;
+        }
+        return std::nullopt;
+    }
+
+    bool erase(int key) {
+        int idx = hash(key);
+        int start = idx;
+        while (slots_[idx].state != State::Empty) {
+            if (slots_[idx].state != State::Deleted && keys_[idx] == key) {
+                slots_[idx].state = State::Deleted;  // 墓標を残す
+                --size_;
+                return true;
+            }
+            idx = (idx + 1) % capacity_;
+            if (idx == start) break;
+        }
+        return false;
+    }
+
+    int size() const { return size_; }
+
+private:
+    enum class State { Empty, Occupied, Deleted };
+    struct Slot {
+        State state = State::Empty;
+        V value{};
+    };
+
+    int hash(int key) const {
+        int h = key % capacity_;
+        return h < 0 ? h + capacity_ : h;
+    }
+
+    void resize() {
+        auto oldSlots = std::move(slots_);
+        auto oldKeys = std::move(keys_);
+        int oldCapacity = capacity_;
+        capacity_ *= 2;
+        slots_.assign(capacity_, Slot{});
+        keys_.assign(capacity_, 0);
+        size_ = 0;
+        for (int i = 0; i < oldCapacity; ++i) {
+            if (oldSlots[i].state == State::Occupied)
+                insert(oldKeys[i], oldSlots[i].value);
+        }
+    }
+
+    int capacity_;
+    int size_ = 0;
+    std::vector<Slot> slots_;
+    std::vector<int> keys_;
+};
+```
+
+```rust
+// 線形探査法のハッシュ表。キーはi64、値は任意の型
+#[derive(Clone)]
+enum Slot<V> {
+    Empty,
+    Occupied(V),
+    Deleted, // 墓標
+}
+
+pub struct LinearProbingTable<V> {
+    capacity: usize,
+    size: usize,
+    slots: Vec<Slot<V>>,
+    keys: Vec<i64>,
+}
+
+impl<V: Clone> LinearProbingTable<V> {
+    pub fn new(capacity: usize) -> Self {
+        LinearProbingTable {
+            capacity,
+            size: 0,
+            slots: vec![Slot::Empty; capacity],
+            keys: vec![0; capacity],
+        }
+    }
+
+    fn hash(&self, key: i64) -> usize {
+        key.rem_euclid(self.capacity as i64) as usize
+    }
+
+    fn resize(&mut self) {
+        let old_slots = std::mem::replace(&mut self.slots, Vec::new());
+        let old_keys = std::mem::take(&mut self.keys);
+        self.capacity *= 2;
+        self.slots = vec![Slot::Empty; self.capacity];
+        self.keys = vec![0; self.capacity];
+        self.size = 0;
+        for (i, slot) in old_slots.into_iter().enumerate() {
+            if let Slot::Occupied(value) = slot {
+                self.insert(old_keys[i], value);
+            }
+        }
+    }
+
+    pub fn insert(&mut self, key: i64, value: V) {
+        if self.size as f64 / self.capacity as f64 > 0.7 {
+            self.resize();
+        }
+        let mut idx = self.hash(key);
+        let mut first_deleted: Option<usize> = None;
+        while !matches!(self.slots[idx], Slot::Empty) {
+            match self.slots[idx] {
+                Slot::Deleted if first_deleted.is_none() => first_deleted = Some(idx),
+                Slot::Occupied(_) if self.keys[idx] == key => {
+                    self.slots[idx] = Slot::Occupied(value); // 既存キーは上書き
+                    return;
+                }
+                _ => {}
+            }
+            idx = (idx + 1) % self.capacity;
+        }
+        let target = first_deleted.unwrap_or(idx);
+        self.keys[target] = key;
+        self.slots[target] = Slot::Occupied(value);
+        self.size += 1;
+    }
+
+    pub fn search(&self, key: i64) -> Option<V> {
+        let mut idx = self.hash(key);
+        let start = idx;
+        while !matches!(self.slots[idx], Slot::Empty) {
+            if let Slot::Occupied(value) = &self.slots[idx] {
+                if self.keys[idx] == key {
+                    return Some(value.clone());
+                }
+            }
+            idx = (idx + 1) % self.capacity;
+            if idx == start {
+                break;
+            }
+        }
+        None
+    }
+
+    pub fn delete(&mut self, key: i64) -> bool {
+        let mut idx = self.hash(key);
+        let start = idx;
+        while !matches!(self.slots[idx], Slot::Empty) {
+            if matches!(self.slots[idx], Slot::Occupied(_)) && self.keys[idx] == key {
+                self.slots[idx] = Slot::Deleted; // 墓標を残す
+                self.size -= 1;
+                return true;
+            }
+            idx = (idx + 1) % self.capacity;
+            if idx == start {
+                break;
+            }
+        }
+        false
+    }
+
+    pub fn size(&self) -> usize {
+        self.size
+    }
+}
+```
+
+```csharp
+// 線形探査法のハッシュ表。キーはint、値は任意の型
+class LinearProbingTable<V>
+{
+    private enum State { Empty, Occupied, Deleted }
+
+    private int _capacity;
+    private State[] _states;
+    private int[] _keys;
+    private V?[] _values;
+
+    public int Size { get; private set; }
+
+    public LinearProbingTable(int capacity = 16)
+    {
+        _capacity = capacity;
+        _states = new State[capacity];
+        _keys = new int[capacity];
+        _values = new V?[capacity];
+    }
+
+    private int Hash(int key)
+    {
+        int h = key % _capacity;
+        return h < 0 ? h + _capacity : h;
+    }
+
+    private void Resize()
+    {
+        var oldStates = _states;
+        var oldKeys = _keys;
+        var oldValues = _values;
+        _capacity *= 2;
+        _states = new State[_capacity];
+        _keys = new int[_capacity];
+        _values = new V?[_capacity];
+        Size = 0;
+        for (int i = 0; i < oldStates.Length; i++)
+        {
+            if (oldStates[i] == State.Occupied)
+                Insert(oldKeys[i], oldValues[i]!);
+        }
+    }
+
+    public void Insert(int key, V value)
+    {
+        if ((double)Size / _capacity > 0.7) Resize();
+        int idx = Hash(key);
+        int firstDeleted = -1;
+        while (_states[idx] != State.Empty)
+        {
+            if (_states[idx] == State.Deleted && firstDeleted == -1)
+            {
+                firstDeleted = idx;
+            }
+            else if (_states[idx] != State.Deleted && _keys[idx] == key)
+            {
+                _values[idx] = value; // 既存キーは上書き
+                return;
+            }
+            idx = (idx + 1) % _capacity;
+        }
+        int target = firstDeleted != -1 ? firstDeleted : idx;
+        _keys[target] = key;
+        _values[target] = value;
+        _states[target] = State.Occupied;
+        Size++;
+    }
+
+    public V? Search(int key)
+    {
+        int idx = Hash(key);
+        int start = idx;
+        while (_states[idx] != State.Empty)
+        {
+            if (_states[idx] != State.Deleted && _keys[idx] == key)
+                return _values[idx];
+            idx = (idx + 1) % _capacity;
+            if (idx == start) break;
+        }
+        return default;
+    }
+
+    public bool Delete(int key)
+    {
+        int idx = Hash(key);
+        int start = idx;
+        while (_states[idx] != State.Empty)
+        {
+            if (_states[idx] != State.Deleted && _keys[idx] == key)
+            {
+                _states[idx] = State.Deleted; // 墓標を残す
+                Size--;
+                return true;
+            }
+            idx = (idx + 1) % _capacity;
+            if (idx == start) break;
+        }
+        return false;
+    }
+}
+```

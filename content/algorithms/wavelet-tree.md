@@ -161,3 +161,225 @@ function waveletAccess(node: WaveletTreeNode, pos: number): number {
   }
 }
 ```
+
+```cpp
+#include <memory>
+#include <vector>
+
+struct WaveletTreeNode {
+    // このノードの区間で「後半アルファベットに属するか」を表すビット列
+    std::vector<bool> bits;
+    int lo;
+    int hi;
+    std::shared_ptr<WaveletTreeNode> left;
+    std::shared_ptr<WaveletTreeNode> right;
+
+    WaveletTreeNode(std::vector<bool> bits_, int lo_, int hi_,
+                    std::shared_ptr<WaveletTreeNode> left_ = nullptr,
+                    std::shared_ptr<WaveletTreeNode> right_ = nullptr)
+        : bits(bits_), lo(lo_), hi(hi_), left(left_), right(right_) {}
+};
+
+std::shared_ptr<WaveletTreeNode> buildWaveletTree(const std::vector<int>& seq,
+                                                  int lo, int hi) {
+    if (seq.empty()) return nullptr;
+    if (lo == hi) {
+        return std::make_shared<WaveletTreeNode>(std::vector<bool>{}, lo, hi);
+    }
+    int mid = lo + (hi - lo) / 2;
+    std::vector<bool> bits;
+    std::vector<int> leftSeq, rightSeq;
+    for (int x : seq) {
+        bits.push_back(x > mid);
+        (x <= mid ? leftSeq : rightSeq).push_back(x);
+    }
+    auto left = buildWaveletTree(leftSeq, lo, mid);
+    auto right = buildWaveletTree(rightSeq, mid + 1, hi);
+    return std::make_shared<WaveletTreeNode>(bits, lo, hi, left, right);
+}
+
+// bits[0:pos)の中でvalueと一致する個数(線形走査。実用実装ではO(1)に前計算する)
+int rankBits(const std::vector<bool>& bits, int pos, bool value) {
+    int count = 0;
+    for (int i = 0; i < pos; i++) {
+        if (bits[i] == value) count += 1;
+    }
+    return count;
+}
+
+// 区間[0, pos)の中で文字cが出現する回数
+int waveletRank(const std::shared_ptr<WaveletTreeNode>& node, int c, int pos) {
+    if (!node || pos <= 0) return 0;
+    if (node->lo == node->hi) return pos;
+    int mid = node->lo + (node->hi - node->lo) / 2;
+    if (c <= mid) {
+        int zeros = rankBits(node->bits, pos, false);
+        return waveletRank(node->left, c, zeros);
+    }
+    int ones = rankBits(node->bits, pos, true);
+    return waveletRank(node->right, c, ones);
+}
+
+// 位置posの文字を返す
+int waveletAccess(const std::shared_ptr<WaveletTreeNode>& node, int pos) {
+    if (node->lo == node->hi) return node->lo;
+    if (!node->bits[pos]) {
+        int zeros = rankBits(node->bits, pos, false);
+        return waveletAccess(node->left, zeros);
+    }
+    int ones = rankBits(node->bits, pos, true);
+    return waveletAccess(node->right, ones);
+}
+```
+
+```rust
+struct WaveletTreeNode {
+    // このノードの区間で「後半アルファベットに属するか」を表すビット列
+    bits: Vec<bool>,
+    lo: i64,
+    hi: i64,
+    left: Option<Box<WaveletTreeNode>>,
+    right: Option<Box<WaveletTreeNode>>,
+}
+
+fn build_wavelet_tree(seq: &[i64], lo: i64, hi: i64) -> Option<Box<WaveletTreeNode>> {
+    if seq.is_empty() {
+        return None;
+    }
+    if lo == hi {
+        return Some(Box::new(WaveletTreeNode {
+            bits: Vec::new(),
+            lo,
+            hi,
+            left: None,
+            right: None,
+        }));
+    }
+    let mid = lo + (hi - lo) / 2;
+    let bits: Vec<bool> = seq.iter().map(|&x| x > mid).collect();
+    let left_seq: Vec<i64> = seq.iter().copied().filter(|&x| x <= mid).collect();
+    let right_seq: Vec<i64> = seq.iter().copied().filter(|&x| x > mid).collect();
+    Some(Box::new(WaveletTreeNode {
+        bits,
+        lo,
+        hi,
+        left: build_wavelet_tree(&left_seq, lo, mid),
+        right: build_wavelet_tree(&right_seq, mid + 1, hi),
+    }))
+}
+
+// bits[0:pos)の中でvalueと一致する個数(線形走査。実用実装ではO(1)に前計算する)
+fn rank_bits(bits: &[bool], pos: usize, value: bool) -> usize {
+    bits[..pos].iter().filter(|&&b| b == value).count()
+}
+
+// 区間[0, pos)の中で文字cが出現する回数
+fn wavelet_rank(node: Option<&WaveletTreeNode>, c: i64, pos: usize) -> usize {
+    let node = match node {
+        Some(node) if pos > 0 => node,
+        _ => return 0,
+    };
+    if node.lo == node.hi {
+        return pos;
+    }
+    let mid = node.lo + (node.hi - node.lo) / 2;
+    if c <= mid {
+        let zeros = rank_bits(&node.bits, pos, false);
+        wavelet_rank(node.left.as_deref(), c, zeros)
+    } else {
+        let ones = rank_bits(&node.bits, pos, true);
+        wavelet_rank(node.right.as_deref(), c, ones)
+    }
+}
+
+// 位置posの文字を返す
+fn wavelet_access(node: &WaveletTreeNode, pos: usize) -> i64 {
+    if node.lo == node.hi {
+        return node.lo;
+    }
+    if !node.bits[pos] {
+        let zeros = rank_bits(&node.bits, pos, false);
+        wavelet_access(node.left.as_ref().unwrap(), zeros)
+    } else {
+        let ones = rank_bits(&node.bits, pos, true);
+        wavelet_access(node.right.as_ref().unwrap(), ones)
+    }
+}
+```
+
+```csharp
+using System.Collections.Generic;
+using System.Linq;
+
+class WaveletTreeNode
+{
+    // このノードの区間で「後半アルファベットに属するか」を表すビット列
+    public List<bool> Bits;
+    public int Lo;
+    public int Hi;
+    public WaveletTreeNode? Left;
+    public WaveletTreeNode? Right;
+
+    public WaveletTreeNode(List<bool> bits, int lo, int hi,
+        WaveletTreeNode? left = null, WaveletTreeNode? right = null)
+    {
+        Bits = bits;
+        Lo = lo;
+        Hi = hi;
+        Left = left;
+        Right = right;
+    }
+}
+
+static WaveletTreeNode? BuildWaveletTree(List<int> seq, int lo, int hi)
+{
+    if (seq.Count == 0) return null;
+    if (lo == hi) return new WaveletTreeNode(new List<bool>(), lo, hi);
+    int mid = lo + (hi - lo) / 2;
+    var bits = seq.Select(x => x > mid).ToList();
+    var leftSeq = seq.Where(x => x <= mid).ToList();
+    var rightSeq = seq.Where(x => x > mid).ToList();
+    var left = BuildWaveletTree(leftSeq, lo, mid);
+    var right = BuildWaveletTree(rightSeq, mid + 1, hi);
+    return new WaveletTreeNode(bits, lo, hi, left, right);
+}
+
+// bits[0:pos)の中でvalueと一致する個数(線形走査。実用実装ではO(1)に前計算する)
+static int RankBits(List<bool> bits, int pos, bool value)
+{
+    int count = 0;
+    for (int i = 0; i < pos; i++)
+    {
+        if (bits[i] == value) count += 1;
+    }
+    return count;
+}
+
+// 区間[0, pos)の中で文字cが出現する回数
+static int WaveletRank(WaveletTreeNode? node, int c, int pos)
+{
+    if (node == null || pos <= 0) return 0;
+    if (node.Lo == node.Hi) return pos;
+    int mid = node.Lo + (node.Hi - node.Lo) / 2;
+    if (c <= mid)
+    {
+        int zeros = RankBits(node.Bits, pos, false);
+        return WaveletRank(node.Left, c, zeros);
+    }
+    int ones = RankBits(node.Bits, pos, true);
+    return WaveletRank(node.Right, c, ones);
+}
+
+// 位置posの文字を返す
+static int WaveletAccess(WaveletTreeNode node, int pos)
+{
+    if (node.Lo == node.Hi) return node.Lo;
+    if (!node.Bits[pos])
+    {
+        int zeros = RankBits(node.Bits, pos, false);
+        return WaveletAccess(node.Left!, zeros);
+    }
+    int ones = RankBits(node.Bits, pos, true);
+    return WaveletAccess(node.Right!, ones);
+}
+```

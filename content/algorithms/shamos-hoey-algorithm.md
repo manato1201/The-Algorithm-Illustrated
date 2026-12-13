@@ -185,3 +185,250 @@ function hasAnyIntersection(rawSegments: Segment[]): boolean {
   return false;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <utility>
+#include <vector>
+
+using Point = std::pair<double, double>;
+using Segment = std::pair<Point, Point>;
+
+int orientation(const Point& p, const Point& q, const Point& r) {
+    double val = (q.first - p.first) * (r.second - p.second) -
+                 (q.second - p.second) * (r.first - p.first);
+    if (std::abs(val) < 1e-12) return 0;
+    return val > 0 ? 1 : -1;
+}
+
+bool onSegment(const Point& p, const Point& q, const Point& r) {
+    return std::min(p.first, r.first) - 1e-9 <= q.first &&
+           q.first <= std::max(p.first, r.first) + 1e-9 &&
+           std::min(p.second, r.second) - 1e-9 <= q.second &&
+           q.second <= std::max(p.second, r.second) + 1e-9;
+}
+
+bool segmentsIntersect(const Segment& seg1, const Segment& seg2) {
+    auto [p1, q1] = seg1;
+    auto [p2, q2] = seg2;
+    int o1 = orientation(p1, q1, p2), o2 = orientation(p1, q1, q2);
+    int o3 = orientation(p2, q2, p1), o4 = orientation(p2, q2, q1);
+    if (o1 != o2 && o3 != o4) return true;
+    if (o1 == 0 && onSegment(p1, p2, q1)) return true;
+    if (o2 == 0 && onSegment(p1, q2, q1)) return true;
+    if (o3 == 0 && onSegment(p2, p1, q2)) return true;
+    if (o4 == 0 && onSegment(p2, q1, q2)) return true;
+    return false;
+}
+
+double yAt(const Segment& seg, double x) {
+    auto [x1, y1] = seg.first;
+    auto [x2, y2] = seg.second;
+    if (x2 == x1) return y1;
+    double t = (x - x1) / (x2 - x1);
+    return y1 + t * (y2 - y1);
+}
+
+// Shamos-Hoey: 交差が1組でも見つかった時点で即座にtrueを返し、
+// 全て確認してもなければfalseを返す(交点そのものは求めない)
+bool hasAnyIntersection(const std::vector<Segment>& segments) {
+    std::vector<Segment> segs;
+    for (auto [p, q] : segments) segs.push_back(p.first <= q.first ? Segment{p, q} : Segment{q, p});
+
+    struct Event { double x; int type; int idx; };  // type 0=左端、1=右端
+    std::vector<Event> events;
+    for (int i = 0; i < static_cast<int>(segs.size()); i++) {
+        events.push_back({segs[i].first.first, 0, i});
+        events.push_back({segs[i].second.first, 1, i});
+    }
+    std::sort(events.begin(), events.end(), [](const Event& a, const Event& b) {
+        return a.x != b.x ? a.x < b.x : a.type < b.type;
+    });
+
+    std::vector<int> active;  // 走査線と交わる線分をy順に保持
+    for (auto [x, type, idx] : events) {
+        if (type == 0) {
+            double target = yAt(segs[idx], x);
+            std::vector<double> ys;
+            for (int a : active) ys.push_back(yAt(segs[a], x));
+            int pos = std::lower_bound(ys.begin(), ys.end(), target) - ys.begin();
+            if (pos > 0 && segmentsIntersect(segs[idx], segs[active[pos - 1]])) return true;
+            if (pos < static_cast<int>(active.size()) &&
+                segmentsIntersect(segs[idx], segs[active[pos]])) return true;
+            active.insert(active.begin() + pos, idx);
+        } else {
+            int pos = std::find(active.begin(), active.end(), idx) - active.begin();
+            if (pos > 0 && pos + 1 < static_cast<int>(active.size()) &&
+                segmentsIntersect(segs[active[pos - 1]], segs[active[pos + 1]])) return true;
+            active.erase(active.begin() + pos);
+        }
+    }
+    return false;
+}
+```
+
+```rust
+type Point = (f64, f64);
+type Segment = (Point, Point);
+
+fn orientation(p: Point, q: Point, r: Point) -> i32 {
+    let val = (q.0 - p.0) * (r.1 - p.1) - (q.1 - p.1) * (r.0 - p.0);
+    if val.abs() < 1e-12 {
+        0
+    } else if val > 0.0 {
+        1
+    } else {
+        -1
+    }
+}
+
+fn on_segment(p: Point, q: Point, r: Point) -> bool {
+    p.0.min(r.0) - 1e-9 <= q.0
+        && q.0 <= p.0.max(r.0) + 1e-9
+        && p.1.min(r.1) - 1e-9 <= q.1
+        && q.1 <= p.1.max(r.1) + 1e-9
+}
+
+fn segments_intersect(seg1: Segment, seg2: Segment) -> bool {
+    let (p1, q1) = seg1;
+    let (p2, q2) = seg2;
+    let (o1, o2) = (orientation(p1, q1, p2), orientation(p1, q1, q2));
+    let (o3, o4) = (orientation(p2, q2, p1), orientation(p2, q2, q1));
+    if o1 != o2 && o3 != o4 {
+        return true;
+    }
+    (o1 == 0 && on_segment(p1, p2, q1))
+        || (o2 == 0 && on_segment(p1, q2, q1))
+        || (o3 == 0 && on_segment(p2, p1, q2))
+        || (o4 == 0 && on_segment(p2, q1, q2))
+}
+
+fn y_at(seg: Segment, x: f64) -> f64 {
+    let ((x1, y1), (x2, y2)) = seg;
+    if x2 == x1 {
+        return y1;
+    }
+    y1 + (x - x1) / (x2 - x1) * (y2 - y1)
+}
+
+// Shamos-Hoey: 交差が1組でも見つかった時点で即座にtrueを返し、
+// 全て確認してもなければfalseを返す(交点そのものは求めない)
+fn has_any_intersection(segments: &[Segment]) -> bool {
+    let segs: Vec<Segment> = segments
+        .iter()
+        .map(|&(p, q)| if p.0 <= q.0 { (p, q) } else { (q, p) })
+        .collect();
+    // イベント: (x座標, 種別 0=左端/1=右端, 線分番号)
+    let mut events: Vec<(f64, i32, usize)> = Vec::new();
+    for (i, seg) in segs.iter().enumerate() {
+        events.push((seg.0 .0, 0, i));
+        events.push((seg.1 .0, 1, i));
+    }
+    events.sort_by(|a, b| a.0.partial_cmp(&b.0).unwrap().then(a.1.cmp(&b.1)));
+
+    let mut active: Vec<usize> = Vec::new(); // 走査線と交わる線分をy順に保持
+    for (x, etype, idx) in events {
+        if etype == 0 {
+            let target = y_at(segs[idx], x);
+            let ys: Vec<f64> = active.iter().map(|&a| y_at(segs[a], x)).collect();
+            let pos = ys.partition_point(|&y| y < target);
+            if pos > 0 && segments_intersect(segs[idx], segs[active[pos - 1]]) {
+                return true;
+            }
+            if pos < active.len() && segments_intersect(segs[idx], segs[active[pos]]) {
+                return true;
+            }
+            active.insert(pos, idx);
+        } else {
+            let pos = active.iter().position(|&a| a == idx).unwrap();
+            if pos > 0
+                && pos + 1 < active.len()
+                && segments_intersect(segs[active[pos - 1]], segs[active[pos + 1]])
+            {
+                return true;
+            }
+            active.remove(pos);
+        }
+    }
+    false
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+using Point = (double X, double Y);
+using Segment = ((double X, double Y) P, (double X, double Y) Q);
+
+static int Orientation(Point p, Point q, Point r)
+{
+    double val = (q.X - p.X) * (r.Y - p.Y) - (q.Y - p.Y) * (r.X - p.X);
+    if (Math.Abs(val) < 1e-12) return 0;
+    return val > 0 ? 1 : -1;
+}
+
+static bool OnSegment(Point p, Point q, Point r) =>
+    Math.Min(p.X, r.X) - 1e-9 <= q.X && q.X <= Math.Max(p.X, r.X) + 1e-9 &&
+    Math.Min(p.Y, r.Y) - 1e-9 <= q.Y && q.Y <= Math.Max(p.Y, r.Y) + 1e-9;
+
+static bool SegmentsIntersect(Segment seg1, Segment seg2)
+{
+    var (p1, q1) = seg1;
+    var (p2, q2) = seg2;
+    int o1 = Orientation(p1, q1, p2), o2 = Orientation(p1, q1, q2);
+    int o3 = Orientation(p2, q2, p1), o4 = Orientation(p2, q2, q1);
+    if (o1 != o2 && o3 != o4) return true;
+    if (o1 == 0 && OnSegment(p1, p2, q1)) return true;
+    if (o2 == 0 && OnSegment(p1, q2, q1)) return true;
+    if (o3 == 0 && OnSegment(p2, p1, q2)) return true;
+    if (o4 == 0 && OnSegment(p2, q1, q2)) return true;
+    return false;
+}
+
+static double YAt(Segment seg, double x)
+{
+    var ((x1, y1), (x2, y2)) = seg;
+    if (x2 == x1) return y1;
+    return y1 + (x - x1) / (x2 - x1) * (y2 - y1);
+}
+
+// Shamos-Hoey: 交差が1組でも見つかった時点で即座にtrueを返し、
+// 全て確認してもなければfalseを返す(交点そのものは求めない)
+static bool HasAnyIntersection(List<Segment> segments)
+{
+    var segs = new List<Segment>();
+    foreach (var (p, q) in segments) segs.Add(p.X <= q.X ? (p, q) : (q, p));
+
+    var events = new List<(double X, int Type, int Idx)>();  // Type 0=左端、1=右端
+    for (int i = 0; i < segs.Count; i++)
+    {
+        events.Add((segs[i].P.X, 0, i));
+        events.Add((segs[i].Q.X, 1, i));
+    }
+    events.Sort((a, b) => a.X != b.X ? a.X.CompareTo(b.X) : a.Type.CompareTo(b.Type));
+
+    var active = new List<int>();  // 走査線と交わる線分をy順に保持
+    foreach (var (x, type, idx) in events)
+    {
+        if (type == 0)
+        {
+            double target = YAt(segs[idx], x);
+            int pos = 0;
+            while (pos < active.Count && YAt(segs[active[pos]], x) < target) pos++;
+            if (pos > 0 && SegmentsIntersect(segs[idx], segs[active[pos - 1]])) return true;
+            if (pos < active.Count && SegmentsIntersect(segs[idx], segs[active[pos]])) return true;
+            active.Insert(pos, idx);
+        }
+        else
+        {
+            int pos = active.IndexOf(idx);
+            if (pos > 0 && pos < active.Count - 1 &&
+                SegmentsIntersect(segs[active[pos - 1]], segs[active[pos + 1]])) return true;
+            active.RemoveAt(pos);
+        }
+    }
+    return false;
+}
+```

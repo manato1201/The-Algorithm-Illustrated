@@ -108,3 +108,129 @@ function monotoneChain(pointsIn: Point[]): Point[] {
   return [...lower.slice(0, -1), ...upper.slice(0, -1)];
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <utility>
+#include <vector>
+
+using Point = std::pair<double, double>;
+
+double cross(const Point& o, const Point& a, const Point& b) {
+    return (a.first - o.first) * (b.second - o.second)
+         - (a.second - o.second) * (b.first - o.first);
+}
+
+std::vector<Point> monotone_chain(std::vector<Point> points) {
+    std::sort(points.begin(), points.end());
+    points.erase(std::unique(points.begin(), points.end()), points.end());
+    if (points.size() < 3) return points;
+
+    // 下側の鎖: 先頭から順に走査
+    std::vector<Point> lower;
+    for (const auto& p : points) {
+        while (lower.size() >= 2 &&
+               cross(lower[lower.size() - 2], lower.back(), p) <= 0)
+            lower.pop_back();
+        lower.push_back(p);
+    }
+
+    // 上側の鎖: 末尾から逆順に走査
+    std::vector<Point> upper;
+    for (auto it = points.rbegin(); it != points.rend(); ++it) {
+        while (upper.size() >= 2 &&
+               cross(upper[upper.size() - 2], upper.back(), *it) <= 0)
+            upper.pop_back();
+        upper.push_back(*it);
+    }
+
+    // 両端の重複点(各鎖の始点・終点)を除いて連結する
+    lower.pop_back();
+    upper.pop_back();
+    lower.insert(lower.end(), upper.begin(), upper.end());
+    return lower;
+}
+```
+
+```rust
+type Point = (f64, f64);
+
+fn cross(o: Point, a: Point, b: Point) -> f64 {
+    (a.0 - o.0) * (b.1 - o.1) - (a.1 - o.1) * (b.0 - o.0)
+}
+
+fn monotone_chain(points: &[Point]) -> Vec<Point> {
+    let mut pts: Vec<Point> = points.to_vec();
+    pts.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    pts.dedup();
+    if pts.len() < 3 {
+        return pts;
+    }
+
+    // 下側の鎖: 先頭から順に走査
+    let mut lower: Vec<Point> = Vec::new();
+    for &p in &pts {
+        while lower.len() >= 2
+            && cross(lower[lower.len() - 2], lower[lower.len() - 1], p) <= 0.0
+        {
+            lower.pop();
+        }
+        lower.push(p);
+    }
+
+    // 上側の鎖: 末尾から逆順に走査
+    let mut upper: Vec<Point> = Vec::new();
+    for &p in pts.iter().rev() {
+        while upper.len() >= 2
+            && cross(upper[upper.len() - 2], upper[upper.len() - 1], p) <= 0.0
+        {
+            upper.pop();
+        }
+        upper.push(p);
+    }
+
+    // 両端の重複点(各鎖の始点・終点)を除いて連結する
+    lower.pop();
+    upper.pop();
+    lower.extend(upper);
+    lower
+}
+```
+
+```csharp
+using System.Collections.Generic;
+using System.Linq;
+
+using Point = (double X, double Y);
+
+static double Cross(Point o, Point a, Point b) =>
+    (a.X - o.X) * (b.Y - o.Y) - (a.Y - o.Y) * (b.X - o.X);
+
+static List<Point> MonotoneChain(List<Point> points)
+{
+    var pts = points.Distinct().OrderBy(p => p.X).ThenBy(p => p.Y).ToList();
+    if (pts.Count < 3) return pts;
+
+    // 下側の鎖: 先頭から順に走査
+    var lower = new List<Point>();
+    foreach (var p in pts)
+    {
+        while (lower.Count >= 2 && Cross(lower[^2], lower[^1], p) <= 0)
+            lower.RemoveAt(lower.Count - 1);
+        lower.Add(p);
+    }
+
+    // 上側の鎖: 末尾から逆順に走査
+    var upper = new List<Point>();
+    for (int i = pts.Count - 1; i >= 0; i--)
+    {
+        var p = pts[i];
+        while (upper.Count >= 2 && Cross(upper[^2], upper[^1], p) <= 0)
+            upper.RemoveAt(upper.Count - 1);
+        upper.Add(p);
+    }
+
+    // 両端の重複点(各鎖の始点・終点)を除いて連結する
+    return lower.Take(lower.Count - 1).Concat(upper.Take(upper.Count - 1)).ToList();
+}
+```

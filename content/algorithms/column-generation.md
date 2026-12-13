@@ -186,3 +186,291 @@ function columnGeneration(problem: CuttingStockProblem, maxIterations = 50): num
   return patterns;
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <limits>
+#include <optional>
+#include <utility>
+#include <vector>
+
+struct CuttingStockProblem {
+    double roll_length;
+    std::vector<double> piece_lengths;
+    std::vector<int> demands;
+};
+
+// 制限マスター問題(RMP)を簡易的に解き、各パターンの使用量と双対価格を返す。
+// 実務ではシンプレックス法を使うが、ここでは説明のため貪欲な割当てで代用する
+std::pair<std::vector<double>, std::vector<double>> solve_lp_relaxation(
+    const CuttingStockProblem& problem,
+    const std::vector<std::vector<int>>& patterns) {
+    int n = (int)problem.piece_lengths.size();
+    std::vector<double> usage(patterns.size(), 0.0);
+    std::vector<double> remaining(problem.demands.begin(), problem.demands.end());
+    for (size_t i = 0; i < patterns.size(); i++) {
+        double needed = -std::numeric_limits<double>::infinity();
+        for (int j = 0; j < n; j++)
+            if (patterns[i][j] > 0)
+                needed = std::max(needed, remaining[j] / patterns[i][j]);
+        if (needed == -std::numeric_limits<double>::infinity()) needed = 0.0;
+        usage[i] = needed;
+        for (int j = 0; j < n; j++) remaining[j] -= usage[i] * patterns[i][j];
+    }
+    // 双対価格は「各部品1本を追加で満たすことの限界コスト」の近似として1.0で初期化する
+    std::vector<double> duals(n, 1.0);
+    return {usage, duals};
+}
+
+// 双対価格のもとで最も価値の高い切断パターンをナップサック問題として求める
+// (被約費用が負なら採用)
+std::optional<std::vector<int>> pricing_problem(
+    const CuttingStockProblem& problem, const std::vector<double>& duals) {
+    int n = (int)problem.piece_lengths.size();
+    int capacity = (int)problem.roll_length;
+    std::vector<int> weights(n);
+    for (int j = 0; j < n; j++) weights[j] = (int)problem.piece_lengths[j];
+
+    // 個数制限なしナップサック(各部品は原反が許す限り何個でも使える)
+    std::vector<double> dp(capacity + 1, 0.0);
+    std::vector<std::vector<int>> choice(capacity + 1, std::vector<int>(n, 0));
+    for (int cap = 1; cap <= capacity; cap++) {
+        dp[cap] = dp[cap - 1];
+        choice[cap] = choice[cap - 1];
+        for (int j = 0; j < n; j++) {
+            if (weights[j] <= cap) {
+                double candidate = dp[cap - weights[j]] + duals[j];
+                if (candidate > dp[cap]) {
+                    dp[cap] = candidate;
+                    choice[cap] = choice[cap - weights[j]];
+                    choice[cap][j] += 1;
+                }
+            }
+        }
+    }
+    double reduced_cost = 1.0 - dp[capacity];  // 原反1本のコストからパターンの価値を引く
+    if (reduced_cost < -1e-9) return choice[capacity];
+    return std::nullopt;  // 改善に寄与する列が見つからなければ終了
+}
+
+std::vector<std::vector<int>> column_generation(
+    const CuttingStockProblem& problem, int max_iterations = 50) {
+    int n = (int)problem.piece_lengths.size();
+    // 初期パターン集合: 各部品だけを切り出す自明なパターンで開始する
+    std::vector<std::vector<int>> patterns;
+    for (int j = 0; j < n; j++) {
+        std::vector<int> pattern(n, 0);
+        pattern[j] = (int)(problem.roll_length / problem.piece_lengths[j]);
+        patterns.push_back(pattern);
+    }
+    for (int iter = 0; iter < max_iterations; iter++) {
+        auto [usage, duals] = solve_lp_relaxation(problem, patterns);
+        auto new_pattern = pricing_problem(problem, duals);
+        if (!new_pattern) break;
+        patterns.push_back(*new_pattern);
+    }
+    return patterns;
+}
+```
+
+```rust
+struct CuttingStockProblem {
+    roll_length: f64,
+    piece_lengths: Vec<f64>,
+    demands: Vec<i32>,
+}
+
+// 制限マスター問題(RMP)を簡易的に解き、各パターンの使用量と双対価格を返す。
+// 実務ではシンプレックス法を使うが、ここでは説明のため貪欲な割当てで代用する
+fn solve_lp_relaxation(
+    problem: &CuttingStockProblem,
+    patterns: &[Vec<i32>],
+) -> (Vec<f64>, Vec<f64>) {
+    let n = problem.piece_lengths.len();
+    let mut usage = vec![0.0; patterns.len()];
+    let mut remaining: Vec<f64> = problem.demands.iter().map(|&d| d as f64).collect();
+    for (i, pattern) in patterns.iter().enumerate() {
+        let mut needed = f64::NEG_INFINITY;
+        for j in 0..n {
+            if pattern[j] > 0 {
+                needed = needed.max(remaining[j] / pattern[j] as f64);
+            }
+        }
+        if needed == f64::NEG_INFINITY {
+            needed = 0.0;
+        }
+        usage[i] = needed;
+        for j in 0..n {
+            remaining[j] -= usage[i] * pattern[j] as f64;
+        }
+    }
+    // 双対価格は「各部品1本を追加で満たすことの限界コスト」の近似として1.0で初期化する
+    let duals = vec![1.0; n];
+    (usage, duals)
+}
+
+// 双対価格のもとで最も価値の高い切断パターンをナップサック問題として求める
+// (被約費用が負なら採用)
+fn pricing_problem(problem: &CuttingStockProblem, duals: &[f64]) -> Option<Vec<i32>> {
+    let n = problem.piece_lengths.len();
+    let capacity = problem.roll_length as i32;
+    let weights: Vec<i32> = problem.piece_lengths.iter().map(|&l| l as i32).collect();
+
+    // 個数制限なしナップサック(各部品は原反が許す限り何個でも使える)
+    let mut dp = vec![0.0; (capacity + 1) as usize];
+    let mut choice = vec![vec![0i32; n]; (capacity + 1) as usize];
+    for cap in 1..=capacity {
+        let cap = cap as usize;
+        dp[cap] = dp[cap - 1];
+        choice[cap] = choice[cap - 1].clone();
+        for j in 0..n {
+            if weights[j] as usize <= cap {
+                let prev = cap - weights[j] as usize;
+                let candidate = dp[prev] + duals[j];
+                if candidate > dp[cap] {
+                    dp[cap] = candidate;
+                    choice[cap] = choice[prev].clone();
+                    choice[cap][j] += 1;
+                }
+            }
+        }
+    }
+    let reduced_cost = 1.0 - dp[capacity as usize]; // 原反1本のコストから価値を引く
+    if reduced_cost < -1e-9 {
+        Some(choice[capacity as usize].clone())
+    } else {
+        None // 改善に寄与する列が見つからなければ終了
+    }
+}
+
+fn column_generation(problem: &CuttingStockProblem, max_iterations: usize) -> Vec<Vec<i32>> {
+    let n = problem.piece_lengths.len();
+    // 初期パターン集合: 各部品だけを切り出す自明なパターンで開始する
+    let mut patterns: Vec<Vec<i32>> = Vec::new();
+    for j in 0..n {
+        let mut pattern = vec![0i32; n];
+        pattern[j] = (problem.roll_length / problem.piece_lengths[j]) as i32;
+        patterns.push(pattern);
+    }
+    for _ in 0..max_iterations {
+        let (_, duals) = solve_lp_relaxation(problem, &patterns);
+        match pricing_problem(problem, &duals) {
+            Some(new_pattern) => patterns.push(new_pattern),
+            None => break,
+        }
+    }
+    patterns
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+class CuttingStockProblem
+{
+    public double RollLength;
+    public List<double> PieceLengths;
+    public List<int> Demands;
+
+    public CuttingStockProblem(double rollLength, List<double> pieceLengths, List<int> demands)
+    {
+        RollLength = rollLength;
+        PieceLengths = pieceLengths;
+        Demands = demands;
+    }
+}
+
+static class ColumnGenerationExample
+{
+    // 制限マスター問題(RMP)を簡易的に解き、各パターンの使用量と双対価格を返す。
+    // 実務ではシンプレックス法を使うが、ここでは説明のため貪欲な割当てで代用する
+    public static (List<double>, List<double>) SolveLpRelaxation(
+        CuttingStockProblem problem, List<List<int>> patterns)
+    {
+        int n = problem.PieceLengths.Count;
+        var usage = new List<double>();
+        for (int i = 0; i < patterns.Count; i++) usage.Add(0.0);
+        var remaining = new List<double>();
+        foreach (int d in problem.Demands) remaining.Add(d);
+        for (int i = 0; i < patterns.Count; i++)
+        {
+            double needed = double.NegativeInfinity;
+            for (int j = 0; j < n; j++)
+                if (patterns[i][j] > 0)
+                    needed = Math.Max(needed, remaining[j] / patterns[i][j]);
+            if (double.IsNegativeInfinity(needed)) needed = 0.0;
+            usage[i] = needed;
+            for (int j = 0; j < n; j++) remaining[j] -= usage[i] * patterns[i][j];
+        }
+        // 双対価格は「各部品1本を追加で満たすことの限界コスト」の近似として1.0で初期化する
+        var duals = new List<double>();
+        for (int j = 0; j < n; j++) duals.Add(1.0);
+        return (usage, duals);
+    }
+
+    // 双対価格のもとで最も価値の高い切断パターンをナップサック問題として求める
+    // (被約費用が負なら採用)
+    public static List<int>? PricingProblem(CuttingStockProblem problem, List<double> duals)
+    {
+        int n = problem.PieceLengths.Count;
+        int capacity = (int)problem.RollLength;
+        var weights = new List<int>();
+        foreach (double length in problem.PieceLengths) weights.Add((int)length);
+
+        // 個数制限なしナップサック(各部品は原反が許す限り何個でも使える)
+        var dp = new double[capacity + 1];
+        var choice = new List<List<int>>();
+        for (int cap = 0; cap <= capacity; cap++)
+        {
+            var row = new List<int>();
+            for (int j = 0; j < n; j++) row.Add(0);
+            choice.Add(row);
+        }
+        for (int cap = 1; cap <= capacity; cap++)
+        {
+            dp[cap] = dp[cap - 1];
+            choice[cap] = new List<int>(choice[cap - 1]);
+            for (int j = 0; j < n; j++)
+            {
+                if (weights[j] <= cap)
+                {
+                    double candidate = dp[cap - weights[j]] + duals[j];
+                    if (candidate > dp[cap])
+                    {
+                        dp[cap] = candidate;
+                        choice[cap] = new List<int>(choice[cap - weights[j]]);
+                        choice[cap][j] += 1;
+                    }
+                }
+            }
+        }
+        double reducedCost = 1.0 - dp[capacity];  // 原反1本のコストから価値を引く
+        if (reducedCost < -1e-9) return choice[capacity];
+        return null;  // 改善に寄与する列が見つからなければ終了
+    }
+
+    public static List<List<int>> ColumnGeneration(
+        CuttingStockProblem problem, int maxIterations = 50)
+    {
+        int n = problem.PieceLengths.Count;
+        // 初期パターン集合: 各部品だけを切り出す自明なパターンで開始する
+        var patterns = new List<List<int>>();
+        for (int j = 0; j < n; j++)
+        {
+            var pattern = new List<int>();
+            for (int k = 0; k < n; k++) pattern.Add(0);
+            pattern[j] = (int)(problem.RollLength / problem.PieceLengths[j]);
+            patterns.Add(pattern);
+        }
+        for (int iter = 0; iter < maxIterations; iter++)
+        {
+            var (_, duals) = SolveLpRelaxation(problem, patterns);
+            var newPattern = PricingProblem(problem, duals);
+            if (newPattern == null) break;
+            patterns.Add(newPattern);
+        }
+        return patterns;
+    }
+}
+```

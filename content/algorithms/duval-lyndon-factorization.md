@@ -78,3 +78,76 @@ function duval(s: string): string[] {
 console.log(duval("banana")); // ["b", "an", "an", "a"]
 console.log(duval("abababc")); // ["abababc"]
 ```
+
+```cpp
+#include <string>
+#include <vector>
+
+// リンドン分解。部分文字列のリストを返す。
+std::vector<std::string> duval(const std::string& s) {
+    int n = static_cast<int>(s.size());
+    int i = 0;
+    std::vector<std::string> result;
+    while (i < n) {
+        int j = i + 1, k = i;
+        while (j < n && s[k] <= s[j]) {
+            k = s[k] < s[j] ? i : k + 1;
+            j++;
+        }
+        while (i <= k) {
+            result.push_back(s.substr(i, j - k));
+            i += j - k;
+        }
+    }
+    return result;
+}
+```
+
+```rust
+/// リンドン分解。部分文字列のリストを返す。
+fn duval(s: &str) -> Vec<String> {
+    let chars: Vec<char> = s.chars().collect();
+    let n = chars.len();
+    let mut i = 0;
+    let mut result = Vec::new();
+    while i < n {
+        let (mut j, mut k) = (i + 1, i);
+        while j < n && chars[k] <= chars[j] {
+            k = if chars[k] < chars[j] { i } else { k + 1 };
+            j += 1;
+        }
+        while i <= k {
+            result.push(chars[i..i + j - k].iter().collect());
+            i += j - k;
+        }
+    }
+    result
+}
+```
+
+```csharp
+using System.Collections.Generic;
+
+// リンドン分解。部分文字列のリストを返す。
+static List<string> Duval(string s)
+{
+    int n = s.Length;
+    int i = 0;
+    var result = new List<string>();
+    while (i < n)
+    {
+        int j = i + 1, k = i;
+        while (j < n && s[k] <= s[j])
+        {
+            k = s[k] < s[j] ? i : k + 1;
+            j++;
+        }
+        while (i <= k)
+        {
+            result.Add(s.Substring(i, j - k));
+            i += j - k;
+        }
+    }
+    return result;
+}
+```

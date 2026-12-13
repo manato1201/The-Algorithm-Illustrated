@@ -165,3 +165,220 @@ room.forEach((row, y) =>
   console.log([...row].map((c, x) => (x === 2 && y === 3 ? "@" : seen.has(`${x},${y}`) && c === "." ? "o" : c)).join("")),
 );
 ```
+
+```cpp
+#include <functional>
+#include <set>
+#include <string>
+#include <utility>
+#include <vector>
+
+static const int MULT[4][8] = {
+    {1, 0, 0, -1, -1, 0, 0, 1},
+    {0, 1, -1, 0, 0, -1, 1, 0},
+    {0, 1, 1, 0, 0, -1, -1, 0},
+    {1, 0, 0, 1, -1, 0, 0, -1},
+};
+
+std::set<std::pair<int, int>> field_of_view(
+    const std::vector<std::string>& grid, int ox, int oy, int radius) {
+    // grid[y][x] が '#' なら壁。(ox, oy) から見えるセルの集合を返す
+    int h = static_cast<int>(grid.size());
+    int w = static_cast<int>(grid[0].size());
+    std::set<std::pair<int, int>> visible = {{ox, oy}};
+
+    auto is_wall = [&](int x, int y) {
+        return !(0 <= x && x < w && 0 <= y && y < h) || grid[y][x] == '#';
+    };
+
+    std::function<void(int, double, double, int, int, int, int)> cast =
+        [&](int row, double start, double end, int xx, int xy, int yx, int yy) {
+            if (start < end) return;
+            double new_start = start;
+            for (int j = row; j <= radius; j++) {
+                int dx = -j - 1, dy = -j;
+                bool blocked = false;
+                while (dx <= 0) {
+                    dx++;
+                    int x = ox + dx * xx + dy * xy;
+                    int y = oy + dx * yx + dy * yy;
+                    double l_slope = (dx - 0.5) / (dy + 0.5);
+                    double r_slope = (dx + 0.5) / (dy - 0.5);
+                    if (start < r_slope) continue;
+                    if (end > l_slope) break;
+                    if (dx * dx + dy * dy <= radius * radius &&
+                        0 <= x && x < w && 0 <= y && y < h)
+                        visible.insert({x, y});
+                    if (blocked) {
+                        if (is_wall(x, y)) {
+                            new_start = r_slope;
+                        } else {
+                            blocked = false;
+                            start = new_start;
+                        }
+                    } else if (is_wall(x, y) && j < radius) {
+                        blocked = true;
+                        cast(j + 1, start, l_slope, xx, xy, yx, yy);
+                        new_start = r_slope;
+                    }
+                }
+                if (blocked) break;
+            }
+        };
+
+    for (int octant = 0; octant < 8; octant++)
+        cast(1, 1.0, 0.0, MULT[0][octant], MULT[1][octant],
+             MULT[2][octant], MULT[3][octant]);
+    return visible;
+}
+```
+
+```rust
+use std::collections::HashSet;
+
+const MULT: [[i32; 8]; 4] = [
+    [1, 0, 0, -1, -1, 0, 0, 1],
+    [0, 1, -1, 0, 0, -1, 1, 0],
+    [0, 1, 1, 0, 0, -1, -1, 0],
+    [1, 0, 0, 1, -1, 0, 0, -1],
+];
+
+fn is_wall(grid: &[&str], w: i32, h: i32, x: i32, y: i32) -> bool {
+    !(0 <= x && x < w && 0 <= y && y < h)
+        || grid[y as usize].as_bytes()[x as usize] == b'#'
+}
+
+#[allow(clippy::too_many_arguments)]
+fn cast(
+    grid: &[&str], ox: i32, oy: i32, radius: i32, w: i32, h: i32,
+    row: i32, mut start: f64, end: f64,
+    xx: i32, xy: i32, yx: i32, yy: i32,
+    visible: &mut HashSet<(i32, i32)>,
+) {
+    if start < end {
+        return;
+    }
+    let mut new_start = start;
+    for j in row..=radius {
+        let mut dx = -j - 1;
+        let dy = -j;
+        let mut blocked = false;
+        while dx <= 0 {
+            dx += 1;
+            let x = ox + dx * xx + dy * xy;
+            let y = oy + dx * yx + dy * yy;
+            let l_slope = (dx as f64 - 0.5) / (dy as f64 + 0.5);
+            let r_slope = (dx as f64 + 0.5) / (dy as f64 - 0.5);
+            if start < r_slope {
+                continue;
+            }
+            if end > l_slope {
+                break;
+            }
+            if dx * dx + dy * dy <= radius * radius
+                && 0 <= x && x < w && 0 <= y && y < h
+            {
+                visible.insert((x, y));
+            }
+            if blocked {
+                if is_wall(grid, w, h, x, y) {
+                    new_start = r_slope;
+                } else {
+                    blocked = false;
+                    start = new_start;
+                }
+            } else if is_wall(grid, w, h, x, y) && j < radius {
+                blocked = true;
+                cast(grid, ox, oy, radius, w, h, j + 1, start, l_slope,
+                     xx, xy, yx, yy, visible);
+                new_start = r_slope;
+            }
+        }
+        if blocked {
+            break;
+        }
+    }
+}
+
+fn field_of_view(grid: &[&str], ox: i32, oy: i32, radius: i32) -> HashSet<(i32, i32)> {
+    // grid[y][x] が '#' なら壁。(ox, oy) から見えるセルの集合を返す
+    let h = grid.len() as i32;
+    let w = grid[0].len() as i32;
+    let mut visible = HashSet::from([(ox, oy)]);
+    for octant in 0..8 {
+        cast(grid, ox, oy, radius, w, h, 1, 1.0, 0.0,
+             MULT[0][octant], MULT[1][octant],
+             MULT[2][octant], MULT[3][octant], &mut visible);
+    }
+    visible
+}
+```
+
+```csharp
+using System.Collections.Generic;
+
+static readonly int[][] Mult =
+{
+    new[] { 1, 0, 0, -1, -1, 0, 0, 1 },
+    new[] { 0, 1, -1, 0, 0, -1, 1, 0 },
+    new[] { 0, 1, 1, 0, 0, -1, -1, 0 },
+    new[] { 1, 0, 0, 1, -1, 0, 0, -1 },
+};
+
+static HashSet<(int, int)> FieldOfView(string[] grid, int ox, int oy,
+                                       int radius)
+{
+    // grid[y][x] が '#' なら壁。(ox, oy) から見えるセルの集合を返す
+    int h = grid.Length, w = grid[0].Length;
+    var visible = new HashSet<(int, int)> { (ox, oy) };
+
+    bool IsWall(int x, int y) =>
+        !(0 <= x && x < w && 0 <= y && y < h) || grid[y][x] == '#';
+
+    void Cast(int row, double start, double end,
+              int xx, int xy, int yx, int yy)
+    {
+        if (start < end) return;
+        double newStart = start;
+        for (int j = row; j <= radius; j++)
+        {
+            int dx = -j - 1, dy = -j;
+            bool blocked = false;
+            while (dx <= 0)
+            {
+                dx++;
+                int x = ox + dx * xx + dy * xy;
+                int y = oy + dx * yx + dy * yy;
+                double lSlope = (dx - 0.5) / (dy + 0.5);
+                double rSlope = (dx + 0.5) / (dy - 0.5);
+                if (start < rSlope) continue;
+                if (end > lSlope) break;
+                if (dx * dx + dy * dy <= radius * radius &&
+                    0 <= x && x < w && 0 <= y && y < h)
+                    visible.Add((x, y));
+                if (blocked)
+                {
+                    if (IsWall(x, y)) newStart = rSlope;
+                    else
+                    {
+                        blocked = false;
+                        start = newStart;
+                    }
+                }
+                else if (IsWall(x, y) && j < radius)
+                {
+                    blocked = true;
+                    Cast(j + 1, start, lSlope, xx, xy, yx, yy);
+                    newStart = rSlope;
+                }
+            }
+            if (blocked) break;
+        }
+    }
+
+    for (int octant = 0; octant < 8; octant++)
+        Cast(1, 1.0, 0.0, Mult[0][octant], Mult[1][octant],
+             Mult[2][octant], Mult[3][octant]);
+    return visible;
+}
+```

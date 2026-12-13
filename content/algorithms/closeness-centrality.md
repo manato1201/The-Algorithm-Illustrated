@@ -91,3 +91,132 @@ function closenessCentrality(
   return centrality;
 }
 ```
+
+```cpp
+#include <map>
+#include <queue>
+#include <vector>
+
+std::map<int, double> closeness_centrality(
+    const std::map<int, std::vector<int>>& adj, int n) {
+    std::map<int, double> centrality;
+
+    for (int v = 0; v < n; ++v) {
+        std::map<int, int> dist;
+        dist[v] = 0;
+        std::queue<int> queue;
+        queue.push(v);
+        while (!queue.empty()) {
+            int u = queue.front();
+            queue.pop();
+            auto it = adj.find(u);
+            if (it == adj.end()) continue;
+            for (int w : it->second) {
+                if (!dist.count(w)) {
+                    dist[w] = dist[u] + 1;
+                    queue.push(w);
+                }
+            }
+        }
+
+        int reachable = static_cast<int>(dist.size()) - 1;  // 自分自身を除く
+        int total_dist = 0;
+        for (const auto& [node, d] : dist) total_dist += d;
+        if (reachable == 0 || total_dist == 0) {
+            centrality[v] = 0.0;
+        } else {
+            // 到達可能なノード数の割合で補正(Wasserman & Faustの調整式)
+            centrality[v] = (static_cast<double>(reachable) / (n - 1)) *
+                            (static_cast<double>(reachable) / total_dist);
+        }
+    }
+    return centrality;
+}
+```
+
+```rust
+use std::collections::{BTreeMap, VecDeque};
+
+fn closeness_centrality(
+    adj: &BTreeMap<i32, Vec<i32>>,
+    n: i32,
+) -> BTreeMap<i32, f64> {
+    let mut centrality = BTreeMap::new();
+
+    for v in 0..n {
+        let mut dist: BTreeMap<i32, i32> = BTreeMap::new();
+        dist.insert(v, 0);
+        let mut queue = VecDeque::from([v]);
+        while let Some(u) = queue.pop_front() {
+            if let Some(neighbors) = adj.get(&u) {
+                for &w in neighbors {
+                    if !dist.contains_key(&w) {
+                        dist.insert(w, dist[&u] + 1);
+                        queue.push_back(w);
+                    }
+                }
+            }
+        }
+
+        let reachable = dist.len() as i32 - 1; // 自分自身を除く
+        let total_dist: i32 = dist.values().sum();
+        if reachable == 0 || total_dist == 0 {
+            centrality.insert(v, 0.0);
+        } else {
+            // 到達可能なノード数の割合で補正(Wasserman & Faustの調整式)
+            centrality.insert(
+                v,
+                (reachable as f64 / (n - 1) as f64)
+                    * (reachable as f64 / total_dist as f64),
+            );
+        }
+    }
+    centrality
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+static Dictionary<int, double> ClosenessCentrality(
+    Dictionary<int, List<int>> adj, int n)
+{
+    var centrality = new Dictionary<int, double>();
+
+    for (int v = 0; v < n; v++)
+    {
+        var dist = new Dictionary<int, int> { [v] = 0 };
+        var queue = new Queue<int>();
+        queue.Enqueue(v);
+        while (queue.Count > 0)
+        {
+            int u = queue.Dequeue();
+            if (!adj.TryGetValue(u, out var neighbors)) continue;
+            foreach (int w in neighbors)
+            {
+                if (!dist.ContainsKey(w))
+                {
+                    dist[w] = dist[u] + 1;
+                    queue.Enqueue(w);
+                }
+            }
+        }
+
+        int reachable = dist.Count - 1; // 自分自身を除く
+        int totalDist = dist.Values.Sum();
+        if (reachable == 0 || totalDist == 0)
+        {
+            centrality[v] = 0.0;
+        }
+        else
+        {
+            // 到達可能なノード数の割合で補正(Wasserman & Faustの調整式)
+            centrality[v] = ((double)reachable / (n - 1)) *
+                            ((double)reachable / totalDist);
+        }
+    }
+    return centrality;
+}
+```

@@ -258,3 +258,336 @@ class PackratParser {
   }
 }
 ```
+
+```cpp
+#include <cctype>
+#include <map>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <utility>
+
+struct ParseResult {
+    double value;
+    int next_pos;
+};
+
+class PackratParser {
+public:
+    explicit PackratParser(std::string text) : text_(std::move(text)) {}
+
+    double parse() {
+        auto result = expr(0);
+        if (!result || result->next_pos != static_cast<int>(text_.size())) {
+            throw std::runtime_error("解析に失敗しました");
+        }
+        return result->value;
+    }
+
+    std::optional<ParseResult> number(int pos) {
+        return memoized("Number", pos, [this](int p) -> std::optional<ParseResult> {
+            p = skip_ws(p);
+            int start = p;
+            while (p < static_cast<int>(text_.size()) &&
+                   (std::isdigit(static_cast<unsigned char>(text_[p])) || text_[p] == '.')) {
+                ++p;
+            }
+            if (p == start) return std::nullopt;
+            return ParseResult{std::stod(text_.substr(start, p - start)), p};
+        });
+    }
+
+    std::optional<ParseResult> factor(int pos) {
+        return memoized("Factor", pos, [this](int p) -> std::optional<ParseResult> {
+            if (auto num = number(p)) return num;
+            if (auto open = literal("(", skip_ws(p))) {
+                if (auto inner = expr(*open)) {
+                    if (auto close = literal(")", skip_ws(inner->next_pos))) {
+                        return ParseResult{inner->value, *close};
+                    }
+                }
+            }
+            return std::nullopt;
+        });
+    }
+
+    std::optional<ParseResult> term(int pos) {
+        return memoized("Term", pos, [this](int p) { return binary(p, '*', '/', false); });
+    }
+
+    std::optional<ParseResult> expr(int pos) {
+        return memoized("Expr", pos, [this](int p) { return binary(p, '+', '-', true); });
+    }
+
+private:
+    std::string text_;
+    // メモ: (規則名, 位置) -> 解析結果(失敗ならnulloptをそのまま保存する)
+    std::map<std::pair<std::string, int>, std::optional<ParseResult>> memo_;
+
+    template <typename F>
+    std::optional<ParseResult> memoized(const std::string& rule, int pos, F compute) {
+        auto key = std::make_pair(rule, pos);
+        auto it = memo_.find(key);
+        if (it != memo_.end()) return it->second;  // 成功・失敗どちらも再計算しない
+        auto result = compute(pos);
+        memo_[key] = result;
+        return result;
+    }
+
+    int skip_ws(int pos) const {
+        while (pos < static_cast<int>(text_.size()) && text_[pos] == ' ') ++pos;
+        return pos;
+    }
+
+    std::optional<int> literal(const std::string& s, int pos) const {
+        if (text_.compare(pos, s.size(), s) == 0) return pos + static_cast<int>(s.size());
+        return std::nullopt;
+    }
+
+    // Expr/Term共通の左結合ループ。is_exprなら下位規則はTerm、そうでなければFactor
+    std::optional<ParseResult> binary(int pos, char op1, char op2, bool is_expr) {
+        auto left = is_expr ? term(pos) : factor(pos);
+        if (!left) return std::nullopt;
+        double value = left->value;
+        int p = left->next_pos;
+        while (true) {
+            int ws = skip_ws(p);
+            char op = op1;
+            auto op_pos = literal(std::string(1, op1), ws);
+            if (!op_pos) {
+                op = op2;
+                op_pos = literal(std::string(1, op2), ws);
+            }
+            if (!op_pos) break;
+            auto rhs = is_expr ? term(*op_pos) : factor(*op_pos);
+            if (!rhs) break;
+            if (op == '+') value += rhs->value;
+            else if (op == '-') value -= rhs->value;
+            else if (op == '*') value *= rhs->value;
+            else value /= rhs->value;
+            p = rhs->next_pos;
+        }
+        return ParseResult{value, p};
+    }
+};
+```
+
+```rust
+use std::collections::HashMap;
+
+#[derive(Clone, Copy)]
+struct ParseResult { value: f64, next_pos: usize }
+
+struct PackratParser {
+    text: Vec<u8>,
+    // メモ: (規則名, 位置) -> 解析結果(失敗ならNoneをそのまま保存する)
+    memo: HashMap<(&'static str, usize), Option<ParseResult>>,
+}
+
+impl PackratParser {
+    fn new(text: &str) -> Self {
+        PackratParser { text: text.as_bytes().to_vec(), memo: HashMap::new() }
+    }
+
+    fn parse(&mut self) -> f64 {
+        match self.expr(0) {
+            Some(r) if r.next_pos == self.text.len() => r.value,
+            _ => panic!("解析に失敗しました"),
+        }
+    }
+
+    fn skip_ws(&self, mut pos: usize) -> usize {
+        while pos < self.text.len() && self.text[pos] == b' ' {
+            pos += 1;
+        }
+        pos
+    }
+
+    fn literal(&self, s: u8, pos: usize) -> Option<usize> {
+        (pos < self.text.len() && self.text[pos] == s).then_some(pos + 1)
+    }
+
+    // 各規則は、成功・失敗どちらの結果もメモからそのまま返す
+    fn number(&mut self, pos: usize) -> Option<ParseResult> {
+        if let Some(r) = self.memo.get(&("Number", pos)) {
+            return *r;
+        }
+        let start = self.skip_ws(pos);
+        let mut p = start;
+        while p < self.text.len() && (self.text[p].is_ascii_digit() || self.text[p] == b'.') {
+            p += 1;
+        }
+        let r = if p == start {
+            None
+        } else {
+            let s = std::str::from_utf8(&self.text[start..p]).unwrap();
+            Some(ParseResult { value: s.parse().unwrap(), next_pos: p })
+        };
+        self.memo.insert(("Number", pos), r);
+        r
+    }
+
+    fn factor(&mut self, pos: usize) -> Option<ParseResult> {
+        if let Some(r) = self.memo.get(&("Factor", pos)) {
+            return *r;
+        }
+        let mut r = self.number(pos);
+        if r.is_none() {
+            if let Some(open) = self.literal(b'(', self.skip_ws(pos)) {
+                if let Some(inner) = self.expr(open) {
+                    if let Some(close) = self.literal(b')', self.skip_ws(inner.next_pos)) {
+                        r = Some(ParseResult { value: inner.value, next_pos: close });
+                    }
+                }
+            }
+        }
+        self.memo.insert(("Factor", pos), r);
+        r
+    }
+
+    fn term(&mut self, pos: usize) -> Option<ParseResult> {
+        if let Some(r) = self.memo.get(&("Term", pos)) {
+            return *r;
+        }
+        let r = self.binary(pos, b'*', b'/', false);
+        self.memo.insert(("Term", pos), r);
+        r
+    }
+
+    fn expr(&mut self, pos: usize) -> Option<ParseResult> {
+        if let Some(r) = self.memo.get(&("Expr", pos)) {
+            return *r;
+        }
+        let r = self.binary(pos, b'+', b'-', true);
+        self.memo.insert(("Expr", pos), r);
+        r
+    }
+
+    // Expr/Term共通の左結合ループ。is_exprなら下位規則はTerm、そうでなければFactor
+    fn binary(&mut self, pos: usize, op1: u8, op2: u8, is_expr: bool) -> Option<ParseResult> {
+        let left = if is_expr { self.term(pos) } else { self.factor(pos) }?;
+        let (mut value, mut p) = (left.value, left.next_pos);
+        loop {
+            let ws = self.skip_ws(p);
+            let (op, op_pos) = match self.literal(op1, ws) {
+                Some(q) => (op1, q),
+                None => match self.literal(op2, ws) {
+                    Some(q) => (op2, q),
+                    None => break,
+                },
+            };
+            let rhs = if is_expr { self.term(op_pos) } else { self.factor(op_pos) };
+            let rhs = match rhs {
+                Some(r) => r,
+                None => break,
+            };
+            value = match op {
+                b'+' => value + rhs.value,
+                b'-' => value - rhs.value,
+                b'*' => value * rhs.value,
+                _ => value / rhs.value,
+            };
+            p = rhs.next_pos;
+        }
+        Some(ParseResult { value, next_pos: p })
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+record struct ParseResult(double Value, int NextPos);
+
+class PackratParser
+{
+    private readonly string _text;
+    // メモ: (規則名, 位置) -> 解析結果(失敗ならnullをそのまま保存する)
+    private readonly Dictionary<(string, int), ParseResult?> _memo = new();
+
+    public PackratParser(string text) => _text = text;
+
+    public double Parse()
+    {
+        var result = Expr(0);
+        if (result == null || result.Value.NextPos != _text.Length)
+            throw new FormatException("解析に失敗しました");
+        return result.Value.Value;
+    }
+
+    private ParseResult? Memoized(string rule, int pos, Func<int, ParseResult?> compute)
+    {
+        var key = (rule, pos);
+        if (_memo.TryGetValue(key, out var cached)) return cached; // 成功・失敗どちらも再計算しない
+        var result = compute(pos);
+        _memo[key] = result;
+        return result;
+    }
+
+    private int SkipWs(int pos)
+    {
+        while (pos < _text.Length && _text[pos] == ' ') pos++;
+        return pos;
+    }
+
+    private int? Literal(string s, int pos) =>
+        pos + s.Length <= _text.Length && _text.Substring(pos, s.Length) == s
+            ? pos + s.Length
+            : null;
+
+    public ParseResult? Number(int pos) => Memoized("Number", pos, p =>
+    {
+        p = SkipWs(p);
+        int start = p;
+        while (p < _text.Length && (char.IsDigit(_text[p]) || _text[p] == '.')) p++;
+        return p > start
+            ? new ParseResult(double.Parse(_text.Substring(start, p - start)), p)
+            : null;
+    });
+
+    public ParseResult? Factor(int pos) => Memoized("Factor", pos, p =>
+    {
+        if (Number(p) is { } num) return num;
+        if (Literal("(", SkipWs(p)) is { } open &&
+            Expr(open) is { } inner &&
+            Literal(")", SkipWs(inner.NextPos)) is { } close)
+            return new ParseResult(inner.Value, close);
+        return null;
+    });
+
+    public ParseResult? Term(int pos) =>
+        Memoized("Term", pos, p => Binary(p, "*", "/", false));
+
+    public ParseResult? Expr(int pos) =>
+        Memoized("Expr", pos, p => Binary(p, "+", "-", true));
+
+    // Expr/Term共通の左結合ループ。isExprなら下位規則はTerm、そうでなければFactor
+    private ParseResult? Binary(int pos, string op1, string op2, bool isExpr)
+    {
+        var left = isExpr ? Term(pos) : Factor(pos);
+        if (left == null) return null;
+        double value = left.Value.Value;
+        int p = left.Value.NextPos;
+        while (true)
+        {
+            int ws = SkipWs(p);
+            string op = op1;
+            int? opPos = Literal(op1, ws);
+            if (opPos == null) { op = op2; opPos = Literal(op2, ws); }
+            if (opPos == null) break;
+            var rhs = isExpr ? Term(opPos.Value) : Factor(opPos.Value);
+            if (rhs == null) break;
+            value = op switch
+            {
+                "+" => value + rhs.Value.Value,
+                "-" => value - rhs.Value.Value,
+                "*" => value * rhs.Value.Value,
+                _ => value / rhs.Value.Value,
+            };
+            p = rhs.Value.NextPos;
+        }
+        return new ParseResult(value, p);
+    }
+}
+```

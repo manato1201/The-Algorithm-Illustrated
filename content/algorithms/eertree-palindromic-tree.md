@@ -147,3 +147,221 @@ class Eertree {
   }
 }
 ```
+
+```cpp
+#include <string>
+#include <unordered_map>
+#include <vector>
+
+struct EertreeNode {
+    int length;
+    int link;
+    std::unordered_map<char, int> children;
+};
+
+class Eertree {
+public:
+    Eertree()
+        : nodes{{-1, 0, {}}, {0, 0, {}}}, last_(1) {}
+    // ノード0: 長さ-1の仮想根(奇数長回文の起点)
+    // ノード1: 長さ0の根(偶数長回文の起点)
+    // last_: 直前までの文字列の末尾を接尾辞とする最長回文のノード
+
+    // 文字cを追加する。新しい相異なる回文が生まれたらtrueを返す
+    bool add_char(char c) {
+        s_.push_back(c);
+        int cur = get_suffix_link(last_);
+
+        auto it = nodes[cur].children.find(c);
+        if (it != nodes[cur].children.end()) {
+            last_ = it->second;
+            return false;
+        }
+
+        int new_length = nodes[cur].length + 2;
+        int new_idx = static_cast<int>(nodes.size());
+        int link;
+        if (new_length == 1) {
+            link = 1;  // 長さ1の回文のサフィックスリンクは空文字列(ノード1)
+        } else {
+            int link_source = get_suffix_link(nodes[cur].link);
+            link = nodes[link_source].children[c];
+        }
+
+        nodes.push_back({new_length, link, {}});
+        nodes[cur].children[c] = new_idx;
+        last_ = new_idx;
+        return true;
+    }
+
+    int distinct_palindrome_count() const {
+        return static_cast<int>(nodes.size()) - 2;  // 2つの仮想根を除く
+    }
+
+    std::vector<EertreeNode> nodes;
+
+private:
+    int get_suffix_link(int node_idx) const {
+        int n = static_cast<int>(s_.size());
+        while (n - nodes[node_idx].length - 2 < 0 ||
+               s_[n - nodes[node_idx].length - 2] != s_.back()) {
+            node_idx = nodes[node_idx].link;
+        }
+        return node_idx;
+    }
+
+    std::string s_;
+    int last_;
+};
+```
+
+```rust
+use std::collections::HashMap;
+
+struct EertreeNode {
+    length: i32,
+    link: usize,
+    children: HashMap<char, usize>,
+}
+
+struct Eertree {
+    nodes: Vec<EertreeNode>,
+    s: Vec<char>,
+    last: usize, // 直前までの文字列の末尾を接尾辞とする最長回文のノード
+}
+
+impl Eertree {
+    fn new() -> Self {
+        Eertree {
+            // ノード0: 長さ-1の仮想根(奇数長回文の起点)
+            // ノード1: 長さ0の根(偶数長回文の起点)
+            nodes: vec![
+                EertreeNode { length: -1, link: 0, children: HashMap::new() },
+                EertreeNode { length: 0, link: 0, children: HashMap::new() },
+            ],
+            s: Vec::new(),
+            last: 1,
+        }
+    }
+
+    fn get_suffix_link(&self, mut node_idx: usize) -> usize {
+        let n = self.s.len() as i32;
+        loop {
+            let node = &self.nodes[node_idx];
+            let pos = n - node.length - 2;
+            if pos >= 0 && self.s[pos as usize] == *self.s.last().unwrap() {
+                return node_idx;
+            }
+            node_idx = node.link;
+        }
+    }
+
+    /// 文字cを追加する。新しい相異なる回文が生まれたらtrueを返す
+    fn add_char(&mut self, c: char) -> bool {
+        self.s.push(c);
+        let cur = self.get_suffix_link(self.last);
+
+        if let Some(&existing) = self.nodes[cur].children.get(&c) {
+            self.last = existing;
+            return false;
+        }
+
+        let new_length = self.nodes[cur].length + 2;
+        let new_idx = self.nodes.len();
+        let link = if new_length == 1 {
+            1 // 長さ1の回文のサフィックスリンクは空文字列(ノード1)
+        } else {
+            let link_source = self.get_suffix_link(self.nodes[cur].link);
+            self.nodes[link_source].children[&c]
+        };
+
+        self.nodes.push(EertreeNode {
+            length: new_length,
+            link,
+            children: HashMap::new(),
+        });
+        self.nodes[cur].children.insert(c, new_idx);
+        self.last = new_idx;
+        true
+    }
+
+    fn distinct_palindrome_count(&self) -> usize {
+        self.nodes.len() - 2 // 2つの仮想根を除く
+    }
+}
+```
+
+```csharp
+using System.Collections.Generic;
+
+class EertreeNode
+{
+    public int Length;
+    public int Link;
+    public Dictionary<char, int> Children = new();
+
+    public EertreeNode(int length, int link)
+    {
+        Length = length;
+        Link = link;
+    }
+}
+
+class Eertree
+{
+    // ノード0: 長さ-1の仮想根(奇数長回文の起点)
+    // ノード1: 長さ0の根(偶数長回文の起点)
+    public List<EertreeNode> Nodes = new() { new(-1, 0), new(0, 0) };
+    private readonly List<char> _s = new();
+    private int _last = 1; // 直前までの文字列の末尾を接尾辞とする最長回文のノード
+
+    private int GetSuffixLink(int nodeIdx)
+    {
+        int n = _s.Count;
+        var node = Nodes[nodeIdx];
+        while (n - node.Length - 2 < 0 ||
+               _s[n - node.Length - 2] != _s[_s.Count - 1])
+        {
+            nodeIdx = node.Link;
+            node = Nodes[nodeIdx];
+        }
+        return nodeIdx;
+    }
+
+    // 文字cを追加する。新しい相異なる回文が生まれたらtrueを返す
+    public bool AddChar(char c)
+    {
+        _s.Add(c);
+        int cur = GetSuffixLink(_last);
+
+        if (Nodes[cur].Children.TryGetValue(c, out int existing))
+        {
+            _last = existing;
+            return false;
+        }
+
+        int newLength = Nodes[cur].Length + 2;
+        int newIdx = Nodes.Count;
+        int link;
+        if (newLength == 1)
+        {
+            link = 1; // 長さ1の回文のサフィックスリンクは空文字列(ノード1)
+        }
+        else
+        {
+            int linkSource = GetSuffixLink(Nodes[cur].Link);
+            link = Nodes[linkSource].Children[c];
+        }
+
+        Nodes.Add(new EertreeNode(newLength, link));
+        Nodes[cur].Children[c] = newIdx;
+        _last = newIdx;
+        return true;
+    }
+
+    public int DistinctPalindromeCount()
+    {
+        return Nodes.Count - 2; // 2つの仮想根を除く
+    }
+}
+```

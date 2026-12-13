@@ -194,3 +194,307 @@ function rangeKthSmallest(
   });
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <tuple>
+#include <unordered_map>
+#include <vector>
+
+class PersistentSegmentTree {
+public:
+    explicit PersistentSegmentTree(int size) : size_(size), left_{0}, right_{0}, count_{0} {
+        roots_.push_back(build(0, size - 1));
+    }
+
+    // 直前のバージョンに要素posを1個追加した新バージョンを作る
+    void addVersion(int pos) {
+        roots_.push_back(update(roots_.back(), 0, size_ - 1, pos));
+    }
+
+    // バージョンverLとverRの差分でk番目(0-indexed)に小さい圧縮値を返す
+    int kthSmallest(int verL, int verR, int lo, int hi, int k) const {
+        int nodeL = roots_[verL], nodeR = roots_[verR];
+        while (lo < hi) {
+            int mid = (lo + hi) / 2;
+            int leftCount = count_[left_[nodeR]] - count_[left_[nodeL]];
+            if (k < leftCount) {
+                nodeL = left_[nodeL];
+                nodeR = left_[nodeR];
+                hi = mid;
+            } else {
+                k -= leftCount;
+                nodeL = right_[nodeL];
+                nodeR = right_[nodeR];
+                lo = mid + 1;
+            }
+        }
+        return lo;
+    }
+
+private:
+    int newNode(int left, int right, int count) {
+        left_.push_back(left);
+        right_.push_back(right);
+        count_.push_back(count);
+        return static_cast<int>(count_.size()) - 1;
+    }
+
+    int build(int lo, int hi) {
+        if (lo == hi) return newNode(0, 0, 0);
+        int mid = (lo + hi) / 2;
+        int l = build(lo, mid);
+        int r = build(mid + 1, hi);
+        return newNode(l, r, 0);
+    }
+
+    int update(int prev, int lo, int hi, int pos) {
+        if (lo == hi) return newNode(0, 0, count_[prev] + 1);
+        int mid = (lo + hi) / 2;
+        int newLeft, newRight;
+        if (pos <= mid) {
+            newLeft = update(left_[prev], lo, mid, pos);
+            newRight = right_[prev];
+        } else {
+            newLeft = left_[prev];
+            newRight = update(right_[prev], mid + 1, hi, pos);
+        }
+        return newNode(newLeft, newRight, count_[newLeft] + count_[newRight]);
+    }
+
+    int size_;
+    // 各ノード: 左の子・右の子のインデックスと、その区間の個数
+    std::vector<int> left_, right_, count_, roots_;
+};
+
+// queries: (l, r, k) 0-indexed半開区間[l, r)でk番目(0-indexed)に小さい値
+std::vector<int> rangeKthSmallest(
+    const std::vector<int>& a,
+    const std::vector<std::tuple<int, int, int>>& queries) {
+    std::vector<int> sortedVals = a;
+    std::sort(sortedVals.begin(), sortedVals.end());
+    sortedVals.erase(std::unique(sortedVals.begin(), sortedVals.end()), sortedVals.end());
+    std::unordered_map<int, int> compress;
+    for (int i = 0; i < static_cast<int>(sortedVals.size()); i++) compress[sortedVals[i]] = i;
+
+    PersistentSegmentTree pst(static_cast<int>(sortedVals.size()));
+    for (int v : a) pst.addVersion(compress[v]);
+
+    std::vector<int> answers;
+    for (auto [l, r, k] : queries) {
+        int idx = pst.kthSmallest(l, r, 0, static_cast<int>(sortedVals.size()) - 1, k);
+        answers.push_back(sortedVals[idx]);
+    }
+    return answers;
+}
+```
+
+```rust
+use std::collections::HashMap;
+
+struct PersistentSegmentTree {
+    size: usize,
+    // 各ノード: 左の子・右の子のインデックスと、その区間の個数
+    left: Vec<usize>,
+    right: Vec<usize>,
+    count: Vec<usize>,
+    roots: Vec<usize>,
+}
+
+impl PersistentSegmentTree {
+    fn new(size: usize) -> Self {
+        let mut pst = PersistentSegmentTree {
+            size,
+            left: vec![0],
+            right: vec![0],
+            count: vec![0],
+            roots: Vec::new(),
+        };
+        let root = pst.build(0, size - 1);
+        pst.roots.push(root);
+        pst
+    }
+
+    fn new_node(&mut self, left: usize, right: usize, count: usize) -> usize {
+        self.left.push(left);
+        self.right.push(right);
+        self.count.push(count);
+        self.count.len() - 1
+    }
+
+    fn build(&mut self, lo: usize, hi: usize) -> usize {
+        if lo == hi {
+            return self.new_node(0, 0, 0);
+        }
+        let mid = (lo + hi) / 2;
+        let l = self.build(lo, mid);
+        let r = self.build(mid + 1, hi);
+        self.new_node(l, r, 0)
+    }
+
+    fn update(&mut self, prev: usize, lo: usize, hi: usize, pos: usize) -> usize {
+        if lo == hi {
+            return self.new_node(0, 0, self.count[prev] + 1);
+        }
+        let mid = (lo + hi) / 2;
+        let (new_left, new_right) = if pos <= mid {
+            (self.update(self.left[prev], lo, mid, pos), self.right[prev])
+        } else {
+            (self.left[prev], self.update(self.right[prev], mid + 1, hi, pos))
+        };
+        let count = self.count[new_left] + self.count[new_right];
+        self.new_node(new_left, new_right, count)
+    }
+
+    // 直前のバージョンに要素posを1個追加した新バージョンを作る
+    fn add_version(&mut self, pos: usize) {
+        let prev = *self.roots.last().unwrap();
+        let root = self.update(prev, 0, self.size - 1, pos);
+        self.roots.push(root);
+    }
+
+    // バージョンver_lとver_rの差分でk番目(0-indexed)に小さい圧縮値を返す
+    fn kth_smallest(&self, ver_l: usize, ver_r: usize, mut lo: usize, mut hi: usize, mut k: usize) -> usize {
+        let (mut node_l, mut node_r) = (self.roots[ver_l], self.roots[ver_r]);
+        while lo < hi {
+            let mid = (lo + hi) / 2;
+            let left_count = self.count[self.left[node_r]] - self.count[self.left[node_l]];
+            if k < left_count {
+                node_l = self.left[node_l];
+                node_r = self.left[node_r];
+                hi = mid;
+            } else {
+                k -= left_count;
+                node_l = self.right[node_l];
+                node_r = self.right[node_r];
+                lo = mid + 1;
+            }
+        }
+        lo
+    }
+}
+
+// queries: (l, r, k) 0-indexed半開区間[l, r)でk番目(0-indexed)に小さい値
+fn range_kth_smallest(a: &[i32], queries: &[(usize, usize, usize)]) -> Vec<i32> {
+    let mut sorted_vals: Vec<i32> = a.to_vec();
+    sorted_vals.sort_unstable();
+    sorted_vals.dedup();
+    let compress: HashMap<i32, usize> =
+        sorted_vals.iter().enumerate().map(|(i, &v)| (v, i)).collect();
+
+    let mut pst = PersistentSegmentTree::new(sorted_vals.len());
+    for v in a {
+        pst.add_version(compress[v]);
+    }
+    queries
+        .iter()
+        .map(|&(l, r, k)| sorted_vals[pst.kth_smallest(l, r, 0, sorted_vals.len() - 1, k)])
+        .collect()
+}
+```
+
+```csharp
+using System.Collections.Generic;
+
+class PersistentSegmentTree
+{
+    private readonly int _size;
+    // 各ノード: 左の子・右の子のインデックスと、その区間の個数
+    private readonly List<int> _left = new() { 0 };
+    private readonly List<int> _right = new() { 0 };
+    private readonly List<int> _count = new() { 0 };
+    private readonly List<int> _roots = new();
+
+    public PersistentSegmentTree(int size)
+    {
+        _size = size;
+        _roots.Add(Build(0, size - 1));
+    }
+
+    private int NewNode(int left, int right, int count)
+    {
+        _left.Add(left);
+        _right.Add(right);
+        _count.Add(count);
+        return _count.Count - 1;
+    }
+
+    private int Build(int lo, int hi)
+    {
+        if (lo == hi) return NewNode(0, 0, 0);
+        int mid = (lo + hi) / 2;
+        int l = Build(lo, mid);
+        int r = Build(mid + 1, hi);
+        return NewNode(l, r, 0);
+    }
+
+    private int Update(int prev, int lo, int hi, int pos)
+    {
+        if (lo == hi) return NewNode(0, 0, _count[prev] + 1);
+        int mid = (lo + hi) / 2;
+        int newLeft, newRight;
+        if (pos <= mid)
+        {
+            newLeft = Update(_left[prev], lo, mid, pos);
+            newRight = _right[prev];
+        }
+        else
+        {
+            newLeft = _left[prev];
+            newRight = Update(_right[prev], mid + 1, hi, pos);
+        }
+        return NewNode(newLeft, newRight, _count[newLeft] + _count[newRight]);
+    }
+
+    // 直前のバージョンに要素posを1個追加した新バージョンを作る
+    public void AddVersion(int pos)
+    {
+        _roots.Add(Update(_roots[^1], 0, _size - 1, pos));
+    }
+
+    // バージョンverLとverRの差分でk番目(0-indexed)に小さい圧縮値を返す
+    public int KthSmallest(int verL, int verR, int lo, int hi, int k)
+    {
+        int nodeL = _roots[verL], nodeR = _roots[verR];
+        while (lo < hi)
+        {
+            int mid = (lo + hi) / 2;
+            int leftCount = _count[_left[nodeR]] - _count[_left[nodeL]];
+            if (k < leftCount)
+            {
+                nodeL = _left[nodeL];
+                nodeR = _left[nodeR];
+                hi = mid;
+            }
+            else
+            {
+                k -= leftCount;
+                nodeL = _right[nodeL];
+                nodeR = _right[nodeR];
+                lo = mid + 1;
+            }
+        }
+        return lo;
+    }
+}
+
+// queries: (l, r, k) 0-indexed半開区間[l, r)でk番目(0-indexed)に小さい値
+static List<int> RangeKthSmallest(List<int> a, List<(int l, int r, int k)> queries)
+{
+    var sortedVals = new List<int>(new HashSet<int>(a));
+    sortedVals.Sort();
+    var compress = new Dictionary<int, int>();
+    for (int i = 0; i < sortedVals.Count; i++) compress[sortedVals[i]] = i;
+
+    var pst = new PersistentSegmentTree(sortedVals.Count);
+    foreach (int v in a) pst.AddVersion(compress[v]);
+
+    var answers = new List<int>();
+    foreach (var (l, r, k) in queries)
+    {
+        int idx = pst.KthSmallest(l, r, 0, sortedVals.Count - 1, k);
+        answers.Add(sortedVals[idx]);
+    }
+    return answers;
+}
+```

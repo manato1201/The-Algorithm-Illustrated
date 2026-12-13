@@ -146,3 +146,163 @@ console.log(isInCore(shapleyEqualSplit, vConvexGame, players)); // true
 const skewedSplit = new Map([[1, 7], [2, 1], [3, 1]]);
 console.log(isInCore(skewedSplit, vConvexGame, players)); // false
 ```
+
+```cpp
+#include <cmath>
+#include <functional>
+#include <map>
+#include <set>
+#include <vector>
+
+// 配分allocationが、特性関数vのもとでコアに属するかを判定する
+bool is_in_core(const std::map<int, double>& allocation,
+                const std::function<double(const std::set<int>&)>& v,
+                const std::vector<int>& players, double tol = 1e-9) {
+    double total = 0.0;
+    for (const auto& [player, amount] : allocation) total += amount;
+    if (std::abs(total - v(std::set<int>(players.begin(), players.end()))) > tol)
+        return false;  // 効率性(全体の価値をちょうど配分しきっているか)を満たさない
+
+    int n = static_cast<int>(players.size());
+    // 空集合と全体を除く全ての提携を調べる
+    for (int mask = 1; mask < (1 << n) - 1; mask++) {
+        std::set<int> s;
+        double sub_total = 0.0;
+        for (int i = 0; i < n; i++)
+            if (mask & (1 << i)) {
+                s.insert(players[i]);
+                sub_total += allocation.at(players[i]);
+            }
+        if (sub_total + tol < v(s))
+            return false;  // 提携sが単独離脱で配分より得をしてしまう
+    }
+    return true;
+}
+
+// 対称な3人多数決ゲーム: どの2人が組んでも価値1、単独では0
+double v_majority_game(const std::set<int>& coalition) {
+    return coalition.size() >= 2 ? 1.0 : 0.0;
+}
+
+// 限界貢献度がプレイヤー数とともに増加する凸ゲームの例
+double v_convex_game(const std::set<int>& coalition) {
+    std::map<std::set<int>, double> singles{{{1}, 1.0}, {{2}, 1.0}, {{3}, 1.0}};
+    std::map<std::set<int>, double> pairs{{{1, 2}, 4.0}, {{1, 3}, 4.0}, {{2, 3}, 4.0}};
+    if (coalition.empty()) return 0.0;
+    if (coalition.size() == 3) return 9.0;
+    auto it = pairs.find(coalition);
+    if (it != pairs.end()) return it->second;
+    auto it2 = singles.find(coalition);
+    return it2 != singles.end() ? it2->second : 0.0;
+}
+```
+
+```rust
+use std::collections::{HashMap, HashSet};
+
+// 配分allocationが、特性関数vのもとでコアに属するかを判定する
+fn is_in_core(
+    allocation: &HashMap<i32, f64>,
+    v: impl Fn(&HashSet<i32>) -> f64,
+    players: &[i32],
+    tol: f64,
+) -> bool {
+    let total: f64 = allocation.values().sum();
+    let grand: HashSet<i32> = players.iter().copied().collect();
+    if (total - v(&grand)).abs() > tol {
+        return false; // 効率性(全体の価値をちょうど配分しきっているか)を満たさない
+    }
+
+    let n = players.len();
+    // 空集合と全体を除く全ての提携を調べる
+    for mask in 1..(1usize << n) - 1 {
+        let mut s = HashSet::new();
+        let mut sub_total = 0.0;
+        for i in 0..n {
+            if mask & (1 << i) != 0 {
+                s.insert(players[i]);
+                sub_total += allocation[&players[i]];
+            }
+        }
+        if sub_total + tol < v(&s) {
+            return false; // 提携sが単独離脱で配分より得をしてしまう
+        }
+    }
+    true
+}
+
+// 対称な3人多数決ゲーム: どの2人が組んでも価値1、単独では0
+fn v_majority_game(coalition: &HashSet<i32>) -> f64 {
+    if coalition.len() >= 2 { 1.0 } else { 0.0 }
+}
+
+// 限界貢献度がプレイヤー数とともに増加する凸ゲームの例
+fn v_convex_game(coalition: &HashSet<i32>) -> f64 {
+    let mut members: Vec<i32> = coalition.iter().copied().collect();
+    members.sort();
+    match members.as_slice() {
+        [] => 0.0,
+        [1] | [2] | [3] => 1.0,
+        [1, 2] | [1, 3] | [2, 3] => 4.0,
+        [1, 2, 3] => 9.0,
+        _ => 0.0,
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+static class GameTheoryCore
+{
+    // 配分allocationが、特性関数vのもとでコアに属するかを判定する
+    public static bool IsInCore(
+        Dictionary<int, double> allocation,
+        Func<HashSet<int>, double> v,
+        List<int> players,
+        double tol = 1e-9)
+    {
+        double total = 0;
+        foreach (double amount in allocation.Values) total += amount;
+        if (Math.Abs(total - v(new HashSet<int>(players))) > tol)
+            return false; // 効率性(全体の価値をちょうど配分しきっているか)を満たさない
+
+        int n = players.Count;
+        // 空集合と全体を除く全ての提携を調べる
+        for (int mask = 1; mask < (1 << n) - 1; mask++)
+        {
+            var s = new HashSet<int>();
+            double subTotal = 0;
+            for (int i = 0; i < n; i++)
+                if ((mask & (1 << i)) != 0)
+                {
+                    s.Add(players[i]);
+                    subTotal += allocation[players[i]];
+                }
+            if (subTotal + tol < v(s))
+                return false; // 提携sが単独離脱で配分より得をしてしまう
+        }
+        return true;
+    }
+
+    // 対称な3人多数決ゲーム: どの2人が組んでも価値1、単独では0
+    public static double VMajorityGame(HashSet<int> coalition)
+        => coalition.Count >= 2 ? 1.0 : 0.0;
+
+    // 限界貢献度がプレイヤー数とともに増加する凸ゲームの例
+    public static double VConvexGame(HashSet<int> coalition)
+    {
+        var singles = new Dictionary<string, double> { ["1"] = 1, ["2"] = 1, ["3"] = 1 };
+        var pairs = new Dictionary<string, double>
+            { ["1,2"] = 4, ["1,3"] = 4, ["2,3"] = 4 };
+        if (coalition.Count == 0) return 0;
+        if (coalition.Count == 3) return 9;
+        var members = new List<int>(coalition);
+        members.Sort();
+        string key = string.Join(",", members);
+        if (pairs.TryGetValue(key, out double pairValue)) return pairValue;
+        return singles.TryGetValue(key, out double singleValue) ? singleValue : 0;
+    }
+}
+```

@@ -124,3 +124,136 @@ function adamsBashforth4(
 // 例: dy/dx = -y (解析解 y = e^-x)、y(0) = 1
 const result = adamsBashforth4((x, y) => -y, 0, 1, 0.1, 20);
 ```
+
+```cpp
+#include <functional>
+#include <utility>
+#include <vector>
+
+double rk4_step(const std::function<double(double, double)>& f,
+                double x, double y, double h) {
+    double k1 = f(x, y);
+    double k2 = f(x + h / 2, y + h / 2 * k1);
+    double k3 = f(x + h / 2, y + h / 2 * k2);
+    double k4 = f(x + h, y + h * k3);
+    return y + h / 6 * (k1 + 2 * k2 + 2 * k3 + k4);
+}
+
+// 4段階アダムス・バシュフォース法。起動は4次ルンゲ・クッタ法
+std::vector<std::pair<double, double>> adams_bashforth_4(
+    const std::function<double(double, double)>& f,
+    double x0, double y0, double h, int n_steps) {
+    std::vector<double> xs = {x0};
+    std::vector<double> ys = {y0};
+    // 起動処理: 最初の3ステップは4次ルンゲ・クッタ法で計算
+    for (int i = 0; i < 3; i++) {
+        double y_next = rk4_step(f, xs.back(), ys.back(), h);
+        xs.push_back(xs.back() + h);
+        ys.push_back(y_next);
+    }
+
+    std::vector<double> fs;
+    for (int i = 0; i < 4; i++) fs.push_back(f(xs[i], ys[i]));
+    for (int i = 0; i < n_steps - 3; i++) {
+        size_t last = fs.size();
+        double y_next = ys.back() + h / 24 * (55 * fs[last - 1] - 59 * fs[last - 2] +
+                                              37 * fs[last - 3] - 9 * fs[last - 4]);
+        double x_next = xs.back() + h;
+        xs.push_back(x_next);
+        ys.push_back(y_next);
+        fs.push_back(f(x_next, y_next));
+    }
+
+    std::vector<std::pair<double, double>> result;
+    for (size_t i = 0; i < xs.size(); i++) result.push_back({xs[i], ys[i]});
+    return result;
+}
+```
+
+```rust
+fn rk4_step<F: Fn(f64, f64) -> f64>(f: &F, x: f64, y: f64, h: f64) -> f64 {
+    let k1 = f(x, y);
+    let k2 = f(x + h / 2.0, y + h / 2.0 * k1);
+    let k3 = f(x + h / 2.0, y + h / 2.0 * k2);
+    let k4 = f(x + h, y + h * k3);
+    y + h / 6.0 * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
+}
+
+// 4段階アダムス・バシュフォース法。起動は4次ルンゲ・クッタ法
+fn adams_bashforth_4<F: Fn(f64, f64) -> f64>(
+    f: F,
+    x0: f64,
+    y0: f64,
+    h: f64,
+    n_steps: usize,
+) -> Vec<(f64, f64)> {
+    let mut xs = vec![x0];
+    let mut ys = vec![y0];
+    // 起動処理: 最初の3ステップは4次ルンゲ・クッタ法で計算
+    for _ in 0..3 {
+        let y_next = rk4_step(&f, *xs.last().unwrap(), *ys.last().unwrap(), h);
+        xs.push(xs.last().unwrap() + h);
+        ys.push(y_next);
+    }
+
+    let mut fs: Vec<f64> = (0..4).map(|i| f(xs[i], ys[i])).collect();
+    for _ in 0..n_steps.saturating_sub(3) {
+        let last = fs.len();
+        let y_next = ys.last().unwrap()
+            + h / 24.0 * (55.0 * fs[last - 1] - 59.0 * fs[last - 2]
+                + 37.0 * fs[last - 3] - 9.0 * fs[last - 4]);
+        let x_next = xs.last().unwrap() + h;
+        xs.push(x_next);
+        ys.push(y_next);
+        fs.push(f(x_next, y_next));
+    }
+
+    xs.into_iter().zip(ys).collect()
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+static double Rk4Step(Func<double, double, double> f, double x, double y, double h)
+{
+    double k1 = f(x, y);
+    double k2 = f(x + h / 2, y + h / 2 * k1);
+    double k3 = f(x + h / 2, y + h / 2 * k2);
+    double k4 = f(x + h, y + h * k3);
+    return y + h / 6 * (k1 + 2 * k2 + 2 * k3 + k4);
+}
+
+// 4段階アダムス・バシュフォース法。起動は4次ルンゲ・クッタ法
+static List<(double X, double Y)> AdamsBashforth4(
+    Func<double, double, double> f, double x0, double y0, double h, int nSteps)
+{
+    var xs = new List<double> { x0 };
+    var ys = new List<double> { y0 };
+    // 起動処理: 最初の3ステップは4次ルンゲ・クッタ法で計算
+    for (int i = 0; i < 3; i++)
+    {
+        double yNext = Rk4Step(f, xs[^1], ys[^1], h);
+        xs.Add(xs[^1] + h);
+        ys.Add(yNext);
+    }
+
+    var fs = new List<double>();
+    for (int i = 0; i < 4; i++) fs.Add(f(xs[i], ys[i]));
+    for (int i = 0; i < nSteps - 3; i++)
+    {
+        int last = fs.Count;
+        double yNext = ys[^1] + h / 24 * (55 * fs[last - 1] - 59 * fs[last - 2]
+                                          + 37 * fs[last - 3] - 9 * fs[last - 4]);
+        double xNext = xs[^1] + h;
+        xs.Add(xNext);
+        ys.Add(yNext);
+        fs.Add(f(xNext, yNext));
+    }
+
+    var result = new List<(double X, double Y)>();
+    for (int i = 0; i < xs.Count; i++) result.Add((xs[i], ys[i]));
+    return result;
+}
+```

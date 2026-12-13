@@ -167,3 +167,272 @@ function batAlgorithm(
   return { best, val: bestVal };
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <cmath>
+#include <functional>
+#include <utility>
+#include <vector>
+
+// 固定シードの小さな自前乱数(splitmix64)。[0, 1) を返す
+struct Rng {
+    unsigned long long state;
+    explicit Rng(unsigned long long seed) : state(seed + 0x9e3779b97f4a7c15ULL) {}
+    double next() {
+        unsigned long long z = (state += 0x9e3779b97f4a7c15ULL);
+        z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
+        z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
+        return ((z ^ (z >> 31)) >> 11) * (1.0 / 9007199254740992.0);
+    }
+    double uniform(double lo, double hi) { return lo + next() * (hi - lo); }
+};
+
+double sphere(const std::vector<double>& x) {
+    double sum = 0.0;
+    for (double xi : x) sum += xi * xi;
+    return sum;
+}
+
+std::pair<std::vector<double>, double> bat_algorithm(
+    const std::function<double(const std::vector<double>&)>& objective,
+    int dim, std::pair<double, double> bounds, int n_bats = 25,
+    int iterations = 200, double f_min = 0.0, double f_max = 2.0,
+    double alpha = 0.9, double gamma = 0.9, unsigned long long seed = 0) {
+    Rng rng(seed);
+    double lo = bounds.first, hi = bounds.second;
+    std::vector<std::vector<double>> positions(n_bats, std::vector<double>(dim));
+    for (auto& p : positions)
+        for (double& v : p) v = rng.uniform(lo, hi);
+    std::vector<std::vector<double>> velocities(n_bats, std::vector<double>(dim, 0.0));
+    std::vector<double> fitness(n_bats), pulse_rate(n_bats, 0.5), loudness(n_bats, 1.0);
+    for (int i = 0; i < n_bats; i++) fitness[i] = objective(positions[i]);
+
+    int best_idx = static_cast<int>(
+        std::min_element(fitness.begin(), fitness.end()) - fitness.begin());
+    std::vector<double> best = positions[best_idx];
+    double best_val = fitness[best_idx];
+
+    for (int t = 0; t < iterations; t++) {
+        for (int i = 0; i < n_bats; i++) {
+            double freq = f_min + (f_max - f_min) * rng.next();
+            for (int d = 0; d < dim; d++)
+                velocities[i][d] += (positions[i][d] - best[d]) * freq;
+            std::vector<double> candidate(dim);
+            for (int d = 0; d < dim; d++)
+                candidate[d] = std::max(lo, std::min(hi, positions[i][d] + velocities[i][d]));
+
+            // 乱数がパルス率を超えたら、全体最良解の近傍を探る局所探索に切り替わる
+            if (rng.next() > pulse_rate[i]) {
+                double eps = rng.uniform(-1, 1);
+                double avg_loudness = 0.0;
+                for (double a : loudness) avg_loudness += a;
+                avg_loudness /= n_bats;
+                for (int d = 0; d < dim; d++)
+                    candidate[d] = std::max(lo, std::min(hi, best[d] + eps * avg_loudness));
+            }
+
+            double candidate_val = objective(candidate);
+            // 改善していて、かつ音量の閾値を満たせば新しい解を受理する
+            if (candidate_val <= fitness[i] && rng.next() < loudness[i]) {
+                positions[i] = candidate;
+                fitness[i] = candidate_val;
+                loudness[i] *= alpha;
+                pulse_rate[i] = 0.5 * (1 - std::exp(-gamma * t));
+            }
+            if (fitness[i] < best_val) {
+                best_val = fitness[i];
+                best = positions[i];
+            }
+        }
+    }
+    return {best, best_val};
+}
+```
+
+```rust
+// 固定シードの小さな自前乱数(splitmix64)。[0, 1) を返す
+struct Rng {
+    state: u64,
+}
+
+impl Rng {
+    fn new(seed: u64) -> Self {
+        Rng { state: seed.wrapping_add(0x9e3779b97f4a7c15) }
+    }
+    fn next(&mut self) -> f64 {
+        let mut z = self.state.wrapping_add(0x9e3779b97f4a7c15);
+        self.state = z;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
+        ((z ^ (z >> 31)) >> 11) as f64 * (1.0 / 9007199254740992.0)
+    }
+    fn uniform(&mut self, lo: f64, hi: f64) -> f64 {
+        lo + self.next() * (hi - lo)
+    }
+}
+
+fn sphere(x: &[f64]) -> f64 {
+    x.iter().map(|xi| xi * xi).sum()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn bat_algorithm(
+    objective: impl Fn(&[f64]) -> f64,
+    dim: usize,
+    bounds: (f64, f64),
+    n_bats: usize,
+    iterations: usize,
+    f_min: f64,
+    f_max: f64,
+    alpha: f64,
+    gamma: f64,
+    seed: u64,
+) -> (Vec<f64>, f64) {
+    let mut rng = Rng::new(seed);
+    let (lo, hi) = bounds;
+    let mut positions: Vec<Vec<f64>> = (0..n_bats)
+        .map(|_| (0..dim).map(|_| rng.uniform(lo, hi)).collect())
+        .collect();
+    let mut velocities = vec![vec![0.0; dim]; n_bats];
+    let mut fitness: Vec<f64> = positions.iter().map(|x| objective(x)).collect();
+    let mut pulse_rate = vec![0.5; n_bats];
+    let mut loudness = vec![1.0; n_bats];
+
+    let best_idx = (0..n_bats).min_by(|&a, &b| fitness[a].partial_cmp(&fitness[b]).unwrap()).unwrap();
+    let mut best = positions[best_idx].clone();
+    let mut best_val = fitness[best_idx];
+
+    for t in 0..iterations {
+        for i in 0..n_bats {
+            let freq = f_min + (f_max - f_min) * rng.next();
+            for d in 0..dim {
+                velocities[i][d] += (positions[i][d] - best[d]) * freq;
+            }
+            let mut candidate: Vec<f64> = (0..dim)
+                .map(|d| (positions[i][d] + velocities[i][d]).clamp(lo, hi))
+                .collect();
+
+            // 乱数がパルス率を超えたら、全体最良解の近傍を探る局所探索に切り替わる
+            if rng.next() > pulse_rate[i] {
+                let eps = rng.uniform(-1.0, 1.0);
+                let avg_loudness: f64 = loudness.iter().sum::<f64>() / n_bats as f64;
+                candidate = (0..dim).map(|d| (best[d] + eps * avg_loudness).clamp(lo, hi)).collect();
+            }
+
+            let candidate_val = objective(&candidate);
+            // 改善していて、かつ音量の閾値を満たせば新しい解を受理する
+            if candidate_val <= fitness[i] && rng.next() < loudness[i] {
+                positions[i] = candidate;
+                fitness[i] = candidate_val;
+                loudness[i] *= alpha;
+                pulse_rate[i] = 0.5 * (1.0 - (-gamma * t as f64).exp());
+            }
+            if fitness[i] < best_val {
+                best_val = fitness[i];
+                best = positions[i].clone();
+            }
+        }
+    }
+    (best, best_val)
+}
+```
+
+```csharp
+using System;
+
+// 固定シードの小さな自前乱数(splitmix64)。[0, 1) を返す
+struct Rng
+{
+    private ulong _state;
+    public Rng(ulong seed) { _state = seed + 0x9E3779B97F4A7C15UL; }
+    public double Next()
+    {
+        unchecked
+        {
+            ulong z = (_state += 0x9E3779B97F4A7C15UL);
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+            z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+            return ((z ^ (z >> 31)) >> 11) * (1.0 / 9007199254740992.0);
+        }
+    }
+    public double Uniform(double lo, double hi) => lo + Next() * (hi - lo);
+}
+
+static double Sphere(double[] x)
+{
+    double sum = 0;
+    foreach (double xi in x) sum += xi * xi;
+    return sum;
+}
+
+static (double[] Best, double Val) BatAlgorithm(
+    Func<double[], double> objective, int dim, (double Lo, double Hi) bounds,
+    int nBats = 25, int iterations = 200, double fMin = 0.0, double fMax = 2.0,
+    double alpha = 0.9, double gamma = 0.9, ulong seed = 0)
+{
+    var rng = new Rng(seed);
+    var (lo, hi) = bounds;
+    var positions = new double[nBats][];
+    var velocities = new double[nBats][];
+    var fitness = new double[nBats];
+    var pulseRate = new double[nBats];
+    var loudness = new double[nBats];
+    for (int i = 0; i < nBats; i++)
+    {
+        positions[i] = new double[dim];
+        velocities[i] = new double[dim];
+        for (int d = 0; d < dim; d++) positions[i][d] = rng.Uniform(lo, hi);
+        fitness[i] = objective(positions[i]);
+        pulseRate[i] = 0.5;
+        loudness[i] = 1.0;
+    }
+
+    int bestIdx = 0;
+    for (int i = 1; i < nBats; i++)
+        if (fitness[i] < fitness[bestIdx]) bestIdx = i;
+    double[] best = (double[])positions[bestIdx].Clone();
+    double bestVal = fitness[bestIdx];
+
+    for (int t = 0; t < iterations; t++)
+    {
+        for (int i = 0; i < nBats; i++)
+        {
+            double freq = fMin + (fMax - fMin) * rng.Next();
+            var candidate = new double[dim];
+            for (int d = 0; d < dim; d++)
+            {
+                velocities[i][d] += (positions[i][d] - best[d]) * freq;
+                candidate[d] = Math.Max(lo, Math.Min(hi, positions[i][d] + velocities[i][d]));
+            }
+
+            // 乱数がパルス率を超えたら、全体最良解の近傍を探る局所探索に切り替わる
+            if (rng.Next() > pulseRate[i])
+            {
+                double eps = rng.Uniform(-1, 1);
+                double avgLoudness = 0;
+                foreach (double a in loudness) avgLoudness += a;
+                avgLoudness /= nBats;
+                for (int d = 0; d < dim; d++)
+                    candidate[d] = Math.Max(lo, Math.Min(hi, best[d] + eps * avgLoudness));
+            }
+
+            double candidateVal = objective(candidate);
+            // 改善していて、かつ音量の閾値を満たせば新しい解を受理する
+            if (candidateVal <= fitness[i] && rng.Next() < loudness[i])
+            {
+                positions[i] = candidate;
+                fitness[i] = candidateVal;
+                loudness[i] *= alpha;
+                pulseRate[i] = 0.5 * (1 - Math.Exp(-gamma * t));
+            }
+            if (fitness[i] < bestVal)
+            {
+                bestVal = fitness[i];
+                best = (double[])positions[i].Clone();
+            }
+        }
+    }
+    return (best, bestVal);
+}
+```

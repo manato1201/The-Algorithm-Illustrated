@@ -102,3 +102,98 @@ const leaves = [3, 5, 2, 9, 12, 5, 23, 7];
 const result = negascout(leaves, 3, 0, -Infinity, Infinity, 1);
 console.log(result); // 5 -> 通常のネガマックス/アルファベータと同じ結果になる
 ```
+
+```cpp
+#include <algorithm>
+#include <limits>
+#include <vector>
+
+// 深さ固定の二分木をNegaScout(PVS)で評価する。leavesは葉の評価値(長さ2^depth)、signは手番を1/-1で表す
+double negascout(const std::vector<int>& leaves, int depth, int index, double alpha,
+                 double beta, int sign) {
+    if (depth == 0) return sign * leaves[index];
+
+    int children[2] = {index * 2, index * 2 + 1};
+    // 最初の子(想定される最善手=主変化)はフルウィンドウで探索する
+    double best = -negascout(leaves, depth - 1, children[0], -beta, -alpha, -sign);
+    alpha = std::max(alpha, best);
+
+    for (int i = 1; i < 2; ++i) {
+        if (alpha >= beta) break;  // 通常のアルファベータ枝刈りと同じカット条件
+
+        // 残りの子はまずヌルウィンドウ[alpha, alpha+1]で「best以下かどうか」だけ安く確認する
+        double score = -negascout(leaves, depth - 1, children[i], -alpha - 1, -alpha, -sign);
+        if (alpha < score && score < beta) {
+            // 想定(best以下のはず)が外れた場合のみ、フルウィンドウで正確な値を再探索する
+            score = -negascout(leaves, depth - 1, children[i], -beta, -score, -sign);
+        }
+        best = std::max(best, score);
+        alpha = std::max(alpha, best);
+    }
+    return best;
+}
+```
+
+```rust
+// 深さ固定の二分木をNegaScout(PVS)で評価する。leavesは葉の評価値(長さ2^depth)、signは手番を1/-1で表す
+fn negascout(leaves: &[i64], depth: usize, index: usize, mut alpha: f64, beta: f64, sign: i64) -> f64 {
+    if depth == 0 {
+        return (sign * leaves[index]) as f64;
+    }
+
+    let children = [index * 2, index * 2 + 1];
+    // 最初の子(想定される最善手=主変化)はフルウィンドウで探索する
+    let mut best = -negascout(leaves, depth - 1, children[0], -beta, -alpha, -sign);
+    alpha = alpha.max(best);
+
+    for &child in &children[1..] {
+        if alpha >= beta {
+            break; // 通常のアルファベータ枝刈りと同じカット条件
+        }
+        // 残りの子はまずヌルウィンドウ[alpha, alpha+1]で「best以下かどうか」だけ安く確認する
+        let mut score = -negascout(leaves, depth - 1, child, -alpha - 1.0, -alpha, -sign);
+        if alpha < score && score < beta {
+            // 想定(best以下のはず)が外れた場合のみ、フルウィンドウで正確な値を再探索する
+            score = -negascout(leaves, depth - 1, child, -beta, -score, -sign);
+        }
+        best = best.max(score);
+        alpha = alpha.max(best);
+    }
+    best
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+static class NegaScout
+{
+    // 深さ固定の二分木をNegaScout(PVS)で評価する。leavesは葉の評価値(長さ2^depth)、signは手番を1/-1で表す
+    public static double Search(List<int> leaves, int depth, int index, double alpha, double beta, int sign)
+    {
+        if (depth == 0) return sign * leaves[index];
+
+        int[] children = { index * 2, index * 2 + 1 };
+        // 最初の子(想定される最善手=主変化)はフルウィンドウで探索する
+        double best = -Search(leaves, depth - 1, children[0], -beta, -alpha, -sign);
+        alpha = Math.Max(alpha, best);
+
+        for (int i = 1; i < children.Length; i++)
+        {
+            if (alpha >= beta) break; // 通常のアルファベータ枝刈りと同じカット条件
+
+            // 残りの子はまずヌルウィンドウ[alpha, alpha+1]で「best以下かどうか」だけ安く確認する
+            double score = -Search(leaves, depth - 1, children[i], -alpha - 1, -alpha, -sign);
+            if (alpha < score && score < beta)
+            {
+                // 想定(best以下のはず)が外れた場合のみ、フルウィンドウで正確な値を再探索する
+                score = -Search(leaves, depth - 1, children[i], -beta, -score, -sign);
+            }
+            best = Math.Max(best, score);
+            alpha = Math.Max(alpha, best);
+        }
+        return best;
+    }
+}
+```

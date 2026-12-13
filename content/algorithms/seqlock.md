@@ -80,3 +80,123 @@ class SeqLock {
   }
 }
 ```
+
+```cpp
+#include <atomic>
+#include <mutex>
+#include <thread>
+
+// 書き込み中だけシーケンス番号を奇数にし、読み取り側はロックなしで読む
+class SeqLock {
+public:
+    void write(int value) {
+        std::lock_guard<std::mutex> lock(write_mutex_);  // ライター同士の直列化
+        seq_.fetch_add(1, std::memory_order_acq_rel);    // 奇数にする: 書き込み中
+        data_.store(value, std::memory_order_relaxed);
+        seq_.fetch_add(1, std::memory_order_release);    // 偶数に戻す: 書き込み完了
+    }
+
+    int read() const {
+        while (true) {
+            unsigned long long s1 = seq_.load(std::memory_order_acquire);
+            if (s1 % 2 == 1) {  // 書き込み中なのでリトライ
+                std::this_thread::yield();
+                continue;
+            }
+            int value = data_.load(std::memory_order_relaxed);
+            std::atomic_thread_fence(std::memory_order_acquire);
+            if (s1 == seq_.load(std::memory_order_acquire))
+                return value;  // 読み取り中に書き込みが割り込まなかった
+            // 読み取り中に書き込みが割り込んだのでリトライ
+        }
+    }
+
+private:
+    std::atomic<unsigned long long> seq_{0};
+    mutable std::mutex write_mutex_;
+    std::atomic<int> data_{0};
+};
+```
+
+```rust
+use std::sync::atomic::{fence, AtomicI64, AtomicU64, Ordering};
+use std::sync::Mutex;
+
+// 書き込み中だけシーケンス番号を奇数にし、読み取り側はロックなしで読む
+struct SeqLock {
+    seq: AtomicU64,
+    write_lock: Mutex<()>, // ライター同士の直列化
+    data: AtomicI64,
+}
+
+impl SeqLock {
+    fn new() -> Self {
+        SeqLock { seq: AtomicU64::new(0), write_lock: Mutex::new(()), data: AtomicI64::new(0) }
+    }
+
+    fn write(&self, value: i64) {
+        let _guard = self.write_lock.lock().unwrap();
+        self.seq.fetch_add(1, Ordering::AcqRel); // 奇数にする: 書き込み中
+        self.data.store(value, Ordering::Relaxed);
+        self.seq.fetch_add(1, Ordering::Release); // 偶数に戻す: 書き込み完了
+    }
+
+    fn read(&self) -> i64 {
+        loop {
+            let s1 = self.seq.load(Ordering::Acquire);
+            if s1 % 2 == 1 {
+                // 書き込み中なのでリトライ
+                std::hint::spin_loop();
+                continue;
+            }
+            let value = self.data.load(Ordering::Relaxed);
+            fence(Ordering::Acquire);
+            if s1 == self.seq.load(Ordering::Acquire) {
+                return value; // 読み取り中に書き込みが割り込まなかった
+            }
+            // 読み取り中に書き込みが割り込んだのでリトライ
+        }
+    }
+}
+```
+
+```csharp
+using System.Threading;
+
+// 書き込み中だけシーケンス番号を奇数にし、読み取り側はロックなしで読む
+class SeqLock
+{
+    private long _seq;
+    private readonly object _writeLock = new(); // ライター同士の直列化
+    private int _data;
+
+    public void Write(int value)
+    {
+        lock (_writeLock)
+        {
+            Interlocked.Increment(ref _seq); // 奇数にする: 書き込み中
+            Volatile.Write(ref _data, value);
+            Interlocked.Increment(ref _seq); // 偶数に戻す: 書き込み完了
+        }
+    }
+
+    public int Read()
+    {
+        var spin = new SpinWait();
+        while (true)
+        {
+            long s1 = Volatile.Read(ref _seq);
+            if (s1 % 2 == 1) // 書き込み中なのでリトライ
+            {
+                spin.SpinOnce();
+                continue;
+            }
+            int value = Volatile.Read(ref _data);
+            Thread.MemoryBarrier();
+            if (s1 == Volatile.Read(ref _seq))
+                return value; // 読み取り中に書き込みが割り込まなかった
+            // 読み取り中に書き込みが割り込んだのでリトライ
+        }
+    }
+}
+```

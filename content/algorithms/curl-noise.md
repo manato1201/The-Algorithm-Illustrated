@@ -102,3 +102,94 @@ function advect(
   return path;
 }
 ```
+
+```cpp
+#include <cmath>
+#include <utility>
+#include <vector>
+
+constexpr double H = 1e-3;  // 偏微分を差分で求めるときの刻み幅
+
+double potential(double x, double y) {
+    // 説明用に、なめらかなsinの和をポテンシャルの代わりに使う
+    // (実際の制作ではパーリンノイズなどのなめらかなノイズを使う)
+    return std::sin(1.3 * x + 0.7 * y) + 0.5 * std::sin(2.1 * y - 1.1 * x + 1.0);
+}
+
+std::pair<double, double> curl_velocity(double x, double y) {
+    double dpsi_dy = (potential(x, y + H) - potential(x, y - H)) / (2 * H);
+    double dpsi_dx = (potential(x + H, y) - potential(x - H, y)) / (2 * H);
+    return {dpsi_dy, -dpsi_dx};  // 勾配を90度回した向き
+}
+
+std::vector<std::pair<double, double>> advect(std::pair<double, double> p, double dt, int steps) {
+    std::vector<std::pair<double, double>> path = {p};
+    for (int i = 0; i < steps; i++) {
+        auto [vx, vy] = curl_velocity(path.back().first, path.back().second);
+        path.push_back({path.back().first + vx * dt, path.back().second + vy * dt});
+    }
+    return path;
+}
+```
+
+```rust
+const H: f64 = 1e-3; // 偏微分を差分で求めるときの刻み幅
+
+fn potential(x: f64, y: f64) -> f64 {
+    // 説明用に、なめらかなsinの和をポテンシャルの代わりに使う
+    // (実際の制作ではパーリンノイズなどのなめらかなノイズを使う)
+    (1.3 * x + 0.7 * y).sin() + 0.5 * (2.1 * y - 1.1 * x + 1.0).sin()
+}
+
+fn curl_velocity(x: f64, y: f64) -> (f64, f64) {
+    let dpsi_dy = (potential(x, y + H) - potential(x, y - H)) / (2.0 * H);
+    let dpsi_dx = (potential(x + H, y) - potential(x - H, y)) / (2.0 * H);
+    (dpsi_dy, -dpsi_dx) // 勾配を90度回した向き
+}
+
+fn advect(p: (f64, f64), dt: f64, steps: usize) -> Vec<(f64, f64)> {
+    let mut path = vec![p];
+    for _ in 0..steps {
+        let last = *path.last().unwrap();
+        let (vx, vy) = curl_velocity(last.0, last.1);
+        path.push((last.0 + vx * dt, last.1 + vy * dt));
+    }
+    path
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+static class CurlNoise
+{
+    public const double H = 1e-3; // 偏微分を差分で求めるときの刻み幅
+
+    public static double Potential(double x, double y)
+    {
+        // 説明用に、なめらかなsinの和をポテンシャルの代わりに使う
+        // (実際の制作ではパーリンノイズなどのなめらかなノイズを使う)
+        return Math.Sin(1.3 * x + 0.7 * y) + 0.5 * Math.Sin(2.1 * y - 1.1 * x + 1.0);
+    }
+
+    public static (double, double) CurlVelocity(double x, double y)
+    {
+        double dpsiDy = (Potential(x, y + H) - Potential(x, y - H)) / (2 * H);
+        double dpsiDx = (Potential(x + H, y) - Potential(x - H, y)) / (2 * H);
+        return (dpsiDy, -dpsiDx); // 勾配を90度回した向き
+    }
+
+    public static List<(double, double)> Advect((double, double) p, double dt, int steps)
+    {
+        var path = new List<(double, double)> { p };
+        for (int i = 0; i < steps; i++)
+        {
+            var last = path[path.Count - 1];
+            var (vx, vy) = CurlVelocity(last.Item1, last.Item2);
+            path.Add((last.Item1 + vx * dt, last.Item2 + vy * dt));
+        }
+        return path;
+    }
+}
+```

@@ -104,3 +104,137 @@ class EpochManager {
   }
 }
 ```
+
+```cpp
+#include <map>
+#include <optional>
+#include <utility>
+#include <vector>
+
+constexpr int NUM_EPOCHS = 3;  // 0, 1, 2 を巡回する
+
+template <typename T>
+class EpochManager {
+public:
+    int global_epoch = 0;
+
+    int enter(int thread_id) {
+        thread_epochs_[thread_id] = global_epoch;
+        return global_epoch;
+    }
+
+    void exit(int thread_id) { thread_epochs_[thread_id].reset(); }
+
+    void retire(T node) { garbage_[global_epoch].push_back(std::move(node)); }
+
+    std::vector<T> try_advance() {
+        // 全アクティブスレッドが現在のグローバルエポックに参加しているか確認する
+        for (const auto& [id, epoch] : thread_epochs_)
+            if (epoch && *epoch != global_epoch)
+                return {};  // 誰かまだ古いエポックにいるので前進できない
+
+        global_epoch = (global_epoch + 1) % NUM_EPOCHS;
+
+        // 2つ前のエポックのごみは、もう誰からも参照されていないので回収してよい
+        int reclaim_epoch = (global_epoch + 1) % NUM_EPOCHS;
+        std::vector<T> reclaimed;
+        reclaimed.swap(garbage_[reclaim_epoch]);
+        return reclaimed;
+    }
+
+private:
+    std::map<int, std::optional<int>> thread_epochs_;
+    std::vector<T> garbage_[NUM_EPOCHS];
+};
+```
+
+```rust
+use std::collections::HashMap;
+
+const NUM_EPOCHS: usize = 3; // 0, 1, 2 を巡回する
+
+struct EpochManager<T> {
+    global_epoch: usize,
+    thread_epochs: HashMap<i32, Option<usize>>,
+    garbage: [Vec<T>; NUM_EPOCHS],
+}
+
+impl<T> EpochManager<T> {
+    fn new() -> Self {
+        EpochManager {
+            global_epoch: 0,
+            thread_epochs: HashMap::new(),
+            garbage: [Vec::new(), Vec::new(), Vec::new()],
+        }
+    }
+
+    fn enter(&mut self, thread_id: i32) -> usize {
+        self.thread_epochs.insert(thread_id, Some(self.global_epoch));
+        self.global_epoch
+    }
+
+    fn exit(&mut self, thread_id: i32) {
+        self.thread_epochs.insert(thread_id, None);
+    }
+
+    fn retire(&mut self, node: T) {
+        self.garbage[self.global_epoch].push(node);
+    }
+
+    fn try_advance(&mut self) -> Vec<T> {
+        // 全アクティブスレッドが現在のグローバルエポックに参加しているか確認する
+        let blocked = self
+            .thread_epochs
+            .values()
+            .any(|e| e.map_or(false, |e| e != self.global_epoch));
+        if blocked {
+            return Vec::new(); // 誰かまだ古いエポックにいるので前進できない
+        }
+        self.global_epoch = (self.global_epoch + 1) % NUM_EPOCHS;
+
+        // 2つ前のエポックのごみは、もう誰からも参照されていないので回収してよい
+        let reclaim_epoch = (self.global_epoch + 1) % NUM_EPOCHS;
+        std::mem::take(&mut self.garbage[reclaim_epoch])
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+class EpochManager<T>
+{
+    private const int NumEpochs = 3; // 0, 1, 2 を巡回する
+    public int GlobalEpoch { get; private set; }
+    private readonly Dictionary<int, int?> _threadEpochs = new();
+    private readonly List<T>[] _garbage =
+        Enumerable.Range(0, NumEpochs).Select(_ => new List<T>()).ToArray();
+
+    public int Enter(int threadId)
+    {
+        _threadEpochs[threadId] = GlobalEpoch;
+        return GlobalEpoch;
+    }
+
+    public void Exit(int threadId) => _threadEpochs[threadId] = null;
+
+    public void Retire(T node) => _garbage[GlobalEpoch].Add(node);
+
+    public List<T> TryAdvance()
+    {
+        // 全アクティブスレッドが現在のグローバルエポックに参加しているか確認する
+        if (_threadEpochs.Values.Any(e => e is not null && e != GlobalEpoch))
+            return new List<T>(); // 誰かまだ古いエポックにいるので前進できない
+
+        GlobalEpoch = (GlobalEpoch + 1) % NumEpochs;
+
+        // 2つ前のエポックのごみは、もう誰からも参照されていないので回収してよい
+        int reclaimEpoch = (GlobalEpoch + 1) % NumEpochs;
+        var reclaimed = _garbage[reclaimEpoch];
+        _garbage[reclaimEpoch] = new List<T>();
+        return reclaimed;
+    }
+}
+```

@@ -117,3 +117,149 @@ function lateAcceptanceHillClimbing(
   return bestX;
 }
 ```
+
+```cpp
+#include <vector>
+
+double objective(int x) {
+    return -static_cast<double>((x - 3) * (x - 3)) + 10.0;
+}
+
+int late_acceptance_hill_climbing(int start_x, int history_length = 5,
+                                  int neighborhood_range = 1,
+                                  int max_iterations = 200) {
+    int current_x = start_x;
+    double current_value = objective(current_x);
+    int best_x = current_x;
+    double best_value = current_value;
+
+    // 履歴バッファを現在の評価値で初期化する
+    std::vector<double> history(history_length, current_value);
+
+    std::vector<int> deltas;
+    for (int d = -neighborhood_range; d <= neighborhood_range; d++) {
+        if (d != 0) deltas.push_back(d);
+    }
+
+    for (int i = 0; i < max_iterations; i++) {
+        int candidate_x = current_x + deltas[i % static_cast<int>(deltas.size())];
+        double candidate_value = objective(candidate_x);
+
+        // Lステップ前の評価値と比較する(直前の解とは比較しない点が山登り法との違い)
+        double reference_value = history[i % history_length];
+        if (candidate_value >= reference_value) {
+            current_x = candidate_x;
+            current_value = candidate_value;
+            if (current_value > best_value) {
+                best_x = current_x;
+                best_value = current_value;
+            }
+        }
+
+        // 受理されたかどうかに関わらず、履歴バッファは現在の評価値で更新する
+        history[i % history_length] = current_value;
+    }
+
+    return best_x;
+}
+```
+
+```rust
+fn objective(x: i64) -> f64 {
+    -((x - 3) * (x - 3)) as f64 + 10.0
+}
+
+fn late_acceptance_hill_climbing(
+    start_x: i64,
+    history_length: usize,
+    neighborhood_range: i64,
+    max_iterations: usize,
+) -> i64 {
+    let mut current_x = start_x;
+    let mut current_value = objective(current_x);
+    let mut best_x = current_x;
+    let mut best_value = current_value;
+
+    // 履歴バッファを現在の評価値で初期化する
+    let mut history = vec![current_value; history_length];
+
+    let deltas: Vec<i64> = (-neighborhood_range..=neighborhood_range)
+        .filter(|&d| d != 0)
+        .collect();
+
+    for i in 0..max_iterations {
+        let candidate_x = current_x + deltas[i % deltas.len()];
+        let candidate_value = objective(candidate_x);
+
+        // Lステップ前の評価値と比較する(直前の解とは比較しない点が山登り法との違い)
+        let reference_value = history[i % history_length];
+        if candidate_value >= reference_value {
+            current_x = candidate_x;
+            current_value = candidate_value;
+            if current_value > best_value {
+                best_x = current_x;
+                best_value = current_value;
+            }
+        }
+
+        // 受理されたかどうかに関わらず、履歴バッファは現在の評価値で更新する
+        history[i % history_length] = current_value;
+    }
+
+    best_x
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+static class LateAcceptanceHillClimbing
+{
+    public static double Objective(int x)
+    {
+        return -((x - 3) * (x - 3)) + 10.0;
+    }
+
+    public static int Search(int startX, int historyLength = 5,
+                             int neighborhoodRange = 1, int maxIterations = 200)
+    {
+        int currentX = startX;
+        double currentValue = Objective(currentX);
+        int bestX = currentX;
+        double bestValue = currentValue;
+
+        // 履歴バッファを現在の評価値で初期化する
+        var history = new List<double>();
+        for (int i = 0; i < historyLength; i++) history.Add(currentValue);
+
+        var deltas = new List<int>();
+        for (int d = -neighborhoodRange; d <= neighborhoodRange; d++)
+            if (d != 0) deltas.Add(d);
+
+        for (int i = 0; i < maxIterations; i++)
+        {
+            int candidateX = currentX + deltas[i % deltas.Count];
+            double candidateValue = Objective(candidateX);
+
+            // Lステップ前の評価値と比較する(直前の解とは比較しない点が山登り法との違い)
+            double referenceValue = history[i % historyLength];
+            if (candidateValue >= referenceValue)
+            {
+                currentX = candidateX;
+                currentValue = candidateValue;
+                if (currentValue > bestValue)
+                {
+                    bestX = currentX;
+                    bestValue = currentValue;
+                }
+            }
+
+            // 受理されたかどうかに関わらず、履歴バッファは現在の評価値で更新する
+            history[i % historyLength] = currentValue;
+        }
+
+        return bestX;
+    }
+}
+```

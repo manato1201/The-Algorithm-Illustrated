@@ -123,3 +123,157 @@ function wireworldStep(grid: number[][]): number[][] {
   return next;
 }
 ```
+
+```cpp
+#include <vector>
+
+const int EMPTY = 0;
+const int HEAD = 1;
+const int TAIL = 2;
+const int CONDUCTOR = 3;
+
+std::vector<std::vector<int>> wireworld_step(
+    const std::vector<std::vector<int>>& grid) {
+    int rows = static_cast<int>(grid.size());
+    int cols = rows > 0 ? static_cast<int>(grid[0].size()) : 0;
+    std::vector<std::vector<int>> next_grid(rows, std::vector<int>(cols, EMPTY));
+
+    for (int r = 0; r < rows; r++) {
+        for (int c = 0; c < cols; c++) {
+            int cell = grid[r][c];
+            if (cell == EMPTY) {
+                next_grid[r][c] = EMPTY;
+            } else if (cell == HEAD) {
+                next_grid[r][c] = TAIL;
+            } else if (cell == TAIL) {
+                next_grid[r][c] = CONDUCTOR;
+            } else {  // CONDUCTOR
+                int head_neighbors = 0;
+                for (int dr = -1; dr <= 1; dr++) {
+                    for (int dc = -1; dc <= 1; dc++) {
+                        if (dr == 0 && dc == 0) continue;
+                        int nr = r + dr, nc = c + dc;
+                        if (0 <= nr && nr < rows && 0 <= nc && nc < cols &&
+                            grid[nr][nc] == HEAD)
+                            head_neighbors++;
+                    }
+                }
+                next_grid[r][c] =
+                    (head_neighbors == 1 || head_neighbors == 2) ? HEAD : CONDUCTOR;
+            }
+        }
+    }
+
+    return next_grid;
+}
+```
+
+```rust
+const EMPTY: i32 = 0;
+const HEAD: i32 = 1;
+const TAIL: i32 = 2;
+const CONDUCTOR: i32 = 3;
+
+fn wireworld_step(grid: &[Vec<i32>]) -> Vec<Vec<i32>> {
+    let rows = grid.len();
+    let cols = if rows > 0 { grid[0].len() } else { 0 };
+    let mut next_grid = vec![vec![EMPTY; cols]; rows];
+
+    for r in 0..rows {
+        for c in 0..cols {
+            let cell = grid[r][c];
+            if cell == EMPTY {
+                next_grid[r][c] = EMPTY;
+            } else if cell == HEAD {
+                next_grid[r][c] = TAIL;
+            } else if cell == TAIL {
+                next_grid[r][c] = CONDUCTOR;
+            } else {
+                // CONDUCTOR
+                let mut head_neighbors = 0;
+                for dr in -1..=1 {
+                    for dc in -1..=1 {
+                        if dr == 0 && dc == 0 {
+                            continue;
+                        }
+                        let nr = r as i32 + dr;
+                        let nc = c as i32 + dc;
+                        if nr >= 0
+                            && (nr as usize) < rows
+                            && nc >= 0
+                            && (nc as usize) < cols
+                            && grid[nr as usize][nc as usize] == HEAD
+                        {
+                            head_neighbors += 1;
+                        }
+                    }
+                }
+                next_grid[r][c] = if head_neighbors == 1 || head_neighbors == 2 {
+                    HEAD
+                } else {
+                    CONDUCTOR
+                };
+            }
+        }
+    }
+
+    next_grid
+}
+```
+
+```csharp
+using System.Collections.Generic;
+
+const int Empty = 0;
+const int Head = 1;
+const int Tail = 2;
+const int Conductor = 3;
+
+static List<List<int>> WireworldStep(List<List<int>> grid)
+{
+    int rows = grid.Count;
+    int cols = rows > 0 ? grid[0].Count : 0;
+    var next = new List<List<int>>();
+    for (int r = 0; r < rows; r++)
+        next.Add(new List<int>(new int[cols]));
+
+    for (int r = 0; r < rows; r++)
+    {
+        for (int c = 0; c < cols; c++)
+        {
+            int cell = grid[r][c];
+            if (cell == Empty)
+            {
+                next[r][c] = Empty;
+            }
+            else if (cell == Head)
+            {
+                next[r][c] = Tail;
+            }
+            else if (cell == Tail)
+            {
+                next[r][c] = Conductor;
+            }
+            else // Conductor
+            {
+                int headNeighbors = 0;
+                for (int dr = -1; dr <= 1; dr++)
+                {
+                    for (int dc = -1; dc <= 1; dc++)
+                    {
+                        if (dr == 0 && dc == 0) continue;
+                        int nr = r + dr, nc = c + dc;
+                        if (0 <= nr && nr < rows && 0 <= nc && nc < cols &&
+                            grid[nr][nc] == Head)
+                            headNeighbors++;
+                    }
+                }
+                next[r][c] = headNeighbors == 1 || headNeighbors == 2
+                    ? Head : Conductor;
+            }
+        }
+    }
+
+    return next;
+}
+```

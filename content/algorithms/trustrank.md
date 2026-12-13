@@ -97,3 +97,121 @@ function trustRank(
   return scores;
 }
 ```
+
+```cpp
+#include <stdexcept>
+#include <unordered_map>
+#include <unordered_set>
+#include <vector>
+
+std::unordered_map<int, double> trustrank(
+    const std::unordered_map<int, std::vector<int>>& adj, int n,
+    const std::unordered_set<int>& seed_nodes, double damping = 0.85,
+    int iterations = 100) {
+    if (seed_nodes.empty())
+        throw std::invalid_argument("seed_nodesは1つ以上指定する必要がある");
+
+    // シードページにのみ初期トラストを割り当てる(均等分配)
+    double seed_value = 1.0 / static_cast<double>(seed_nodes.size());
+    std::unordered_map<int, double> scores, out_degree;
+    for (int v = 0; v < n; v++) {
+        scores[v] = seed_nodes.count(v) ? seed_value : 0.0;
+        auto it = adj.find(v);
+        out_degree[v] = it == adj.end() ? 0 : static_cast<double>(it->second.size());
+    }
+
+    for (int iter = 0; iter < iterations; iter++) {
+        std::unordered_map<int, double> new_scores;
+        for (int v = 0; v < n; v++)
+            new_scores[v] = (1 - damping) * (seed_nodes.count(v) ? seed_value : 0.0);
+        for (int u = 0; u < n; u++) {
+            if (out_degree[u] == 0) continue;  // 行き止まりからは伝播しない
+            double share = scores[u] / out_degree[u];
+            for (int v : adj.at(u)) new_scores[v] += damping * share;
+        }
+        scores = new_scores;
+    }
+    return scores;
+}
+```
+
+```rust
+use std::collections::{HashMap, HashSet};
+
+fn trustrank(
+    adj: &HashMap<i32, Vec<i32>>,
+    n: i32,
+    seed_nodes: &HashSet<i32>,
+    damping: f64,
+    iterations: usize,
+) -> HashMap<i32, f64> {
+    assert!(!seed_nodes.is_empty(), "seed_nodesは1つ以上指定する必要がある");
+
+    // シードページにのみ初期トラストを割り当てる(均等分配)
+    let seed_value = 1.0 / seed_nodes.len() as f64;
+    let mut scores: HashMap<i32, f64> = (0..n)
+        .map(|v| (v, if seed_nodes.contains(&v) { seed_value } else { 0.0 }))
+        .collect();
+    let out_degree: HashMap<i32, usize> = (0..n)
+        .map(|v| (v, adj.get(&v).map_or(0, |edges| edges.len())))
+        .collect();
+
+    for _ in 0..iterations {
+        let mut new_scores: HashMap<i32, f64> = (0..n)
+            .map(|v| {
+                let seed = if seed_nodes.contains(&v) { seed_value } else { 0.0 };
+                (v, (1.0 - damping) * seed)
+            })
+            .collect();
+        for u in 0..n {
+            if out_degree[&u] == 0 {
+                continue; // 行き止まりからは伝播しない
+            }
+            let share = scores[&u] / out_degree[&u] as f64;
+            for &v in &adj[&u] {
+                *new_scores.get_mut(&v).unwrap() += damping * share;
+            }
+        }
+        scores = new_scores;
+    }
+    scores
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+static Dictionary<int, double> TrustRank(
+    Dictionary<int, List<int>> adj, int n, HashSet<int> seedNodes,
+    double damping = 0.85, int iterations = 100)
+{
+    if (seedNodes.Count == 0)
+        throw new ArgumentException("seedNodesは1つ以上指定する必要がある");
+
+    // シードページにのみ初期トラストを割り当てる(均等分配)
+    double seedValue = 1.0 / seedNodes.Count;
+    var scores = new Dictionary<int, double>();
+    var outDegree = new Dictionary<int, int>();
+    for (int v = 0; v < n; v++)
+    {
+        scores[v] = seedNodes.Contains(v) ? seedValue : 0.0;
+        outDegree[v] = adj.TryGetValue(v, out var edges) ? edges.Count : 0;
+    }
+
+    for (int iter = 0; iter < iterations; iter++)
+    {
+        var newScores = new Dictionary<int, double>();
+        for (int v = 0; v < n; v++)
+            newScores[v] = (1 - damping) * (seedNodes.Contains(v) ? seedValue : 0.0);
+        for (int u = 0; u < n; u++)
+        {
+            if (outDegree[u] == 0) continue; // 行き止まりからは伝播しない
+            double share = scores[u] / outDegree[u];
+            foreach (int v in adj[u]) newScores[v] += damping * share;
+        }
+        scores = newScores;
+    }
+    return scores;
+}
+```

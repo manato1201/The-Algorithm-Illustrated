@@ -119,3 +119,143 @@ function boundaryEdges(triangles: Triangle[]): Set<string> {
   return boundary;
 }
 ```
+
+```cpp
+#include <array>
+#include <cmath>
+#include <limits>
+#include <map>
+#include <set>
+#include <utility>
+#include <vector>
+
+using Point = std::pair<double, double>;
+using Triangle = std::array<int, 3>;
+
+// 三角形a, b, cの外接円の半径を求める(退化(面積0)なら無限大を返す)
+double circumradius(const Point& a, const Point& b, const Point& c) {
+    double area2 = (b.first - a.first) * (c.second - a.second)
+                 - (b.second - a.second) * (c.first - a.first);
+    if (std::abs(area2) < 1e-12) return std::numeric_limits<double>::infinity();
+    auto dist = [](const Point& p, const Point& q) {
+        return std::hypot(p.first - q.first, p.second - q.second);
+    };
+    double la = dist(b, c), lb = dist(a, c), lc = dist(a, b);
+    return (la * lb * lc) / (2 * std::abs(area2));
+}
+
+// ドロネー三角形分割から、外接円の半径がalpha以下の三角形だけを残す
+std::vector<Triangle> alpha_shape(const std::vector<Point>& points,
+                                  const std::vector<Triangle>& triangles, double alpha) {
+    std::vector<Triangle> kept;
+    for (const auto& tri : triangles) {
+        if (circumradius(points[tri[0]], points[tri[1]], points[tri[2]]) <= alpha)
+            kept.push_back(tri);
+    }
+    return kept;
+}
+
+// 残った三角形集合から、境界(=1つの三角形にしか属さない辺)を抽出する
+std::set<std::pair<int, int>> boundary_edges(const std::vector<Triangle>& triangles) {
+    std::map<std::pair<int, int>, int> edge_count;
+    for (const auto& tri : triangles) {
+        const int idx[3][2] = {{tri[0], tri[1]}, {tri[1], tri[2]}, {tri[2], tri[0]}};
+        for (const auto& e : idx) {
+            auto key = e[0] < e[1] ? std::make_pair(e[0], e[1])
+                                    : std::make_pair(e[1], e[0]);
+            edge_count[key]++;
+        }
+    }
+    std::set<std::pair<int, int>> boundary;
+    for (const auto& [edge, cnt] : edge_count)
+        if (cnt == 1) boundary.insert(edge);
+    return boundary;
+}
+```
+
+```rust
+use std::collections::{HashMap, HashSet};
+
+type Point = (f64, f64);
+type Triangle = (usize, usize, usize);
+
+// 三角形a, b, cの外接円の半径を求める(退化(面積0)なら無限大を返す)
+fn circumradius(a: Point, b: Point, c: Point) -> f64 {
+    let area2 = (b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0);
+    if area2.abs() < 1e-12 {
+        return f64::INFINITY;
+    }
+    let dist = |p: Point, q: Point| (p.0 - q.0).hypot(p.1 - q.1);
+    let (la, lb, lc) = (dist(b, c), dist(a, c), dist(a, b));
+    (la * lb * lc) / (2.0 * area2.abs())
+}
+
+// ドロネー三角形分割から、外接円の半径がalpha以下の三角形だけを残す
+fn alpha_shape(points: &[Point], triangles: &[Triangle], alpha: f64) -> Vec<Triangle> {
+    triangles
+        .iter()
+        .copied()
+        .filter(|tri| circumradius(points[tri.0], points[tri.1], points[tri.2]) <= alpha)
+        .collect()
+}
+
+// 残った三角形集合から、境界(=1つの三角形にしか属さない辺)を抽出する
+fn boundary_edges(triangles: &[Triangle]) -> HashSet<(usize, usize)> {
+    let mut edge_count: HashMap<(usize, usize), usize> = HashMap::new();
+    for &(a, b, c) in triangles {
+        for (u, v) in [(a, b), (b, c), (c, a)] {
+            let key = if u < v { (u, v) } else { (v, u) };
+            *edge_count.entry(key).or_insert(0) += 1;
+        }
+    }
+    edge_count
+        .into_iter()
+        .filter(|(_, cnt)| *cnt == 1)
+        .map(|(edge, _)| edge)
+        .collect()
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+using Point = (double X, double Y);
+using Triangle = (int A, int B, int C);
+
+// 三角形a, b, cの外接円の半径を求める(退化(面積0)なら無限大を返す)
+static double Circumradius(Point a, Point b, Point c)
+{
+    double area2 = (b.X - a.X) * (c.Y - a.Y) - (b.Y - a.Y) * (c.X - a.X);
+    if (Math.Abs(area2) < 1e-12) return double.PositiveInfinity;
+    double Dist(Point p, Point q) => Math.Sqrt((p.X - q.X) * (p.X - q.X) + (p.Y - q.Y) * (p.Y - q.Y));
+    double la = Dist(b, c), lb = Dist(a, c), lc = Dist(a, b);
+    return (la * lb * lc) / (2 * Math.Abs(area2));
+}
+
+// ドロネー三角形分割から、外接円の半径がalpha以下の三角形だけを残す
+static List<Triangle> AlphaShape(List<Point> points, List<Triangle> triangles, double alpha)
+{
+    var kept = new List<Triangle>();
+    foreach (var tri in triangles)
+        if (Circumradius(points[tri.A], points[tri.B], points[tri.C]) <= alpha)
+            kept.Add(tri);
+    return kept;
+}
+
+// 残った三角形集合から、境界(=1つの三角形にしか属さない辺)を抽出する
+static HashSet<(int, int)> BoundaryEdges(List<Triangle> triangles)
+{
+    var edgeCount = new Dictionary<(int, int), int>();
+    foreach (var (a, b, c) in triangles)
+        foreach (var (u, v) in new[] { (a, b), (b, c), (c, a) })
+        {
+            var key = u < v ? (u, v) : (v, u);
+            edgeCount[key] = edgeCount.GetValueOrDefault(key) + 1;
+        }
+    var boundary = new HashSet<(int, int)>();
+    foreach (var (edge, cnt) in edgeCount)
+        if (cnt == 1) boundary.Add(edge);
+    return boundary;
+}
+```

@@ -137,3 +137,202 @@ class CompletelyFairScheduler {
   }
 }
 ```
+
+```cpp
+#include <algorithm>
+#include <string>
+#include <vector>
+
+struct CfsProcess {
+    std::string pid;
+    double weight;  // nice値から導かれる重み。大きいほど優先度が高い
+    double vruntime = 0.0;
+};
+
+class CompletelyFairScheduler {
+public:
+    void enqueue(CfsProcess& proc) {
+        if (!runnable_.empty()) {
+            double min_vruntime = runnable_.front()->vruntime;
+            proc.vruntime = std::max(proc.vruntime, min_vruntime);
+        }
+        insert(&proc);
+    }
+
+    // 最小vruntimeのプロセスを木(ここではソート済みリスト)から取り出す
+    CfsProcess* pick_next() {
+        if (runnable_.empty()) return nullptr;
+        CfsProcess* proc = runnable_.front();
+        runnable_.erase(runnable_.begin());
+        return proc;
+    }
+
+    // actual_time分だけ実行し、重みに応じてvruntimeを加算してから再挿入する
+    void run_slice(CfsProcess& proc, double actual_time) {
+        const double base_weight = 1.0;  // nice=0の基準重み
+        proc.vruntime += actual_time * (base_weight / proc.weight);
+        insert(&proc);
+    }
+
+    std::vector<std::string> simulate(std::vector<CfsProcess>& procs, int ticks,
+                                      double quantum = 1.0) {
+        for (auto& p : procs) enqueue(p);
+        std::vector<std::string> timeline;
+        for (int i = 0; i < ticks; i++) {
+            CfsProcess* current = pick_next();
+            if (current == nullptr) {
+                timeline.push_back("idle");
+                continue;
+            }
+            timeline.push_back(current->pid);
+            run_slice(*current, quantum);
+        }
+        return timeline;
+    }
+
+private:
+    std::vector<CfsProcess*> runnable_;  // vruntime昇順を維持する
+
+    void insert(CfsProcess* proc) {
+        // bisect_left相当: 同値の手前へ入れる(Python版に合わせる)
+        auto it = std::lower_bound(
+            runnable_.begin(), runnable_.end(), proc->vruntime,
+            [](const CfsProcess* p, double v) { return p->vruntime < v; });
+        runnable_.insert(it, proc);
+    }
+};
+```
+
+```rust
+struct CfsProcess {
+    pid: String,
+    weight: f64, // nice値から導かれる重み。大きいほど優先度が高い
+    vruntime: f64,
+}
+
+impl CfsProcess {
+    fn new(pid: &str, weight: f64) -> Self {
+        CfsProcess { pid: pid.to_string(), weight, vruntime: 0.0 }
+    }
+}
+
+struct CompletelyFairScheduler {
+    runnable: Vec<CfsProcess>, // vruntime昇順を維持する
+}
+
+impl CompletelyFairScheduler {
+    fn new() -> Self {
+        CompletelyFairScheduler { runnable: Vec::new() }
+    }
+
+    fn insert(&mut self, proc: CfsProcess) {
+        // bisect_left相当: 同値の手前へ入れる(Python版に合わせる)
+        let idx = self.runnable.partition_point(|p| p.vruntime < proc.vruntime);
+        self.runnable.insert(idx, proc);
+    }
+
+    fn enqueue(&mut self, mut proc: CfsProcess) {
+        if let Some(first) = self.runnable.first() {
+            proc.vruntime = proc.vruntime.max(first.vruntime);
+        }
+        self.insert(proc);
+    }
+
+    // 最小vruntimeのプロセスを木(ここではソート済みリスト)から取り出す
+    fn pick_next(&mut self) -> Option<CfsProcess> {
+        if self.runnable.is_empty() {
+            None
+        } else {
+            Some(self.runnable.remove(0))
+        }
+    }
+
+    // actual_time分だけ実行し、重みに応じてvruntimeを加算してから再挿入する
+    fn run_slice(&mut self, mut proc: CfsProcess, actual_time: f64) {
+        let base_weight = 1.0; // nice=0の基準重み
+        proc.vruntime += actual_time * (base_weight / proc.weight);
+        self.insert(proc);
+    }
+
+    fn simulate(&mut self, procs: Vec<CfsProcess>, ticks: usize, quantum: f64) -> Vec<String> {
+        for p in procs {
+            self.enqueue(p);
+        }
+        let mut timeline = Vec::new();
+        for _ in 0..ticks {
+            match self.pick_next() {
+                None => timeline.push("idle".to_string()),
+                Some(current) => {
+                    timeline.push(current.pid.clone());
+                    self.run_slice(current, quantum);
+                }
+            }
+        }
+        timeline
+    }
+}
+```
+
+```csharp
+using System;
+using System.Collections.Generic;
+
+class CfsProcess
+{
+    public string Pid;
+    public double Weight; // nice値から導かれる重み。大きいほど優先度が高い
+    public double Vruntime = 0.0;
+    public CfsProcess(string pid, double weight) { Pid = pid; Weight = weight; }
+}
+
+class CompletelyFairScheduler
+{
+    private readonly List<CfsProcess> _runnable = new(); // vruntime昇順を維持する
+
+    private void Insert(CfsProcess proc)
+    {
+        // bisect_left相当: 同値の手前へ入れる(Python版に合わせる)
+        int idx = _runnable.FindIndex(p => p.Vruntime >= proc.Vruntime);
+        if (idx < 0) idx = _runnable.Count;
+        _runnable.Insert(idx, proc);
+    }
+
+    public void Enqueue(CfsProcess proc)
+    {
+        if (_runnable.Count > 0)
+            proc.Vruntime = Math.Max(proc.Vruntime, _runnable[0].Vruntime);
+        Insert(proc);
+    }
+
+    // 最小vruntimeのプロセスを木(ここではソート済みリスト)から取り出す
+    public CfsProcess? PickNext()
+    {
+        if (_runnable.Count == 0) return null;
+        var proc = _runnable[0];
+        _runnable.RemoveAt(0);
+        return proc;
+    }
+
+    // actualTime分だけ実行し、重みに応じてvruntimeを加算してから再挿入する
+    public void RunSlice(CfsProcess proc, double actualTime)
+    {
+        const double baseWeight = 1.0; // nice=0の基準重み
+        proc.Vruntime += actualTime * (baseWeight / proc.Weight);
+        Insert(proc);
+    }
+
+    public List<string> Simulate(List<CfsProcess> procs, int ticks, double quantum = 1.0)
+    {
+        foreach (var p in procs) Enqueue(p);
+        var timeline = new List<string>();
+        for (int i = 0; i < ticks; i++)
+        {
+            var current = PickNext();
+            if (current == null) { timeline.Add("idle"); continue; }
+            timeline.Add(current.Pid);
+            RunSlice(current, quantum);
+        }
+        return timeline;
+    }
+}
+```

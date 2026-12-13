@@ -139,3 +139,227 @@ function variableNeighborhoodSearch(
   return bestX;
 }
 ```
+
+```cpp
+#include <cmath>
+#include <initializer_list>
+
+// 固定シードの小さな自前乱数(splitmix64)。[0, 1) を返す
+struct Rng {
+    unsigned long long state;
+    explicit Rng(unsigned long long seed) : state(seed + 0x9e3779b97f4a7c15ULL) {}
+    double next() {
+        unsigned long long z = (state += 0x9e3779b97f4a7c15ULL);
+        z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ULL;
+        z = (z ^ (z >> 27)) * 0x94d049bb133111ebULL;
+        return ((z ^ (z >> 31)) >> 11) * (1.0 / 9007199254740992.0);
+    }
+    double uniform(double lo, double hi) { return lo + next() * (hi - lo); }
+};
+
+double objective(double x) {
+    return 8 * std::sin(x / 2) - 0.01 * (x - 20) * (x - 20);
+}
+
+double local_search(double x, double step = 0.1, int max_steps = 300) {
+    double current = x;
+    for (int i = 0; i < max_steps; i++) {
+        bool improved = false;
+        for (int direction : {-1, 1}) {
+            double candidate = current + direction * step;
+            if (objective(candidate) > objective(current)) {
+                current = candidate;
+                improved = true;
+            }
+        }
+        if (!improved) break;
+    }
+    return current;
+}
+
+double shake(double x, int k, Rng& rng) {
+    double radius = k * 3.0;  // 近傍レベルkが上がるほど、より広い範囲からランダムに飛ぶ
+    return x + rng.uniform(-radius, radius);
+}
+
+double variable_neighborhood_search(double start_x, int k_max = 6,
+                                    int max_iterations = 200,
+                                    unsigned long long seed = 1) {
+    Rng rng(seed);
+    double best_x = local_search(start_x);
+    double best_value = objective(best_x);
+
+    for (int iter = 0; iter < max_iterations; iter++) {
+        int k = 1;
+        while (k <= k_max) {
+            double shaken_x = shake(best_x, k, rng);
+            double candidate_x = local_search(shaken_x);
+            double candidate_value = objective(candidate_x);
+            if (candidate_value > best_value) {
+                best_x = candidate_x;
+                best_value = candidate_value;
+                k = 1;  // 改善したので最も狭い近傍に戻る
+            } else {
+                k += 1;  // 改善しなければ次の(より広い)近傍を試す
+            }
+        }
+    }
+    return best_x;
+}
+```
+
+```rust
+// 固定シードの小さな自前乱数(splitmix64)。[0, 1) を返す
+struct Rng {
+    state: u64,
+}
+
+impl Rng {
+    fn new(seed: u64) -> Self {
+        Rng { state: seed.wrapping_add(0x9e3779b97f4a7c15) }
+    }
+    fn next(&mut self) -> f64 {
+        let mut z = self.state.wrapping_add(0x9e3779b97f4a7c15);
+        self.state = z;
+        z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9);
+        z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb);
+        ((z ^ (z >> 31)) >> 11) as f64 * (1.0 / 9007199254740992.0)
+    }
+    fn uniform(&mut self, lo: f64, hi: f64) -> f64 {
+        lo + self.next() * (hi - lo)
+    }
+}
+
+fn objective(x: f64) -> f64 {
+    8.0 * (x / 2.0).sin() - 0.01 * (x - 20.0) * (x - 20.0)
+}
+
+fn local_search(x: f64, step: f64, max_steps: usize) -> f64 {
+    let mut current = x;
+    for _ in 0..max_steps {
+        let mut improved = false;
+        for direction in [-1.0, 1.0] {
+            let candidate = current + direction * step;
+            if objective(candidate) > objective(current) {
+                current = candidate;
+                improved = true;
+            }
+        }
+        if !improved {
+            break;
+        }
+    }
+    current
+}
+
+fn shake(x: f64, k: usize, rng: &mut Rng) -> f64 {
+    let radius = k as f64 * 3.0; // 近傍レベルkが上がるほど、より広い範囲からランダムに飛ぶ
+    x + rng.uniform(-radius, radius)
+}
+
+fn variable_neighborhood_search(start_x: f64, k_max: usize, max_iterations: usize, seed: u64) -> f64 {
+    let mut rng = Rng::new(seed);
+    let mut best_x = local_search(start_x, 0.1, 300);
+    let mut best_value = objective(best_x);
+
+    for _ in 0..max_iterations {
+        let mut k = 1;
+        while k <= k_max {
+            let shaken_x = shake(best_x, k, &mut rng);
+            let candidate_x = local_search(shaken_x, 0.1, 300);
+            let candidate_value = objective(candidate_x);
+            if candidate_value > best_value {
+                best_x = candidate_x;
+                best_value = candidate_value;
+                k = 1; // 改善したので最も狭い近傍に戻る
+            } else {
+                k += 1; // 改善しなければ次の(より広い)近傍を試す
+            }
+        }
+    }
+    best_x
+}
+```
+
+```csharp
+using System;
+
+// 固定シードの小さな自前乱数(splitmix64)。[0, 1) を返す
+struct Rng
+{
+    private ulong _state;
+    public Rng(ulong seed) { _state = seed + 0x9E3779B97F4A7C15UL; }
+    public double Next()
+    {
+        unchecked
+        {
+            ulong z = (_state += 0x9E3779B97F4A7C15UL);
+            z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9UL;
+            z = (z ^ (z >> 27)) * 0x94D049BB133111EBUL;
+            return ((z ^ (z >> 31)) >> 11) * (1.0 / 9007199254740992.0);
+        }
+    }
+    public double Uniform(double lo, double hi) => lo + Next() * (hi - lo);
+}
+
+static double Objective(double x)
+{
+    return 8 * Math.Sin(x / 2) - 0.01 * (x - 20) * (x - 20);
+}
+
+static double LocalSearch(double x, double step = 0.1, int maxSteps = 300)
+{
+    double current = x;
+    for (int i = 0; i < maxSteps; i++)
+    {
+        bool improved = false;
+        foreach (int direction in new[] { -1, 1 })
+        {
+            double candidate = current + direction * step;
+            if (Objective(candidate) > Objective(current))
+            {
+                current = candidate;
+                improved = true;
+            }
+        }
+        if (!improved) break;
+    }
+    return current;
+}
+
+static double Shake(double x, int k, ref Rng rng)
+{
+    double radius = k * 3.0; // 近傍レベルkが上がるほど、より広い範囲からランダムに飛ぶ
+    return x + rng.Uniform(-radius, radius);
+}
+
+static double VariableNeighborhoodSearch(double startX, int kMax = 6,
+                                         int maxIterations = 200, ulong seed = 1)
+{
+    var rng = new Rng(seed);
+    double bestX = LocalSearch(startX);
+    double bestValue = Objective(bestX);
+
+    for (int iter = 0; iter < maxIterations; iter++)
+    {
+        int k = 1;
+        while (k <= kMax)
+        {
+            double shakenX = Shake(bestX, k, ref rng);
+            double candidateX = LocalSearch(shakenX);
+            double candidateValue = Objective(candidateX);
+            if (candidateValue > bestValue)
+            {
+                bestX = candidateX;
+                bestValue = candidateValue;
+                k = 1; // 改善したので最も狭い近傍に戻る
+            }
+            else
+            {
+                k += 1; // 改善しなければ次の(より広い)近傍を試す
+            }
+        }
+    }
+    return bestX;
+}
+```
