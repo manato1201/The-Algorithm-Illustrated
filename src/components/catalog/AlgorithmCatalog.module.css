@@ -628,6 +628,12 @@
   }
 }
 
+/* 一覧の各項目の上に置く小さな動くプレビュー(開く前に何をする図か分かるように) */
+.rowPreview {
+  display: block;
+  margin-bottom: var(--space-3);
+}
+
 .listRow {
   border: 1px dashed var(--color-line);
   border-radius: 0;

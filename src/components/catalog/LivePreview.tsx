@@ -9,6 +9,7 @@ import { stateColors, type StateColorKey } from "@/lib/design-tokens";
 import type { GridCellState } from "@/lib/pathfinding-visualizers";
 import { useMediaQuery } from "@/lib/use-media-query";
 import { drawFigurePreview, loadFigurePreview, type FigurePreview } from "./figure-preview";
+import { drawExtraPreview, loadExtraPreview, type ExtraPreview } from "./preview-extra";
 
 /** ソート・探索の棒グラフ系フレーム(array+highlight)。 */
 type BarFrame = {
@@ -21,7 +22,8 @@ type GridFrame = { cellStates: GridCellState[][] };
 type Loaded =
   | { kind: "bars"; frames: BarFrame[] }
   | { kind: "grid"; frames: GridFrame[] }
-  | { kind: "figure"; frames: unknown[]; figure: FigurePreview };
+  | { kind: "figure"; frames: unknown[]; figure: FigurePreview }
+  | { kind: "extra"; frames: unknown[]; extra: ExtraPreview };
 
 /** プレビュー用の入力(ソート)。画面の可視化と同じ並びの先頭を使う。 */
 const PREVIEW_ARRAY = [62, 11, 88, 34, 5, 77, 23, 45, 90, 8, 56, 41];
@@ -59,8 +61,12 @@ async function loadFrames(id: string): Promise<Loaded | null> {
   if (id in pathfinding.PATHFINDING_VISUALIZERS) {
     return { kind: "grid", frames: thin(pathfinding.PATHFINDING_VISUALIZERS[id]()) };
   }
+  const bar = await import("@/lib/bar-visualizers");
+  if (id in bar.BAR_VISUALIZERS) return { kind: "bars", frames: thin(bar.BAR_VISUALIZERS[id]()) };
   const figure = await loadFigurePreview(id, thin);
   if (figure) return { kind: "figure", frames: figure.frames, figure };
+  const extra = await loadExtraPreview(id, thin);
+  if (extra) return { kind: "extra", frames: extra.frames, extra };
   return null;
 }
 
@@ -73,6 +79,8 @@ type LivePreviewProps = {
   variant?: "card" | "hero";
   /** heroのHUDに出す名前(英字)。 */
   label?: string;
+  /** 小さな舞台に描けない図(3D・レーンなど)のときに、枠の中へ出す文字。 */
+  fallback?: string;
 };
 
 /**
@@ -84,6 +92,7 @@ export function LivePreview({
   algorithmId,
   variant = "card",
   label,
+  fallback,
 }: LivePreviewProps) {
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -160,7 +169,9 @@ export function LivePreview({
     // hero は上端にHUD(文字)が乗る。図がそこへ届かないよう、HUDの高さ分を空けて描く。
     const hudBand = variant === "hero" ? 28 : 0;
 
-    if (loaded.kind === "figure") {
+    if (loaded.kind === "extra") {
+      drawExtraPreview(ctx, loaded.extra, Math.min(shownStep, loaded.frames.length - 1), width, height, hudBand);
+    } else if (loaded.kind === "figure") {
       drawFigurePreview(ctx, loaded.figure, Math.min(shownStep, loaded.frames.length - 1), width, height, hudBand);
     } else if (loaded.kind === "bars") {
       const frame = loaded.frames[shownStep];
@@ -233,6 +244,11 @@ export function LivePreview({
       data-surface="dark"
     >
       <canvas ref={canvasRef} className={styles.canvas} aria-hidden="true" />
+      {failed && fallback ? (
+        <span className={styles.fallback} aria-hidden="true">
+          {fallback}
+        </span>
+      ) : null}
       {variant === "hero" ? (
         <div className={styles.hud} aria-hidden="true">
           <span className={styles.hudBadge}>

@@ -563,6 +563,16 @@ function AlgorithmRow({
 }) {
   return (
     <li className={styles.listRow}>
+      {algorithm.hasVisualizer ? (
+        <Link
+          href={`/algorithms/${algorithm.id}`}
+          className={styles.rowPreview}
+          tabIndex={-1}
+          aria-hidden="true"
+        >
+          <LivePreview algorithmId={algorithm.id} variant="card" fallback={algorithm.complexity} />
+        </Link>
+      ) : null}
       <div className={styles.listRowTop}>
         <Link href={`/algorithms/${algorithm.id}`} className={styles.listRowHead}>
           <span className={styles.listName}>{highlight(algorithm.name, query, styles.hit)}</span>
