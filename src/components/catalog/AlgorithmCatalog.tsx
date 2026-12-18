@@ -23,6 +23,7 @@ import {
 import { matchesSearchQuery } from "@/lib/algorithm-search";
 import { useFavorites } from "@/lib/use-favorites";
 import { useRecentlyViewed } from "@/lib/recently-viewed";
+import { highlight } from "@/lib/highlight";
 import { useMediaQuery } from "@/lib/use-media-query";
 import type { AlgorithmMeta } from "@/lib/content/algorithms";
 
@@ -419,7 +420,7 @@ export function AlgorithmCatalog({
             <section className={styles.results} aria-labelledby="results-heading">
               <div className={styles.resultsHeader}>
                 <h2 id="results-heading" className={styles.sectionLabel}>
-                  RESULTS {filterLabel}の絞り込み結果 — {filteredResults.length}件
+                  RESULTS {filterLabel}の絞り込み結果 — {filteredResults.length}件(全 {algorithms.length}件中)
                 </h2>
                 {isMobile ? (
                   <button
@@ -465,6 +466,7 @@ export function AlgorithmCatalog({
                       key={algorithm.id}
                       algorithm={algorithm}
                       showCategory
+                      query={query}
                       isFavorite={favorites.has(algorithm.id)}
                       favoritesLoaded={favoritesLoaded}
                       onToggleFavorite={toggleFavorite}
@@ -547,12 +549,14 @@ export function AlgorithmCatalog({
 function AlgorithmRow({
   algorithm,
   showCategory = false,
+  query = "",
   isFavorite,
   favoritesLoaded,
   onToggleFavorite,
 }: {
   algorithm: AlgorithmMeta;
   showCategory?: boolean;
+  query?: string;
   isFavorite: boolean;
   favoritesLoaded: boolean;
   onToggleFavorite: (id: string) => void;
@@ -561,7 +565,7 @@ function AlgorithmRow({
     <li className={styles.listRow}>
       <div className={styles.listRowTop}>
         <Link href={`/algorithms/${algorithm.id}`} className={styles.listRowHead}>
-          <span className={styles.listName}>{algorithm.name}</span>
+          <span className={styles.listName}>{highlight(algorithm.name, query, styles.hit)}</span>
           {showCategory ? (
             <span className={styles.listCategory}>
               {algorithm.category} ・ {algorithm.subcategory}
@@ -576,7 +580,7 @@ function AlgorithmRow({
           onToggle={() => onToggleFavorite(algorithm.id)}
         />
       </div>
-      <p className={styles.listSummary}>{algorithm.summary}</p>
+      <p className={styles.listSummary}>{highlight(algorithm.summary, query, styles.hit)}</p>
     </li>
   );
 }

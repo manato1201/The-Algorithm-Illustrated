@@ -11,6 +11,13 @@ export type SiteUpdate = {
  */
 export const SITE_UPDATES: SiteUpdate[] = [
   {
+    id: "2026-12-18-search-hit",
+    date: "2026-12-18",
+    title: "検索結果で一致した語を強調し、全体の件数も出すようにした",
+    description:
+      "検索結果のアルゴリズム名と一言のうち、一致した語に琥珀の下線と薄い地を付け、結果の見出しに全体の件数も出すようにした。",
+  },
+  {
     id: "2026-12-18-mark",
     date: "2026-12-18",
     title: "サイトのマークを、正方形のマスで組んだソートの階段にした",

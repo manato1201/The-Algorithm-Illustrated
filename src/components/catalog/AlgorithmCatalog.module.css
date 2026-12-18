@@ -598,6 +598,36 @@
   }
 }
 
+/* 検索語の一致(琥珀の下線と薄い地。色だけに頼らない) */
+.hit {
+  background: linear-gradient(
+      color-mix(in srgb, var(--color-accent-amber) 20%, transparent),
+      color-mix(in srgb, var(--color-accent-amber) 20%, transparent)
+    )
+    no-repeat 0 0 / 100% 100%;
+  color: inherit;
+  /* 一致した語の地が、左から 1 回だけ引かれる(動きを減らす設定では止まる) */
+  animation: hit-draw 0.5s ease both;
+  text-decoration: underline;
+  text-decoration-color: var(--color-accent-amber);
+  text-underline-offset: 3px;
+}
+
+@keyframes hit-draw {
+  from {
+    background-size: 0 100%;
+  }
+  to {
+    background-size: 100% 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hit {
+    animation: none;
+  }
+}
+
 .listRow {
   border: 1px dashed var(--color-line);
   border-radius: 0;
