@@ -11,6 +11,13 @@ export type SiteUpdate = {
  */
 export const SITE_UPDATES: SiteUpdate[] = [
   {
+    id: "2026-12-18-mark",
+    date: "2026-12-18",
+    title: "サイトのマークを、正方形のマスで組んだソートの階段にした",
+    description:
+      "タブのアイコン・ホーム画面・共有画像のマークを、4×4 の正方形のマスで組んだ階段に変えた。強調の 1 列(琥珀)が一番高く、16px でも階段の形が崩れにくい。",
+  },
+  {
     id: "2026-12-14-cpp-rust-csharp",
     date: "2026-12-14",
     title: "299 記事に C++・Rust・C# の実装例を足し、C# のコンパイルエラー 9 件を直した",
