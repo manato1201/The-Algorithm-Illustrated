@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import styles from "./DPTableVisualizer.module.css";
 import { PlaybackControls } from "./PlaybackControls";
 import { buildStepKinds, dpEntities } from "./step-timeline";
@@ -62,6 +62,39 @@ export function DPTableVisualizer({ algorithmId }: DPTableVisualizerProps) {
     return result;
   }, [frames, stepIndex]);
 
+  // 列の多い表は枠の中で横にスクロールする。いまの段で動いているマスが隠れたら、見える位置まで送る
+  const wrapRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const wrap = wrapRef.current;
+    if (!wrap || wrap.scrollWidth <= wrap.clientWidth) return;
+    if (stepIndex === 0) {
+      wrap.scrollLeft = 0;
+      return;
+    }
+    // 前の段から値か状態が変わったマスのうち、いちばん右の列(新しく埋まった所)を追う
+    const before = frames[stepIndex - 1]?.table;
+    let target: { row: number; col: number; weight: number } | null = null;
+    frames[stepIndex]?.table.forEach((row, i) => {
+      row.forEach((c, w) => {
+        const prev = before?.[i]?.[w];
+        const filled = prev?.value !== c.value;
+        if (!filled && (prev?.state === c.state || c.state === "idle")) return;
+        const weight = w + (filled ? 10000 : 0); // 値が入ったマスを優先する
+        if (!target || weight > target.weight) target = { row: i, col: w, weight };
+      });
+    });
+    const found = target as { row: number; col: number } | null;
+    const cell = found ? wrap.querySelectorAll("tbody tr")[found.row]?.querySelectorAll("td")[found.col] : null;
+    if (!cell) return;
+    const view = wrap.getBoundingClientRect();
+    const rect = cell.getBoundingClientRect();
+    const scale = view.width / wrap.offsetWidth || 1; // 拡大縮小している分
+    const labels = wrap.querySelector("th")?.getBoundingClientRect().width ?? 0; // 左に固定した見出し列
+    if (rect.left < view.left + labels || rect.right > view.right) {
+      wrap.scrollLeft += (rect.left + rect.width / 2 - (view.left + labels + view.right) / 2) / scale;
+    }
+  }, [frames, stepIndex]);
+
   if (!meta) return null;
 
   return (
@@ -75,7 +108,7 @@ export function DPTableVisualizer({ algorithmId }: DPTableVisualizerProps) {
       </div>
 
       <ZoomableStage hud={{ kind: stepKinds[stepIndex] ?? "idle", step: stepIndex, total: frames.length }}>
-        <div className={styles.tableWrap} role="region" aria-label="表(列が多いときは横にスクロールできます)" tabIndex={0}>
+        <div ref={wrapRef} className={styles.tableWrap} role="region" aria-label="表(列が多いときは横にスクロールできます)" tabIndex={0}>
           <table className={`${styles.table} ${meta.compact ? styles.compact : ""}`}>
             <thead>
               <tr>

@@ -14,8 +14,10 @@ type FieldVisualizerProps = { algorithmId: string };
 /** マスに書く数値。小数の先頭の 0 を省いて短くする(−0.32 → −.32)。 */
 function cellText(value: number, decimals: number): string {
   const s = value.toFixed(decimals);
+  // ちょうど 0 は ".0" にせず "0" と書く
+  if (Number(s) === 0) return "0";
   const trimmed = s.replace(/^(-?)0\./, "$1.");
-  return trimmed === "-.00" || trimmed === "-.0" ? trimmed.slice(1) : trimmed.replace("-", "−");
+  return trimmed.replace("-", "−");
 }
 
 /**
@@ -157,11 +159,11 @@ function FieldSvg({ frame, meta, width, maxHeight, markerPrefix }: { frame: Fiel
         </g>
       ))}
       {/* 枠の状態の形の印(色だけに頼らない)。狭い画面の小さなマスでも省かず、小さくして角に置く */}
-      {outlineMarks.map((o) =>
+      {outlineMarks.map((o, i) =>
         cell >= 22 ? (
-          <StateMark key={`om${o.r},${o.c}`} x={px(o.c) + 6} y={py(o.r) + 6} state={o.state} r={2.5} />
+          <StateMark key={`om${i}`} x={px(o.c) + 6} y={py(o.r) + 6} state={o.state} r={2.5} />
         ) : (
-          <StateMark key={`om${o.r},${o.c}`} x={px(o.c) + 5} y={py(o.r) + 5} state={o.state} r={2} />
+          <StateMark key={`om${i}`} x={px(o.c) + 5} y={py(o.r) + 5} state={o.state} r={2} />
         ),
       )}
 

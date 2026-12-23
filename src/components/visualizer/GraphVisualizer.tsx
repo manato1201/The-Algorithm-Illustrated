@@ -74,6 +74,19 @@ function computeBounds(nodes: { x: number; y: number }[]) {
   return { minX, maxX, minY, maxY };
 }
 
+/** 長い頂点名を、区切り(空白・記号・大文字の切り替わり)の中でいちばん中央に近い所で 2 行に分ける */
+function splitLabel(label: string): string[] {
+  const chars = Array.from(label);
+  let best = 0;
+  for (let i = 2; i < chars.length - 1; i++) {
+    const boundary =
+      /[\s_:・\-]/.test(chars[i - 1]) || chars[i] === "(" || (/[a-z0-9]/.test(chars[i - 1]) && /[A-Z]/.test(chars[i]));
+    if (boundary && (best === 0 || Math.abs(i - chars.length / 2) < Math.abs(best - chars.length / 2))) best = i;
+  }
+  if (best === 0) return [label];
+  return [chars.slice(0, best).join("").trim(), chars.slice(best).join("").trim()];
+}
+
 export function GraphVisualizer({ algorithmId }: GraphVisualizerProps) {
   const dataset = GRAPH_DATASETS[algorithmId];
   const bounds = useMemo(() => (dataset ? computeBounds(dataset.nodes) : null), [dataset]);
@@ -131,12 +144,20 @@ export function GraphVisualizer({ algorithmId }: GraphVisualizerProps) {
 
     const fromFrame = frames[tween.from];
 
-    // 頂点の半径: 通常は16px。長いラベル(状態集合 "{q1,q2,q3}" など)は、円を大きくして文字を読める大きさで収める。
-    const radiusFor = (label: string) => {
-      ctx.font = canvasFont(11);
-      return Math.min(26, Math.max(16, Math.ceil(ctx.measureText(label).width / 2) + 5));
-    };
-    const radii = new Map(dataset.nodes.map((n) => [n.id, radiusFor(n.label)]));
+    // 頂点の半径: 通常は16px。長いラベル(状態集合 "{q1,q2,q3}" など)は、円を大きくし、
+    // それでも入らない名前("AbstractFactory" など)は 2 行に分けて、途中で切らずに収める。
+    ctx.font = canvasFont(11);
+    const lineSets = new Map(
+      dataset.nodes.map((n) => [n.id, ctx.measureText(n.label).width > 44 ? splitLabel(n.label) : [n.label]]),
+    );
+    const radii = new Map(
+      dataset.nodes.map((n) => {
+        const widest = Math.max(...lineSets.get(n.id)!.map((line) => ctx.measureText(line).width));
+        return [n.id, Math.min(30, Math.max(16, Math.ceil(widest / 2) + 5))];
+      }),
+    );
+    // すべての重みが 1 の図(重みの意味がない図)では、辺に「1」を並べない。
+    const unweighted = dataset.edges.every((e) => e.weight === 1);
 
     // 往復の辺(A→B と B→A)は、同じ線・同じラベル位置に重なる。進行方向の左へ少しずらして並べる。
     const edgeKeys = new Set(dataset.edges.map((e) => `${e.from}>${e.to}`));
@@ -206,7 +227,11 @@ export function GraphVisualizer({ algorithmId }: GraphVisualizerProps) {
 
       const midX = (from.x + to.x) / 2;
       const midY = (from.y + to.y) / 2;
-      const label = currentFrame.edgeLabels?.[edge.id] ?? String(edge.weight);
+      const label = currentFrame.edgeLabels?.[edge.id] ?? (unweighted ? "" : String(edge.weight));
+      if (label === "") {
+        ctx.shadowBlur = 0;
+        continue;
+      }
       // 辺のラベルは、実際の文字幅を測って背景の幅を決める(長い文字でも背景から出ない)
       const labelFit = fitText(ctx, label, 72, 11, 9);
       const labelWidth = Math.max(24, labelFit.width + 8);
@@ -237,7 +262,10 @@ export function GraphVisualizer({ algorithmId }: GraphVisualizerProps) {
       ctx.shadowBlur = 0;
       // 頂点の塗り色(color)の実際の輝度から文字色を決める。状態色が増減しても常に読める組み合わせになる。
       ctx.fillStyle = readableTextColor(color);
-      fillFitText(ctx, node.label, x, y, nodeRadius * 2 - 4, 11, 8);
+      const lines = lineSets.get(node.id)!;
+      lines.forEach((line, i) => {
+        fillFitText(ctx, line, x, y + (i - (lines.length - 1) / 2) * 11, nodeRadius * 2 - 4, 11, 8);
+      });
 
       const distance = currentFrame.distances[node.id];
       if (distance !== undefined) {

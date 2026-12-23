@@ -4,7 +4,7 @@
  * (CSS 側の --font-mono と同じ並び)。
  */
 export const CANVAS_FONT_FAMILY =
-  "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+  'ui-monospace, SFMono-Regular, Menlo, Consolas, "BIZ UDGothic", Meiryo, monospace';
 
 export function canvasFont(size: number): string {
   return `${size}px ${CANVAS_FONT_FAMILY}`;

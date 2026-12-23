@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, type CSSProperties } from "react";
 import styles from "./StringMatchVisualizer.module.css";
 import { PlaybackControls } from "./PlaybackControls";
 import { buildStepKinds, stringEntities } from "./step-timeline";
@@ -11,8 +11,6 @@ import { ParticleBurstLayer, type ParticleBurst } from "./ParticleBurstLayer";
 import { stateColors } from "@/lib/design-tokens";
 import type { CharState, StringMatchFrame } from "@/lib/string-visualizers";
 import type { WorkerRequest } from "@/workers/algorithm-worker";
-
-const CHAR_STEP_PX = 30;
 
 const LEGEND_ITEMS: { key: CharState; label: string }[] = [
   { key: "matching", label: "比較中" },
@@ -37,6 +35,11 @@ export function StringMatchVisualizer({ algorithmId }: StringMatchVisualizerProp
   const stepKinds = useMemo(() => buildStepKinds(frames, stringEntities), [frames]);
 
   const currentFrame = frames[stepIndex];
+  // 全ステップで一番長い行の文字数。これに合わせてマスの幅を決め、長い文字列でも右へはみ出さないようにする。
+  const cells = useMemo(
+    () => Math.max(1, ...frames.map((f) => Math.max(f.text.length, f.patternOffset + f.pattern.length))),
+    [frames],
+  );
 
   const bursts = useMemo<ParticleBurst[]>(() => {
     const frame = frames[stepIndex];
@@ -63,7 +66,7 @@ export function StringMatchVisualizer({ algorithmId }: StringMatchVisualizerProp
   return (
     <div className={styles.visualizer}>
       <ZoomableStage hud={{ kind: stepKinds[stepIndex] ?? "idle", step: stepIndex, total: frames.length }}>
-        <div className={styles.grid}>
+        <div className={styles.grid} style={{ "--cells": cells } as CSSProperties}>
           <div className={styles.row}>
             <span className={styles.rowLabel}>text</span>
             <div className={styles.chars}>
@@ -78,7 +81,7 @@ export function StringMatchVisualizer({ algorithmId }: StringMatchVisualizerProp
             <span className={styles.rowLabel}>pattern</span>
             <div
               className={styles.chars}
-              style={{ marginLeft: `${(currentFrame?.patternOffset ?? 0) * CHAR_STEP_PX}px` }}
+              style={{ marginLeft: `calc(${currentFrame?.patternOffset ?? 0} * (var(--cell) + 2px))` }}
             >
               {currentFrame?.pattern.split("").map((ch, i) => (
                 <span key={i} className={styles.char} data-state={currentFrame.patternHighlight[i] ?? "idle"}>

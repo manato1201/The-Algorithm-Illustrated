@@ -46,7 +46,7 @@
   --font-display-en: var(--font-display-en-raw), sans-serif;
   --font-body:
     var(--font-body-raw), "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
-  --font-mono: var(--font-mono-raw), "Source Han Code JP", monospace;
+  --font-mono: var(--font-mono-raw), "Source Han Code JP", var(--font-body-raw), monospace;
 
   /* 間隔スケール */
   --space-1: 0.25rem;

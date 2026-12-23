@@ -139,8 +139,12 @@
     "";
 }
 
+/* 長い値(式や一覧)は、はみ出さずに値の側で折り返す */
 .leaderValue {
-  flex-shrink: 0;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
 }
 
 /* ---- カーソルの点滅と、文字の打ち出し ----
