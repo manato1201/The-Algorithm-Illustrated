@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { ComplexityBadge } from "@/components/hud/ComplexityBadge";
 import styles from "./page.module.css";
@@ -104,6 +105,10 @@ const GROWTH_TABLE: GrowthRow[] = [10, 20, 30, 40, 50].map((n) => ({
   twoPowN: 2 ** n,
   nFactorial: factorial(n),
 }));
+
+export const metadata: Metadata = {
+  title: "アルゴリズムとは? | The Algorithm Illustrated",
+};
 
 /**
  * 「アルゴリズムとは何か / 計算量(Big-O記法)とは何か」を説明する入門ページ。

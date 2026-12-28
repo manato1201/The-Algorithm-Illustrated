@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import styles from "./page.module.css";
 
@@ -8,6 +9,10 @@ const STACK_ITEMS: { label: string; value: string }[] = [
   { label: "描画", value: "Canvas API(ソート・経路探索・グラフ)、HTML+CSS(DPテーブル)、pixi.js(パーティクル演出)" },
   { label: "コンテンツ", value: "Markdown + フロントマター(content/algorithms/、1048件)" },
 ];
+
+export const metadata: Metadata = {
+  title: "About | The Algorithm Illustrated",
+};
 
 /**
  * Aboutページ(ui-design.md 3節#5、優先度低)。装飾を持たない実務モードの静的ページ。

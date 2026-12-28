@@ -1,8 +1,13 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import styles from "./page.module.css";
 import { UpdatesFeed } from "@/components/updates/UpdatesFeed";
 import { SiteChangelog } from "@/components/updates/SiteChangelog";
 import { SITE_UPDATES } from "@/lib/site-updates";
+
+export const metadata: Metadata = {
+  title: "更新情報 | The Algorithm Illustrated",
+};
 
 /**
  * 更新情報画面(ui-design.md 3節#4)。実務モード(装飾なし)で構成する。

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import { Leader } from "@/components/ascii/Ascii";
@@ -11,7 +12,8 @@ import { ReadingProgress } from "./ReadingProgress";
 import { ScrollScrubToggle } from "./ScrollScrubToggle";
 import { ScrubBridgeProvider } from "@/components/visualizer/ScrubBridge";
 import { VisualizerBoundary } from "@/components/visualizer/VisualizerBoundary";
-import { AlgorithmPager } from "@/components/hud/AlgorithmPager";
+import { AlgorithmPager, AlgorithmPosition, type WholeOrder } from "@/components/hud/AlgorithmPager";
+import { BackBar, ListLink } from "@/components/nav/BackBar";
 import { StickyTitleBar } from "@/components/hud/StickyTitleBar";
 import { getAdjacentAlgorithms, getAlgorithmPosition } from "@/lib/adjacent-algorithms";
 import {
@@ -35,6 +37,13 @@ type AlgorithmDetailPageProps = {
 
 export function generateStaticParams() {
   return getAllAlgorithmIds().map((id) => ({ id }));
+}
+
+/** ブラウザのタブ・履歴・ブックマークで、どの項目か分かるようにする */
+export async function generateMetadata({ params }: AlgorithmDetailPageProps): Promise<Metadata> {
+  const { id } = await params;
+  const meta = getAllAlgorithmsMeta().find((m) => m.id === id);
+  return meta ? { title: `${meta.name} | The Algorithm Illustrated`, description: meta.summary } : {};
 }
 
 /**
@@ -67,13 +76,18 @@ export default async function AlgorithmDetailPage({
   // 前へ/次へ: クライアントへ渡すのは id と名前だけ
   const adjacent = getAdjacentAlgorithms(id, allMeta);
   const position = getAlgorithmPosition(id, allMeta);
-  const prevItem = adjacent.prev ? { id: adjacent.prev.id, name: adjacent.prev.name } : null;
-  const nextItem = adjacent.next ? { id: adjacent.next.id, name: adjacent.next.name } : null;
+  const whole: WholeOrder = {
+    previous: adjacent.prev ? { id: adjacent.prev.id, name: adjacent.prev.name } : null,
+    next: adjacent.next ? { id: adjacent.next.id, name: adjacent.next.name } : null,
+    index: position.index,
+    total: position.total,
+  };
   const linkGroups = [
     { title: "この記事が参照しているアルゴリズム", ids: links.refs },
     { title: "この記事を参照しているアルゴリズム", ids: links.refBy },
   ].filter((group) => group.ids.length > 0);
   const categoryHref = `/?category=${encodeURIComponent(algorithm.category)}`;
+  const subcategoryHref = `${categoryHref}&sub=${encodeURIComponent(algorithm.subcategory)}`;
 
   const hasNotes = visual || sections.cautions.length > 0;
   const hasRelated = relatedAlgorithms.length > 0 || linkGroups.length > 0;
@@ -85,35 +99,19 @@ export default async function AlgorithmDetailPage({
     <div className={styles.page}>
       <ViewTracker id={id} />
       <ReadingProgress />
-      <nav className={styles.breadcrumb} aria-label="パンくず">
-        <ol className={styles.breadcrumbList}>
-          <li>
-            <Link href="/" className={styles.breadcrumbLink}>
-              カタログ
-            </Link>
-          </li>
-          <li aria-hidden="true" className={styles.breadcrumbSeparator}>
-            /
-          </li>
-          <li>
-            <Link href={categoryHref} className={styles.breadcrumbLink}>
-              {algorithm.category}
-            </Link>
-          </li>
-          <li aria-hidden="true" className={styles.breadcrumbSeparator}>
-            /
-          </li>
-          <li aria-current="page" className={styles.breadcrumbCurrent}>
-            {algorithm.name}
-          </li>
-        </ol>
-      </nav>
+      <BackBar
+        crumbs={[
+          { label: "カタログ", href: "/" },
+          { label: algorithm.category, href: categoryHref },
+          { label: algorithm.subcategory, href: subcategoryHref },
+          { label: algorithm.name },
+        ]}
+      />
 
       <StickyTitleBar
         id={id}
         name={algorithm.name}
-        prev={prevItem}
-        next={nextItem}
+        whole={whole}
         targetId="algorithm-title"
       />
 
@@ -129,17 +127,13 @@ export default async function AlgorithmDetailPage({
               ITEM 項目
             </p>
             <div className={styles.itemNav}>
-              <AlgorithmPager prev={prevItem} next={nextItem} variant="compact" keyboard />
-              {position.index > 0 ? (
-                <span className={styles.itemPos} aria-label={`全${position.total}件中${position.index}件目`}>
-                  {position.index} / {position.total}
-                </span>
-              ) : null}
+              <AlgorithmPager id={id} whole={whole} variant="compact" keyboard />
+              <AlgorithmPosition id={id} whole={whole} className={styles.itemPos} />
               <span className={styles.itemNavGrow} />
               <FavoriteButton id={id} />
-              <Link href={categoryHref} className={styles.itemBack}>
+              <ListLink listPath="/" href={categoryHref} className={styles.itemBack}>
                 <span aria-hidden="true">{"^ "}</span>一覧へ
-              </Link>
+              </ListLink>
             </div>
             <p className={styles.category}>
               {algorithm.category} ・ {algorithm.subcategory}
@@ -349,7 +343,7 @@ export default async function AlgorithmDetailPage({
         </div>
       </ScrubBridgeProvider>
 
-      <AlgorithmPager prev={prevItem} next={nextItem} variant="full" />
+      <AlgorithmPager id={id} whole={whole} variant="full" />
     </div>
   );
 }

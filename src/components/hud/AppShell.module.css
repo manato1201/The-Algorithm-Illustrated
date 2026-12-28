@@ -317,6 +317,17 @@ button.navLink {
     display: none;
   }
 
+  /* ヘッダーに並ぶボタンだけ、選択中の括弧のための余白を省く(開いたメニューの中はそのまま) */
+  .header button.navLink::before,
+  .header button.navLink::after {
+    content: none;
+  }
+
+  /* 縮めると、隣の検索ボタンに文字が重なる */
+  .navRoot {
+    flex-shrink: 0;
+  }
+
   .brand {
     flex-shrink: 1;
     min-width: 0;

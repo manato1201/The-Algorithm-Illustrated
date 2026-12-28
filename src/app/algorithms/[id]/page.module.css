@@ -690,49 +690,6 @@
   white-space: pre;
 }
 
-/* ---- パンくず(設計書 パーツ18): カタログ > カテゴリ > アルゴリズム ---- */
-.breadcrumb {
-  margin-bottom: var(--space-6);
-}
-
-/* ASCII: パンくずは端末のプロンプト「$ cd カタログ / ソート / …」 */
-.breadcrumbList::before {
-  content: "$ cd" / "";
-  color: var(--color-accent-amber);
-  font-weight: 700;
-}
-
-.breadcrumbList {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: var(--space-2);
-  list-style: none;
-  font-family: var(--font-mono);
-  font-size: 0.8125rem;
-}
-
-.breadcrumbLink {
-  color: var(--color-text-muted);
-  border-bottom: 1px dashed var(--ascii-frame);
-  transition:
-    color 0.15s ease,
-    border-color 0.15s ease;
-}
-
-.breadcrumbLink:hover {
-  color: var(--color-accent-amber);
-  border-color: var(--color-accent-amber);
-}
-
-.breadcrumbSeparator {
-  color: var(--color-text-muted);
-}
-
-.breadcrumbCurrent {
-  color: var(--color-text);
-}
-
 /* ---- 読了バー(設計書 動き09): スクロール位置にそのまま追従し、遷移は付けない ---- */
 .readingTrack {
   position: fixed;
@@ -839,7 +796,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .breadcrumbLink,
   .scrubToggle,
   .itemBack,
   .methodTab,

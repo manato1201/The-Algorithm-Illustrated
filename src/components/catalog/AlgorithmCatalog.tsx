@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import Link from "next/link";
 import { AsciiBar, Leader } from "@/components/ascii/Ascii";
 import styles from "./AlgorithmCatalog.module.css";
@@ -20,14 +20,28 @@ import {
   CATEGORY_ORDER,
   SUBCATEGORIES_BY_CATEGORY,
 } from "@/lib/algorithm-categories";
-import { matchesSearchQuery } from "@/lib/algorithm-search";
 import { useFavorites } from "@/lib/use-favorites";
 import { useRecentlyViewed } from "@/lib/recently-viewed";
-import { highlight } from "@/lib/highlight";
+import { highlight } from "@/components/nav/Hit";
+import { Pager, pageSlice } from "@/components/nav/Pager";
+import { closest, matches, rank } from "@/lib/nav/search-core";
+import { useListMemory, useListUrl, useQueryText, useRevealResults } from "@/lib/nav/use-list-url";
 import { useMediaQuery } from "@/lib/use-media-query";
 import type { AlgorithmMeta } from "@/lib/content/algorithms";
 
-type SortOrder = "category" | "name";
+/** near = 検索語に近い順(検索しているときの既定) */
+type SortOrder = "near" | "category" | "name";
+
+/** 絞り込んでいない一覧で、カテゴリごとに見せる件数(残りは「すべて見る」で、そのカテゴリの一覧へ)。狭い画面では CSS で 2 件にする */
+const INDEX_PREVIEW_COUNT = 4;
+
+/** 一覧が画面の上へ外れているときだけ、一覧の頭を見せる(選び直したら、結果の途中から始まらないように) */
+function showListTop() {
+  requestAnimationFrame(() => {
+    const body = document.getElementById("catalog-body");
+    if (body && body.getBoundingClientRect().top < 0) body.scrollIntoView({ block: "start", behavior: "instant" });
+  });
+}
 
 const categoryOrder: readonly string[] = CATEGORY_ORDER;
 
@@ -47,6 +61,7 @@ type AlgorithmCatalogProps = {
  * カタログ画面(docs/design/ui-design.md 3節・4節)。
  * 左のカテゴリ・サイドバー(モバイルは一覧シート)・自由テキスト検索・2 つのトグルを組み合わせた絞り込みの有無で、
  * 「代表アルゴリズム+カテゴリ別一覧」と「絞り込み結果の一覧」を切り替える。
+ * 条件(検索・分類・並び替え・ページ)は URL に置く。項目を開いて戻っても、同じ一覧の同じ位置になる(lib/nav)。
  * 1600件規模を見据え、カテゴリ単体での絞り込みだけでも一覧を発見しやすくすることを狙っている。
  */
 export function AlgorithmCatalog({
@@ -54,39 +69,27 @@ export function AlgorithmCatalog({
   featuredId,
   entryPoints,
 }: AlgorithmCatalogProps) {
-  const [query, setQuery] = useState("");
-  const [activeCategory, setActiveCategory] = useState<string | null>(null);
-  const [activeSubcategory, setActiveSubcategory] = useState<string | null>(
-    null,
-  );
-  const [visualizedOnly, setVisualizedOnly] = useState(false);
-  const [favoritesOnly, setFavoritesOnly] = useState(false);
-  const [sortOrder, setSortOrder] = useState<SortOrder>("category");
+  const url = useListUrl("/");
+  const { params, set: setParams } = url;
+  const search = params.toString();
+  const { text: query, setText: setQuery, flush: flushQuery } = useQueryText(url);
+  const categoryParam = params.get("category");
+  const activeCategory = categoryParam && categoryOrder.includes(categoryParam) ? categoryParam : null;
+  const subParam = params.get("sub");
+  const activeSubcategory =
+    activeCategory && subParam && SUBCATEGORIES_BY_CATEGORY[activeCategory]?.includes(subParam) ? subParam : null;
+  const visualizedOnly = params.get("visual") === "1";
+  const favoritesOnly = params.get("fav") === "1";
   const { favorites, isLoaded: favoritesLoaded, toggleFavorite } = useFavorites();
   const recentIds = useRecentlyViewed();
   const isMobile = useMediaQuery("(max-width: 639px)");
   const [stackMode, setStackMode] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
-  // ディープリンク(詳細ページのパンくずなどから ?category=... で来た場合)。
-  // useSearchParamsは静的描画のSSRを崩す(Suspenseが要る)ので、マウント後に一度だけwindow.locationを読む。
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      const params = new URLSearchParams(window.location.search);
-      const category = params.get("category");
-      if (category && categoryOrder.includes(category)) {
-        setActiveCategory(category);
-        setActiveSubcategory(null);
-      }
-      const q = params.get("q");
-      if (q) setQuery(q);
-      if (category || q) {
-        document.getElementById("catalog-start")?.scrollIntoView({ block: "start" });
-      }
-    }, 0);
-    return () => clearTimeout(timer);
-  }, []);
-  const trimmedQuery = query.trim().toLowerCase();
-  const isSearching = trimmedQuery.length > 0;
+  useRevealResults(search, "catalog-start");
+  const isSearching = query.trim().length > 0;
+  const sortParam = params.get("sort");
+  const sortOrder: SortOrder =
+    sortParam === "name" || (sortParam === "category" && isSearching) ? sortParam : isSearching ? "near" : "category";
   const isFiltering =
     isSearching || activeCategory !== null || visualizedOnly || favoritesOnly;
 
@@ -114,7 +117,7 @@ export function AlgorithmCatalog({
       algorithms.filter((algorithm) => {
         if (visualizedOnly && !algorithm.hasVisualizer) return false;
         if (favoritesOnly && !favorites.has(algorithm.id)) return false;
-        if (isSearching && !matchesSearchQuery(algorithm, query)) return false;
+        if (isSearching && !matches(algorithm, query)) return false;
         return true;
       }),
     [algorithms, visualizedOnly, favoritesOnly, favorites, query, isSearching],
@@ -151,8 +154,8 @@ export function AlgorithmCatalog({
 
   const handleSelect = useCallback(
     (category: string | null, subcategory: string | null) => {
-      setActiveCategory(category);
-      setActiveSubcategory(subcategory);
+      setParams({ category, sub: subcategory });
+      showListTop();
       // モバイルでは結果が下にあるので、シートが閉じる選択(サブカテゴリが続かない選択)のあとに一覧の先頭へ移す
       const continuesToSub =
         category !== null &&
@@ -166,7 +169,7 @@ export function AlgorithmCatalog({
         }, 0);
       }
     },
-    [],
+    [setParams],
   );
 
   const filteredResults = useMemo(() => {
@@ -180,8 +183,18 @@ export function AlgorithmCatalog({
     if (sortOrder === "name") {
       return [...results].sort((a, b) => a.name.localeCompare(b.name, "ja"));
     }
-    return results;
-  }, [baseMatches, activeCategory, activeSubcategory, isFiltering, sortOrder]);
+    return sortOrder === "near" ? rank(results, query) : results;
+  }, [baseMatches, activeCategory, activeSubcategory, isFiltering, sortOrder, query]);
+  const { rows: pageRows, page, pages } = pageSlice(filteredResults, Number(params.get("p")) || 1);
+  const goToPage = (next: number) => {
+    setParams({ p: next > 1 ? String(next) : null });
+    showListTop();
+  };
+  // 1 件も無いときに出す、つづりの近い項目
+  const nearMisses = useMemo(
+    () => (isSearching && filteredResults.length === 0 ? closest(algorithms, query) : []),
+    [algorithms, filteredResults.length, isSearching, query],
+  );
 
   const filterLabelParts: string[] = [];
   if (activeCategory) {
@@ -195,6 +208,12 @@ export function AlgorithmCatalog({
   if (favoritesOnly) filterLabelParts.push("お気に入りのみ");
   if (isSearching) filterLabelParts.push(`「${query}」`);
   const filterLabel = filterLabelParts.join(" ／ ");
+  // 項目のページの「戻る」と「前へ・次へ」が、この一覧をたどれるように控える
+  const memory = useMemo(
+    () => (isFiltering ? filteredResults.map((a): [string, string] => [a.id, a.name]) : null),
+    [filteredResults, isFiltering],
+  );
+  useListMemory("/", search, isFiltering ? `${filterLabel}の一覧` : "カタログ", memory);
 
   const recentAlgorithms = useMemo(() => {
     const byId = new Map(algorithms.map((a) => [a.id, a]));
@@ -289,6 +308,7 @@ export function AlgorithmCatalog({
               name="q"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
+              onBlur={flushQuery}
               placeholder="アルゴリズム名・カテゴリで検索(例: ソート、木、暗号)"
               aria-label="アルゴリズムを検索"
             />
@@ -313,7 +333,7 @@ export function AlgorithmCatalog({
               type="button"
               className={`${styles.chip} ${styles.chipVisualized} ${visualizedOnly ? styles.chipActive : ""}`}
               aria-pressed={visualizedOnly}
-              onClick={() => setVisualizedOnly((current) => !current)}
+              onClick={() => setParams({ visual: visualizedOnly ? null : "1" })}
             >
               <span className={styles.chipVisualizedDot} aria-hidden="true" />
               可視化対応のみ
@@ -324,7 +344,7 @@ export function AlgorithmCatalog({
               className={`${styles.chip} ${favoritesOnly ? styles.chipActive : ""}`}
               aria-pressed={favoritesOnly}
               disabled={!favoritesLoaded || favorites.size === 0}
-              onClick={() => setFavoritesOnly((current) => !current)}
+              onClick={() => setParams({ fav: favoritesOnly ? null : "1" })}
             >
               ★ お気に入りのみ
               <span className={styles.chipCount}>{favorites.size}</span>
@@ -438,9 +458,10 @@ export function AlgorithmCatalog({
                     <select
                       value={sortOrder}
                       onChange={(event) =>
-                        setSortOrder(event.target.value as SortOrder)
+                        setParams({ sort: event.target.value === "near" ? null : event.target.value }, "replace")
                       }
                     >
+                      {isSearching ? <option value="near">近い順</option> : null}
                       <option value="category">カテゴリ順</option>
                       <option value="name">名前順</option>
                     </select>
@@ -450,7 +471,20 @@ export function AlgorithmCatalog({
               {filteredResults.length === 0 ? (
                 <div className={styles.emptyState}>
                   <AsciiMycelium />
-                  該当するアルゴリズムが見つかりませんでした。別のキーワードやカテゴリでお試しください。
+                  <p>該当するアルゴリズムが見つかりませんでした。</p>
+                  {nearMisses.length > 0 ? (
+                    <p className={styles.nearMisses}>
+                      もしかして:
+                      {nearMisses.map((algorithm) => (
+                        <Link key={algorithm.id} href={`/algorithms/${algorithm.id}`} className={styles.chip}>
+                          {algorithm.name}
+                        </Link>
+                      ))}
+                    </p>
+                  ) : null}
+                  <button type="button" className={styles.moreButton} onClick={url.clear}>
+                    条件をすべて外す
+                  </button>
                 </div>
               ) : isMobile && stackMode ? (
                 <AlgorithmStackBrowser
@@ -460,8 +494,9 @@ export function AlgorithmCatalog({
                   onToggleFavorite={toggleFavorite}
                 />
               ) : (
+                <>
                 <ul className={styles.listItems}>
-                  {filteredResults.map((algorithm) => (
+                  {pageRows.map((algorithm) => (
                     <AlgorithmRow
                       key={algorithm.id}
                       algorithm={algorithm}
@@ -473,6 +508,8 @@ export function AlgorithmCatalog({
                     />
                   ))}
                 </ul>
+                <Pager page={page} pages={pages} total={filteredResults.length} onPage={goToPage} />
+                </>
               )}
             </section>
           ) : (
@@ -524,8 +561,8 @@ export function AlgorithmCatalog({
                       {category}
                       <span className={styles.categoryCount}>{items.length}</span>
                     </h3>
-                    <ul className={styles.listItems}>
-                      {items.map((algorithm) => (
+                    <ul className={`${styles.listItems} ${styles.indexItems}`}>
+                      {items.slice(0, INDEX_PREVIEW_COUNT).map((algorithm) => (
                         <AlgorithmRow
                           key={algorithm.id}
                           algorithm={algorithm}
@@ -535,6 +572,11 @@ export function AlgorithmCatalog({
                         />
                       ))}
                     </ul>
+                    {items.length > INDEX_PREVIEW_COUNT ? (
+                      <button type="button" className={styles.moreButton} onClick={() => handleSelect(category, null)}>
+                        {category}をすべて見る({categoryCounts.get(category)}件)
+                      </button>
+                    ) : null}
                   </div>
                 ))}
               </section>

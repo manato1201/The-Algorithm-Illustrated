@@ -53,6 +53,7 @@ export default function RootLayout({
   return (
     <html
       lang="ja"
+      data-scroll-behavior="smooth"
       className={`${zenKakuGothicNew.variable} ${spaceGrotesk.variable} ${notoSansJP.variable} ${jetBrainsMono.variable}`}
       // テーマ初期化スクリプトがdata-themeを付けるため、サーバー描画との差分を許容する
       suppressHydrationWarning

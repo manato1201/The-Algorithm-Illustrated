@@ -4,6 +4,8 @@ import { ThemeToggle } from "./ThemeToggle";
 import { BackToTop } from "./BackToTop";
 import { RelatedSites } from "./RelatedSites";
 import { SitesMenu } from "./SitesMenu";
+import { SiteSearch } from "@/components/nav/SiteSearch";
+import { TrailKeeper } from "@/components/nav/TrailKeeper";
 import styles from "./AppShell.module.css";
 
 type AppShellProps = {
@@ -46,6 +48,7 @@ export function AppShell({ children }: AppShellProps) {
         </div>
         <NavLinks items={NAV_ITEMS} moreItems={MORE_NAV_ITEMS} />
         <div className={styles.headerRight}>
+          <SiteSearch />
           <SitesMenu current="algorithm" />
           <ThemeToggle />
         </div>
@@ -53,6 +56,7 @@ export function AppShell({ children }: AppShellProps) {
       <main className={styles.main}>{children}</main>
       <RelatedSites current="algorithm" />
       <BackToTop />
+      <TrailKeeper />
     </div>
   );
 }

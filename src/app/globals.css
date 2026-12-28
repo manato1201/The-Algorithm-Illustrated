@@ -97,6 +97,20 @@
   --ascii-plus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='9' height='9'%3E%3Cpath d='M4.5 0v9M0 4.5h9' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E");
 }
 
+/* 検索・戻る・ページ送り(components/nav)の見た目。部品は 3 つの図鑑で同じで、ここだけがサイトごとに違う */
+:root {
+  --nv-font: var(--font-mono);
+  --nv-body-font: var(--font-body);
+  --nv-bg: var(--color-bg-void);
+  --nv-surface: var(--color-bg-surface);
+  --nv-text: var(--color-text);
+  --nv-muted: var(--color-text-muted);
+  --nv-accent: var(--color-accent-amber);
+  --nv-on-accent: var(--color-bg-void);
+  --nv-border: 1px dashed var(--ascii-frame);
+  --nv-radius: 0;
+}
+
 html {
   height: 100%;
 }

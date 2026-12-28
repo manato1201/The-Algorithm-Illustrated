@@ -1,7 +1,12 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import styles from "./page.module.css";
 import { CompareView } from "@/components/compare/CompareView";
 import { getAllAlgorithmsMeta } from "@/lib/content/algorithms";
+
+export const metadata: Metadata = {
+  title: "比較 | The Algorithm Illustrated",
+};
 
 /**
  * 比較画面(ui-design.md 3節#3)。速さを競うランキングではなく、トレードオフ表を中心に構成する。

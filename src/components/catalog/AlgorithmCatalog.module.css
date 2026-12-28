@@ -531,6 +531,40 @@
   }
 }
 
+/* 絞り込んでいない一覧は、狭い画面ではカテゴリごとに 2 件だけ(29 カテゴリぶん積むと長いため) */
+@media (max-width: 639px) {
+  .indexItems > li:nth-child(n + 3) {
+    display: none;
+  }
+}
+
+/* 「すべて見る」「条件をすべて外す」 */
+.moreButton {
+  min-height: 2.5rem;
+  margin-top: var(--space-3);
+  padding: var(--space-1) var(--space-4);
+  border: 1px dashed var(--ascii-frame);
+  background: transparent;
+  color: var(--color-text);
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+
+.moreButton:hover {
+  border-color: var(--color-accent-amber);
+  color: var(--color-accent-amber);
+}
+
+.nearMisses {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  margin-top: var(--space-4);
+}
+
 .categoryGroup {
   margin-bottom: var(--space-8);
 }

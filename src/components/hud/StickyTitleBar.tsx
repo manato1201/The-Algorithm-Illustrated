@@ -1,15 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlgorithmPager, type PagerItem } from "./AlgorithmPager";
+import { AlgorithmPager, type WholeOrder } from "./AlgorithmPager";
 import { FavoriteButton } from "@/app/algorithms/[id]/FavoriteButton";
 import styles from "./StickyTitleBar.module.css";
 
 type StickyTitleBarProps = {
   id: string;
   name: string;
-  prev: PagerItem | null;
-  next: PagerItem | null;
+  whole: WholeOrder;
   /** 監視する見出し(`<h1>`)の id。これが画面の上へ出たときだけバーを出す。 */
   targetId: string;
 };
@@ -19,7 +18,7 @@ type StickyTitleBarProps = {
  * 見出しが画面の上へ出たときだけ現れる(IntersectionObserver)。動きは transform と opacity だけで、
  * 動きを減らす設定では即時に切り替わる。高さは `--titlebar-h`(詳細ページの左ペインの sticky の top と共有)。
  */
-export function StickyTitleBar({ id, name, prev, next, targetId }: StickyTitleBarProps) {
+export function StickyTitleBar({ id, name, whole, targetId }: StickyTitleBarProps) {
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -38,7 +37,7 @@ export function StickyTitleBar({ id, name, prev, next, targetId }: StickyTitleBa
     <div className={styles.bar} data-visible={visible} role="region" aria-label="現在のアルゴリズム">
       <div className={styles.inner}>
         <span className={styles.name}>{name}</span>
-        <AlgorithmPager prev={prev} next={next} variant="compact" />
+        <AlgorithmPager id={id} whole={whole} variant="compact" />
         <FavoriteButton id={id} variant="icon" />
       </div>
     </div>
