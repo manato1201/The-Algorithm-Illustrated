@@ -114,7 +114,7 @@ function covarianceMatrix(centered: number[][]): number[][] {
 function jacobiEigen(matrix: number[][], iterations = 100): { eigenvalues: number[]; eigenvectors: number[][] } {
   const n = matrix.length;
   const a = matrix.map((row) => [...row]);
-  const v = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j) => (i === j ? 1 : 0)));
+  const v = Array.from({ length: n }, (_, i) => Array.from({ length: n }, (_, j): number => (i === j ? 1 : 0)));
 
   for (let iter = 0; iter < iterations; iter++) {
     // 最大の非対角要素を見つけて回転で消去する
@@ -166,6 +166,7 @@ function pca(data: number[][], k: number): { projected: number[][]; eigenvalues:
 #include <cmath>
 #include <algorithm>
 #include <numeric>
+#include <numbers>
 
 std::pair<std::vector<std::vector<double>>, std::vector<double>> meanCenter(const std::vector<std::vector<double>>& data) {
     int n = static_cast<int>(data.size()), d = static_cast<int>(data[0].size());
@@ -207,7 +208,7 @@ std::pair<std::vector<double>, std::vector<std::vector<double>>> jacobiEigen(
                 if (std::abs(a[i][j]) > maxVal) { maxVal = std::abs(a[i][j]); p = i; q = j; }
         if (maxVal < 1e-12) break;
 
-        double theta = (a[p][p] == a[q][q]) ? M_PI / 4 : 0.5 * std::atan2(2 * a[p][q], a[p][p] - a[q][q]);
+        double theta = (a[p][p] == a[q][q]) ? std::numbers::pi / 4 : 0.5 * std::atan2(2 * a[p][q], a[p][p] - a[q][q]);
         double c = std::cos(theta), s = std::sin(theta);
         double app = a[p][p], aqq = a[q][q], apq = a[p][q];
         a[p][p] = c * c * app + s * s * aqq + 2 * s * c * apq;
@@ -232,6 +233,35 @@ std::pair<std::vector<double>, std::vector<std::vector<double>>> jacobiEigen(
     std::vector<std::vector<double>> eigenvectors(n, std::vector<double>(n));
     for (int j = 0; j < n; j++) for (int i = 0; i < n; i++) eigenvectors[j][i] = v[i][j];
     return {eigenvalues, eigenvectors};
+}
+
+struct PcaResult {
+    std::vector<std::vector<double>> projected;  // 各行が、上位k主成分での座標
+    std::vector<double> eigenvalues;
+    std::vector<std::vector<double>> components;
+};
+
+PcaResult pca(const std::vector<std::vector<double>>& data, int k) {
+    auto [centered, means] = meanCenter(data);
+    auto [eigenvalues, eigenvectors] = jacobiEigen(covarianceMatrix(centered));
+
+    std::vector<int> order(eigenvalues.size());
+    std::iota(order.begin(), order.end(), 0);
+    std::stable_sort(order.begin(), order.end(),
+                     [&ev = eigenvalues](int a, int b) { return ev[a] > ev[b]; });  // 分散の大きい順
+
+    PcaResult result;
+    for (int i = 0; i < k; i++) {
+        result.eigenvalues.push_back(eigenvalues[order[i]]);
+        result.components.push_back(eigenvectors[order[i]]);
+    }
+    for (const auto& row : centered) {
+        std::vector<double> p;
+        for (const auto& vec : result.components)
+            p.push_back(std::inner_product(row.begin(), row.end(), vec.begin(), 0.0));
+        result.projected.push_back(p);
+    }
+    return result;
 }
 ```
 
@@ -307,6 +337,28 @@ fn jacobi_eigen(matrix: &[Vec<f64>], iterations: usize) -> (Vec<f64>, Vec<Vec<f6
     let eigenvectors: Vec<Vec<f64>> = (0..n).map(|j| (0..n).map(|i| v[i][j]).collect()).collect();
     (eigenvalues, eigenvectors)
 }
+
+// 戻り値は(上位k主成分での座標, 固有値, 主成分)
+fn pca(data: &[Vec<f64>], k: usize) -> (Vec<Vec<f64>>, Vec<f64>, Vec<Vec<f64>>) {
+    let (centered, _) = mean_center(data);
+    let (eigenvalues, eigenvectors) = jacobi_eigen(&covariance_matrix(&centered), 100);
+
+    let mut order: Vec<usize> = (0..eigenvalues.len()).collect();
+    order.sort_by(|&a, &b| eigenvalues[b].total_cmp(&eigenvalues[a])); // 分散の大きい順
+    order.truncate(k);
+
+    let components: Vec<Vec<f64>> = order.iter().map(|&i| eigenvectors[i].clone()).collect();
+    let projected = centered
+        .iter()
+        .map(|row| {
+            components
+                .iter()
+                .map(|vec| row.iter().zip(vec).map(|(x, y)| x * y).sum())
+                .collect()
+        })
+        .collect();
+    (projected, order.iter().map(|&i| eigenvalues[i]).collect(), components)
+}
 ```
 
 ```csharp
@@ -375,5 +427,19 @@ static (double[] Eigenvalues, double[][] Eigenvectors) JacobiEigen(double[][] ma
     var eigenvalues = Enumerable.Range(0, n).Select(i => a[i][i]).ToArray();
     var eigenvectors = Enumerable.Range(0, n).Select(j => Enumerable.Range(0, n).Select(i => v[i][j]).ToArray()).ToArray();
     return (eigenvalues, eigenvectors);
+}
+
+static (double[][] Projected, double[] Eigenvalues, double[][] Components) Pca(double[][] data, int k)
+{
+    var (centered, _) = MeanCenter(data);
+    var (eigenvalues, eigenvectors) = JacobiEigen(CovarianceMatrix(centered));
+
+    // 分散(固有値)の大きい順に k 個を主成分として選ぶ
+    var order = Enumerable.Range(0, eigenvalues.Length).OrderByDescending(i => eigenvalues[i]).Take(k).ToArray();
+    var components = order.Select(i => eigenvectors[i]).ToArray();
+    var projected = centered
+        .Select(row => components.Select(vec => row.Zip(vec, (x, y) => x * y).Sum()).ToArray())
+        .ToArray();
+    return (projected, order.Select(i => eigenvalues[i]).ToArray(), components);
 }
 ```

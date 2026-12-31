@@ -87,6 +87,7 @@ function weightedReservoirSample(
 #include <queue>
 #include <utility>
 #include <vector>
+#include <functional>
 
 // 重み付き非復元抽出でk個の添字を選ぶ(A-ES方式。k=1なら重みに比例)
 std::vector<int> weightedReservoirSample(

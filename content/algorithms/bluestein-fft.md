@@ -121,8 +121,9 @@ function bluesteinDft(x: Complex[]): Complex[] {
   const fa = fftPow2(a);
   const fb = fftPow2(b);
   const fc = fa.map((v, i) => cMul(v, fb[i]));
-  // 簡略化: 逆FFTは共役+FFT+共役+スケーリングで実現できる(詳細はPython版参照)
-  return fc.slice(0, n).map((v, k) => cMul(v, chirp[k]));
+  // 逆FFT: 共役 → FFT → 共役 → mで割る
+  const conv = fftPow2(fc.map(cConj)).map(([re, im]) => [re / m, -im / m] as Complex);
+  return conv.slice(0, n).map((v, k) => cMul(v, chirp[k]));
 }
 ```
 
@@ -130,6 +131,7 @@ function bluesteinDft(x: Complex[]): Complex[] {
 #include <vector>
 #include <complex>
 #include <cmath>
+#include <numbers>
 
 using Complex = std::complex<double>;
 
@@ -144,7 +146,7 @@ std::vector<Complex> fftPow2(std::vector<Complex> x) {
 
     std::vector<Complex> result(n);
     for (int k = 0; k < n / 2; k++) {
-        Complex t = std::polar(1.0, -2 * M_PI * k / n) * odd[k];
+        Complex t = std::polar(1.0, -2 * std::numbers::pi * k / n) * odd[k];
         result[k] = even[k] + t;
         result[k + n / 2] = even[k] - t;
     }
@@ -162,7 +164,7 @@ std::vector<Complex> bluesteinDft(const std::vector<Complex>& x) {
     int m = nextPowerOfTwo(2 * n - 1);
 
     std::vector<Complex> chirp(n);
-    for (int k = 0; k < n; k++) chirp[k] = std::polar(1.0, -M_PI * k * k / n);
+    for (int k = 0; k < n; k++) chirp[k] = std::polar(1.0, -std::numbers::pi * k * k / n);
 
     std::vector<Complex> a(m, Complex(0, 0));
     for (int k = 0; k < n; k++) a[k] = x[k] * chirp[k];

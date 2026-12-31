@@ -111,8 +111,9 @@ function convolveFft(signal: number[], impulseResponse: number[]): number[] {
   const fb = fft(b);
   const fc: Complex[] = fa.map((v, i) => cMul(v, fb[i]));
 
-  // 簡略化: 実際の逆FFTは共役->fft->共役->スケーリングで実装する(詳細はPython版参照)
-  return fc.slice(0, outputLength).map(([re]) => re / n);
+  // 逆FFT: 共役 → FFT → 共役 → nで割る(必要なのは実部だけなので、最後の共役は省ける)
+  const inverse = fft(fc.map(([re, im]) => [re, -im] as Complex));
+  return inverse.slice(0, outputLength).map(([re]) => re / n);
 }
 ```
 
@@ -120,6 +121,7 @@ function convolveFft(signal: number[], impulseResponse: number[]): number[] {
 #include <vector>
 #include <complex>
 #include <cmath>
+#include <numbers>
 
 using Complex = std::complex<double>;
 
@@ -134,7 +136,7 @@ std::vector<Complex> fft(std::vector<Complex> a) {
 
     std::vector<Complex> result(n);
     for (int k = 0; k < n / 2; k++) {
-        Complex w = std::polar(1.0, -2 * M_PI * k / n) * odd[k];
+        Complex w = std::polar(1.0, -2 * std::numbers::pi * k / n) * odd[k];
         result[k] = even[k] + w;
         result[k + n / 2] = even[k] - w;
     }

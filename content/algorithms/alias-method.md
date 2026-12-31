@@ -157,7 +157,9 @@ fn build_alias_table(weights: &[f64]) -> (Vec<f64>, Vec<usize>) {
     let mut small: Vec<usize> = (0..n).filter(|&i| scaled[i] < 1.0).collect();
     let mut large: Vec<usize> = (0..n).filter(|&i| scaled[i] >= 1.0).collect();
 
-    while let (Some(s), Some(l)) = (small.pop(), large.pop()) {
+    // 片方だけを取り出して捨てないよう、両方に残っているかを先に確かめる
+    while !small.is_empty() && !large.is_empty() {
+        let (s, l) = (small.pop().unwrap(), large.pop().unwrap());
         prob[s] = scaled[s];
         alias[s] = l;
         scaled[l] = scaled[l] + scaled[s] - 1.0;

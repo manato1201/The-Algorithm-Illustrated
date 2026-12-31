@@ -221,6 +221,7 @@ function planPath(
 #include <algorithm>
 #include <limits>
 #include <optional>
+#include <functional>
 
 using Point = std::pair<double, double>;
 

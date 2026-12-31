@@ -93,6 +93,7 @@ console.log(bronKerbosch(g)); // [[0,1,2],[1,3],[3,4]](順序は実装による)
 #include <map>
 #include <set>
 #include <vector>
+#include <iterator>
 
 // adj: {頂点: 隣接頂点の集合}。極大クリークのリストを返す。
 std::vector<std::vector<int>> bron_kerbosch(const std::map<int, std::set<int>>& adj) {

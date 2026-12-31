@@ -192,6 +192,7 @@ function collapse(width: number, height: number, seed: number): number[][] {
 #include <cstdint>
 #include <stdexcept>
 #include <algorithm>
+#include <functional>
 
 struct Rng {
     uint32_t state;

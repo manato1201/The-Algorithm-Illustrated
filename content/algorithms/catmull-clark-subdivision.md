@@ -32,8 +32,6 @@ summary: 粗いポリゴンメッシュに「面点・辺点・頂点の再配�
 四角形メッシュに対する1回のCatmull-Clark細分割の核となる計算(面点・辺点・頂点更新)を示す。
 
 ```python
-from collections import defaultdict
-
 Vec3 = tuple[float, float, float]
 
 def add(a: Vec3, b: Vec3) -> Vec3:
@@ -52,43 +50,48 @@ def average(points: list[Vec3]) -> Vec3:
 def catmull_clark_step(
     vertices: list[Vec3], faces: list[list[int]],
 ) -> tuple[list[Vec3], list[list[int]]]:
+    """閉じた(縁のない)メッシュを1回細分化し、(新しい頂点, 四角形だけの面) を返す"""
     face_points = [average([vertices[i] for i in face]) for face in faces]
 
-    edge_to_faces: dict[frozenset, list[int]] = defaultdict(list)
+    # 辺(頂点番号の小さい順の組) -> その辺を共有する面
+    edge_faces: dict[tuple[int, int], list[int]] = {}
     for fi, face in enumerate(faces):
-        n = len(face)
-        for i in range(n):
-            edge = frozenset({face[i], face[(i + 1) % n]})
-            edge_to_faces[edge].append(fi)
+        for i, a in enumerate(face):
+            b = face[(i + 1) % len(face)]
+            edge_faces.setdefault((min(a, b), max(a, b)), []).append(fi)
+    edge_index = {edge: k for k, edge in enumerate(edge_faces)}
 
-    edge_points: dict[frozenset, Vec3] = {}
-    for edge, adjacent_faces in edge_to_faces.items():
-        endpoints = [vertices[i] for i in edge]
-        adjacent_face_pts = [face_points[fi] for fi in adjacent_faces]
-        edge_points[edge] = average(endpoints + adjacent_face_pts)
+    # 辺の点 = 両端の頂点と、両側の面の点の平均
+    edge_points = [
+        average([vertices[a], vertices[b]] + [face_points[fi] for fi in adjacent])
+        for (a, b), adjacent in edge_faces.items()
+    ]
 
-    vertex_neighbor_faces: dict[int, list[int]] = defaultdict(list)
-    vertex_neighbor_edges: dict[int, list[frozenset]] = defaultdict(list)
-    for fi, face in enumerate(faces):
-        n = len(face)
-        for i, v in enumerate(face):
-            vertex_neighbor_faces[v].append(fi)
-            vertex_neighbor_edges[v].append(frozenset({face[i], face[(i + 1) % n]}))
-            vertex_neighbor_edges[v].append(frozenset({face[i - 1], face[i]}))
-
-    new_vertices = list(vertices)
-    for v_idx, v_pos in enumerate(vertices):
-        adjacent_faces = vertex_neighbor_faces[v_idx]
-        n = len(adjacent_faces)
+    # 元の頂点を (F + 2R + (n-3)P) / n へ動かす(F: 周りの面の点の平均、R: 周りの辺の中点の平均)
+    moved = []
+    for v, pos in enumerate(vertices):
+        around = [face_points[fi] for fi, face in enumerate(faces) if v in face]
+        middles = [average([vertices[a], vertices[b]]) for a, b in edge_faces if v in (a, b)]
+        n = len(around)
         if n == 0:
+            moved.append(pos)
             continue
-        avg_face = average([face_points[fi] for fi in adjacent_faces])
-        adjacent_edges = list(set(vertex_neighbor_edges[v_idx]))
-        avg_edge_midpoint = average([average([vertices[i] for i in e]) for e in adjacent_edges])
-        new_pos = scale(add(add(avg_face, scale(avg_edge_midpoint, 2.0)), scale(v_pos, n - 3)), 1.0 / n)
-        new_vertices[v_idx] = new_pos
+        total = add(add(average(around), scale(average(middles), 2.0)), scale(pos, n - 3))
+        moved.append(scale(total, 1.0 / n))
 
-    return new_vertices, faces  # 面の再分割(4分割)は省略した簡易版
+    # 面の角ごとに [頂点, 次の辺の点, 面の点, 前の辺の点] の四角形を1枚作る
+    face_base, edge_base = len(vertices), len(vertices) + len(faces)
+    new_faces = []
+    for fi, face in enumerate(faces):
+        for i, v in enumerate(face):
+            following, previous = face[(i + 1) % len(face)], face[i - 1]
+            new_faces.append([
+                v,
+                edge_base + edge_index[(min(v, following), max(v, following))],
+                face_base + fi,
+                edge_base + edge_index[(min(v, previous), max(v, previous))],
+            ])
+    return moved + face_points + edge_points, new_faces
 ```
 
 ```typescript
@@ -108,11 +111,60 @@ function average(points: Vec3[]): Vec3 {
 function facePoints(vertices: Vec3[], faces: number[][]): Vec3[] {
   return faces.map((face) => average(face.map((i) => vertices[i])));
 }
+
+// 閉じた(縁のない)メッシュを1回細分化し、[新しい頂点, 四角形だけの面] を返す
+function catmullClarkStep(vertices: Vec3[], faces: number[][]): [Vec3[], number[][]] {
+  const facePts = facePoints(vertices, faces);
+  const key = (a: number, b: number) => `${Math.min(a, b)}-${Math.max(a, b)}`;
+
+  // 辺 -> その辺を共有する面
+  const edges = new Map<string, { a: number; b: number; index: number; faces: number[] }>();
+  faces.forEach((face, fi) => {
+    face.forEach((a, i) => {
+      const b = face[(i + 1) % face.length];
+      const k = key(a, b);
+      if (!edges.has(k)) edges.set(k, { a, b, index: edges.size, faces: [] });
+      edges.get(k)!.faces.push(fi);
+    });
+  });
+
+  // 辺の点 = 両端の頂点と、両側の面の点の平均
+  const edgePts = [...edges.values()].map((e) =>
+    average([vertices[e.a], vertices[e.b], ...e.faces.map((fi) => facePts[fi])]),
+  );
+
+  // 元の頂点を (F + 2R + (n-3)P) / n へ動かす(F: 周りの面の点の平均、R: 周りの辺の中点の平均)
+  const moved = vertices.map((pos, v): Vec3 => {
+    const around = facePts.filter((_, fi) => faces[fi].includes(v));
+    const middles = [...edges.values()]
+      .filter((e) => e.a === v || e.b === v)
+      .map((e) => average([vertices[e.a], vertices[e.b]]));
+    const n = around.length;
+    if (n === 0) return pos;
+    const total = add(add(average(around), scale(average(middles), 2)), scale(pos, n - 3));
+    return scale(total, 1 / n);
+  });
+
+  // 面の角ごとに [頂点, 次の辺の点, 面の点, 前の辺の点] の四角形を1枚作る
+  const faceBase = vertices.length;
+  const edgeBase = faceBase + faces.length;
+  const newFaces = faces.flatMap((face, fi) =>
+    face.map((v, i) => {
+      const next = face[(i + 1) % face.length];
+      const prev = face[(i + face.length - 1) % face.length];
+      return [v, edgeBase + edges.get(key(v, next))!.index, faceBase + fi, edgeBase + edges.get(key(prev, v))!.index];
+    }),
+  );
+  return [[...moved, ...facePts, ...edgePts], newFaces];
+}
 ```
 
 ```cpp
 #include <array>
 #include <vector>
+#include <algorithm>
+#include <map>
+#include <utility>
 
 using Vec3 = std::array<double, 3>;
 
@@ -134,9 +186,69 @@ std::vector<Vec3> facePoints(const std::vector<Vec3>& vertices, const std::vecto
     }
     return result;
 }
+
+// 閉じた(縁のない)メッシュを1回細分化し、(新しい頂点, 四角形だけの面) を返す
+std::pair<std::vector<Vec3>, std::vector<std::vector<int>>> catmullClarkStep(
+    const std::vector<Vec3>& vertices, const std::vector<std::vector<int>>& faces) {
+    struct Edge { int a, b; std::vector<int> faces; };
+    auto facePts = facePoints(vertices, faces);
+
+    // 辺 -> その辺を共有する面
+    std::vector<Edge> edges;
+    std::map<std::pair<int, int>, int> edgeIndex;
+    for (int fi = 0; fi < static_cast<int>(faces.size()); fi++) {
+        const auto& face = faces[fi];
+        for (size_t i = 0; i < face.size(); i++) {
+            std::pair<int, int> key = std::minmax({face[i], face[(i + 1) % face.size()]});
+            auto [it, added] = edgeIndex.try_emplace(key, static_cast<int>(edges.size()));
+            if (added) edges.push_back({key.first, key.second, {}});
+            edges[it->second].faces.push_back(fi);
+        }
+    }
+
+    // 辺の点 = 両端の頂点と、両側の面の点の平均
+    std::vector<Vec3> edgePts;
+    for (const auto& e : edges) {
+        std::vector<Vec3> pts = {vertices[e.a], vertices[e.b]};
+        for (int fi : e.faces) pts.push_back(facePts[fi]);
+        edgePts.push_back(average(pts));
+    }
+
+    // 元の頂点を (F + 2R + (n-3)P) / n へ動かす(F: 周りの面の点の平均、R: 周りの辺の中点の平均)
+    std::vector<Vec3> result = vertices;
+    for (int v = 0; v < static_cast<int>(vertices.size()); v++) {
+        std::vector<Vec3> around, middles;
+        for (size_t fi = 0; fi < faces.size(); fi++)
+            if (std::find(faces[fi].begin(), faces[fi].end(), v) != faces[fi].end()) around.push_back(facePts[fi]);
+        for (const auto& e : edges)
+            if (e.a == v || e.b == v) middles.push_back(average({vertices[e.a], vertices[e.b]}));
+        if (around.empty()) continue;
+        double n = static_cast<double>(around.size());
+        Vec3 total = add(add(average(around), scale(average(middles), 2.0)), scale(vertices[v], n - 3));
+        result[v] = scale(total, 1.0 / n);
+    }
+
+    // 面の角ごとに [頂点, 次の辺の点, 面の点, 前の辺の点] の四角形を1枚作る
+    int faceBase = static_cast<int>(vertices.size()), edgeBase = faceBase + static_cast<int>(faces.size());
+    std::vector<std::vector<int>> newFaces;
+    for (int fi = 0; fi < static_cast<int>(faces.size()); fi++) {
+        const auto& face = faces[fi];
+        size_t m = face.size();
+        for (size_t i = 0; i < m; i++) {
+            int next = edgeIndex.at(std::minmax({face[i], face[(i + 1) % m]}));
+            int prev = edgeIndex.at(std::minmax({face[i], face[(i + m - 1) % m]}));
+            newFaces.push_back({face[i], edgeBase + next, faceBase + fi, edgeBase + prev});
+        }
+    }
+    result.insert(result.end(), facePts.begin(), facePts.end());
+    result.insert(result.end(), edgePts.begin(), edgePts.end());
+    return {result, newFaces};
+}
 ```
 
 ```rust
+use std::collections::HashMap;
+
 type Vec3 = [f64; 3];
 
 fn add(a: Vec3, b: Vec3) -> Vec3 {
@@ -158,6 +270,69 @@ fn face_points(vertices: &[Vec3], faces: &[Vec<usize>]) -> Vec<Vec3> {
             average(&pts)
         })
         .collect()
+}
+
+/// 閉じた(縁のない)メッシュを1回細分化し、(新しい頂点, 四角形だけの面) を返す
+fn catmull_clark_step(vertices: &[Vec3], faces: &[Vec<usize>]) -> (Vec<Vec3>, Vec<Vec<usize>>) {
+    let face_pts = face_points(vertices, faces);
+    let key = |a: usize, b: usize| (a.min(b), a.max(b));
+
+    // 辺 -> その辺を共有する面
+    let mut edges: Vec<((usize, usize), Vec<usize>)> = Vec::new();
+    let mut edge_index: HashMap<(usize, usize), usize> = HashMap::new();
+    for (fi, face) in faces.iter().enumerate() {
+        for (i, &a) in face.iter().enumerate() {
+            let k = key(a, face[(i + 1) % face.len()]);
+            let index = *edge_index.entry(k).or_insert_with(|| {
+                edges.push((k, Vec::new()));
+                edges.len() - 1
+            });
+            edges[index].1.push(fi);
+        }
+    }
+
+    // 辺の点 = 両端の頂点と、両側の面の点の平均
+    let edge_pts: Vec<Vec3> = edges
+        .iter()
+        .map(|((a, b), adjacent)| {
+            let mut pts = vec![vertices[*a], vertices[*b]];
+            pts.extend(adjacent.iter().map(|&fi| face_pts[fi]));
+            average(&pts)
+        })
+        .collect();
+
+    // 元の頂点を (F + 2R + (n-3)P) / n へ動かす(F: 周りの面の点の平均、R: 周りの辺の中点の平均)
+    let mut result: Vec<Vec3> = Vec::new();
+    for (v, &pos) in vertices.iter().enumerate() {
+        let around: Vec<Vec3> = (0..faces.len()).filter(|&fi| faces[fi].contains(&v)).map(|fi| face_pts[fi]).collect();
+        let middles: Vec<Vec3> = edges
+            .iter()
+            .filter(|((a, b), _)| *a == v || *b == v)
+            .map(|((a, b), _)| average(&[vertices[*a], vertices[*b]]))
+            .collect();
+        if around.is_empty() {
+            result.push(pos);
+            continue;
+        }
+        let n = around.len() as f64;
+        let total = add(add(average(&around), scale(average(&middles), 2.0)), scale(pos, n - 3.0));
+        result.push(scale(total, 1.0 / n));
+    }
+
+    // 面の角ごとに [頂点, 次の辺の点, 面の点, 前の辺の点] の四角形を1枚作る
+    let (face_base, edge_base) = (vertices.len(), vertices.len() + faces.len());
+    let mut new_faces = Vec::new();
+    for (fi, face) in faces.iter().enumerate() {
+        let m = face.len();
+        for (i, &v) in face.iter().enumerate() {
+            let next = edge_index[&key(v, face[(i + 1) % m])];
+            let prev = edge_index[&key(v, face[(i + m - 1) % m])];
+            new_faces.push(vec![v, edge_base + next, face_base + fi, edge_base + prev]);
+        }
+    }
+    result.extend(face_pts);
+    result.extend(edge_pts);
+    (result, new_faces)
 }
 ```
 
@@ -181,5 +356,61 @@ static List<double[]> FacePoints(List<double[]> vertices, List<List<int>> faces)
         result.Add(Average(pts));
     }
     return result;
+}
+
+// 閉じた(縁のない)メッシュを1回細分化し、(新しい頂点, 四角形だけの面) を返す
+static (List<double[]> vertices, List<List<int>> faces) CatmullClarkStep(List<double[]> vertices, List<List<int>> faces)
+{
+    var facePts = FacePoints(vertices, faces);
+    static (int, int) Key(int a, int b) => (Math.Min(a, b), Math.Max(a, b));
+
+    // 辺 -> その辺を共有する面
+    var edges = new List<(int a, int b, List<int> faces)>();
+    var edgeIndex = new Dictionary<(int, int), int>();
+    for (int fi = 0; fi < faces.Count; fi++)
+    {
+        var face = faces[fi];
+        for (int i = 0; i < face.Count; i++)
+        {
+            var key = Key(face[i], face[(i + 1) % face.Count]);
+            if (edgeIndex.TryAdd(key, edges.Count)) edges.Add((key.Item1, key.Item2, new List<int>()));
+            edges[edgeIndex[key]].faces.Add(fi);
+        }
+    }
+
+    // 辺の点 = 両端の頂点と、両側の面の点の平均
+    var edgePts = edges.Select(e =>
+        Average(new List<double[]> { vertices[e.a], vertices[e.b] }.Concat(e.faces.Select(fi => facePts[fi])).ToList())).ToList();
+
+    // 元の頂点を (F + 2R + (n-3)P) / n へ動かす(F: 周りの面の点の平均、R: 周りの辺の中点の平均)
+    var result = new List<double[]>();
+    for (int v = 0; v < vertices.Count; v++)
+    {
+        var around = facePts.Where((_, fi) => faces[fi].Contains(v)).ToList();
+        var middles = edges.Where(e => e.a == v || e.b == v)
+            .Select(e => Average(new List<double[]> { vertices[e.a], vertices[e.b] })).ToList();
+        int n = around.Count;
+        if (n == 0) { result.Add(vertices[v]); continue; }
+        var total = Add(Add(Average(around), Scale(Average(middles), 2)), Scale(vertices[v], n - 3));
+        result.Add(Scale(total, 1.0 / n));
+    }
+
+    // 面の角ごとに [頂点, 次の辺の点, 面の点, 前の辺の点] の四角形を1枚作る
+    int faceBase = vertices.Count, edgeBase = vertices.Count + faces.Count;
+    var newFaces = new List<List<int>>();
+    for (int fi = 0; fi < faces.Count; fi++)
+    {
+        var face = faces[fi];
+        int m = face.Count;
+        for (int i = 0; i < m; i++)
+        {
+            int next = edgeIndex[Key(face[i], face[(i + 1) % m])];
+            int prev = edgeIndex[Key(face[i], face[(i + m - 1) % m])];
+            newFaces.Add(new List<int> { face[i], edgeBase + next, faceBase + fi, edgeBase + prev });
+        }
+    }
+    result.AddRange(facePts);
+    result.AddRange(edgePts);
+    return (result, newFaces);
 }
 ```

@@ -130,8 +130,10 @@ function trainGlove(
       const diff = dot + b.get(wi)! + bt.get(wj)! - Math.log(xij);
       const gradCommon = weightingFn(xij) * diff;
       for (let d = 0; d < dim; d++) {
-        wvi[d] -= lr * gradCommon * wtvj[d];
-        wtvj[d] -= lr * gradCommon * wvi[d];
+        const gradW = gradCommon * wtvj[d];
+        const gradWt = gradCommon * wvi[d];
+        wvi[d] -= lr * gradW;
+        wtvj[d] -= lr * gradWt;
       }
       b.set(wi, b.get(wi)! - lr * gradCommon);
       bt.set(wj, bt.get(wj)! - lr * gradCommon);
@@ -147,8 +149,11 @@ function trainGlove(
 #include <string>
 #include <unordered_map>
 #include <cmath>
+#include <map>
+#include <random>
+#include <tuple>
 
-using Cooc = std::unordered_map<std::string, double>; // key: "wi|wj"
+
 
 double weightingFn(double x, double xMax = 100.0, double alpha = 0.75) {
     return x < xMax ? std::pow(x / xMax, alpha) : 1.0;
@@ -178,6 +183,47 @@ void gloveStep(
         b[wi] -= lr * gradCommon;
         bt[wj] -= lr * gradCommon;
     }
+}
+
+// 文ごとに窓の中の共起を数え、(単語i, 単語j, 重みの合計) を最初に現れた順に並べる
+std::vector<std::tuple<std::string, std::string, double>> buildCooccurrence(
+    const std::vector<std::vector<std::string>>& corpus, int window) {
+    std::vector<std::tuple<std::string, std::string, double>> pairs;
+    std::map<std::pair<std::string, std::string>, size_t> index;
+    auto addPair = [&](const std::string& a, const std::string& b, double weight) {
+        auto [it, added] = index.try_emplace({a, b}, pairs.size());
+        if (added) pairs.push_back({a, b, 0.0});
+        std::get<2>(pairs[it->second]) += weight;
+    };
+    for (const auto& sentence : corpus) {
+        for (int i = 0; i < static_cast<int>(sentence.size()); i++) {
+            for (int dist = 1; dist <= window && i + dist < static_cast<int>(sentence.size()); dist++) {
+                addPair(sentence[i], sentence[i + dist], 1.0 / dist);  // 遠い共起ほど重みを下げる
+                addPair(sentence[i + dist], sentence[i], 1.0 / dist);
+            }
+        }
+    }
+    return pairs;
+}
+
+std::unordered_map<std::string, std::vector<double>> trainGlove(
+    const std::vector<std::tuple<std::string, std::string, double>>& pairs, const std::vector<std::string>& vocab,
+    int dim, int iterations, double lr, std::mt19937& rng) {
+    std::uniform_real_distribution<double> init(-0.5, 0.5);
+    std::unordered_map<std::string, std::vector<double>> w, wt;
+    std::unordered_map<std::string, double> b, bt;
+    for (const auto& word : vocab) {
+        for (int d = 0; d < dim; d++) {
+            w[word].push_back(init(rng));
+            wt[word].push_back(init(rng));
+        }
+    }
+    for (int it = 0; it < iterations; it++) gloveStep(w, wt, b, bt, pairs, dim, lr);
+
+    // 最終的な単語ベクトルは w と wt の和(GloVe論文の慣例)
+    for (const auto& word : vocab)
+        for (int d = 0; d < dim; d++) w[word][d] += wt[word][d];
+    return w;
 }
 ```
 
@@ -216,6 +262,52 @@ fn glove_step(
         *bt.get_mut(wj).unwrap() -= lr * grad_common;
     }
 }
+
+/// 文ごとに窓の中の共起を数え、(単語i, 単語j, 重みの合計) を最初に現れた順に並べる
+fn build_cooccurrence(corpus: &[Vec<String>], window: usize) -> Vec<(String, String, f64)> {
+    let mut pairs: Vec<(String, String, f64)> = Vec::new();
+    let mut index: HashMap<(String, String), usize> = HashMap::new();
+    let mut add = |a: &String, b: &String, weight: f64| {
+        let k = *index.entry((a.clone(), b.clone())).or_insert_with(|| {
+            pairs.push((a.clone(), b.clone(), 0.0));
+            pairs.len() - 1
+        });
+        pairs[k].2 += weight;
+    };
+    for sentence in corpus {
+        for i in 0..sentence.len() {
+            for j in i + 1..sentence.len().min(i + 1 + window) {
+                let weight = 1.0 / (j - i) as f64; // 遠い共起ほど重みを下げる
+                add(&sentence[i], &sentence[j], weight);
+                add(&sentence[j], &sentence[i], weight);
+            }
+        }
+    }
+    pairs
+}
+
+/// rand は 0 以上 1 未満の乱数を返す関数
+fn train_glove(
+    pairs: &[(String, String, f64)], vocab: &[String], dim: usize, iterations: usize, lr: f64,
+    rand: &mut impl FnMut() -> f64,
+) -> HashMap<String, Vec<f64>> {
+    let mut init = || -> HashMap<String, Vec<f64>> {
+        vocab.iter().map(|word| (word.clone(), (0..dim).map(|_| rand() - 0.5).collect())).collect()
+    };
+    let (mut w, mut wt) = (init(), init());
+    let mut b: HashMap<String, f64> = vocab.iter().map(|word| (word.clone(), 0.0)).collect();
+    let mut bt = b.clone();
+    for _ in 0..iterations {
+        glove_step(&mut w, &mut wt, &mut b, &mut bt, pairs, dim, lr);
+    }
+    // 最終的な単語ベクトルは w と wt の和(GloVe論文の慣例)
+    for word in vocab {
+        for d in 0..dim {
+            w.get_mut(word).unwrap()[d] += wt[word][d];
+        }
+    }
+    w
+}
 ```
 
 ```csharp
@@ -245,5 +337,39 @@ static void GloveStep(
         b[wi] -= lr * gradCommon;
         bt[wj] -= lr * gradCommon;
     }
+}
+
+// 文ごとに窓の中の共起を数え、(単語i, 単語j, 重みの合計) を返す
+static List<(string wi, string wj, double xij)> BuildCooccurrence(List<List<string>> corpus, int window)
+{
+    var cooc = new Dictionary<(string wi, string wj), double>();
+    foreach (var sentence in corpus)
+    {
+        for (int i = 0; i < sentence.Count; i++)
+        {
+            for (int dist = 1; dist <= window && i + dist < sentence.Count; dist++)
+            {
+                var (a, b, weight) = (sentence[i], sentence[i + dist], 1.0 / dist); // 遠い共起ほど重みを下げる
+                cooc[(a, b)] = cooc.GetValueOrDefault((a, b)) + weight;
+                cooc[(b, a)] = cooc.GetValueOrDefault((b, a)) + weight;
+            }
+        }
+    }
+    return cooc.Select(kv => (kv.Key.wi, kv.Key.wj, kv.Value)).ToList();
+}
+
+static Dictionary<string, double[]> TrainGlove(
+    List<(string wi, string wj, double xij)> pairs, List<string> vocab, int dim, int iterations, double lr, Random rng)
+{
+    Dictionary<string, double[]> Init() =>
+        vocab.ToDictionary(word => word, _ => Enumerable.Range(0, dim).Select(_ => rng.NextDouble() - 0.5).ToArray());
+    var w = Init();
+    var wt = Init();
+    var b = vocab.ToDictionary(word => word, _ => 0.0);
+    var bt = vocab.ToDictionary(word => word, _ => 0.0);
+    for (int it = 0; it < iterations; it++) GloveStep(w, wt, b, bt, pairs, dim, lr);
+
+    // 最終的な単語ベクトルは w と wt の和(GloVe論文の慣例)
+    return vocab.ToDictionary(word => word, word => w[word].Zip(wt[word], (x, y) => x + y).ToArray());
 }
 ```

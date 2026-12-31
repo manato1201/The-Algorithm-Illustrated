@@ -180,6 +180,12 @@ RegexPtr derivative(const RegexPtr& r, char c) {
         return std::make_shared<Regex>(Regex{Concat{derivative(s->inner, c), r}});
     return std::make_shared<Regex>(Regex{Empty{}});
 }
+
+// 1文字ずつ微分し、最後に残った正規表現が空文字列を受理するかを見る
+bool matches(RegexPtr r, const std::string& s) {
+    for (char c : s) r = derivative(r, c);
+    return nullable(r);
+}
 ```
 
 ```rust

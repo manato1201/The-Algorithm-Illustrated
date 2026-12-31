@@ -160,6 +160,7 @@ function camshiftStep(
 #include <tuple>
 #include <utility>
 #include <vector>
+#include <algorithm>
 
 using Point = std::pair<double, double>;
 

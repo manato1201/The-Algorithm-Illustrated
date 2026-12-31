@@ -66,17 +66,15 @@ def mdct_encode_decode(signal: list[float], block_size: int) -> list[float]:
     hop = n
     output = [0.0] * (len(signal) + 2 * n)
 
-    pos = 0
-    while pos + 2 * n <= len(signal) + 2 * n:
-        block = [(signal[pos + i] if pos + i < len(signal) else 0.0) * window[i] for i in range(2 * n)]
+    pos = -n  # 先頭の半ブロックにも重なる相手を作るため、-n の位置から始める
+    while pos < len(signal):
+        block = [(signal[pos + i] if 0 <= pos + i < len(signal) else 0.0) * window[i] for i in range(2 * n)]
         coeffs = mdct(block)
         reconstructed = imdct(coeffs)
         for i in range(2 * n):
-            if pos + i < len(output):
+            if pos + i >= 0:
                 output[pos + i] += reconstructed[i] * window[i]
         pos += hop
-        if pos >= len(signal):
-            break
     return output[:len(signal)]
 ```
 
@@ -110,15 +108,31 @@ function imdct(coeffs: number[]): number[] {
   }
   return out;
 }
+
+// 50%オーバーラップで MDCT → IMDCT → Overlap-Add を行い、元の波形を復元する
+function mdctEncodeDecode(signal: number[], blockSize: number): number[] {
+  const n = blockSize;
+  const window = sineWindow(n);
+  const output: number[] = new Array(signal.length + 2 * n).fill(0);
+  // 先頭の半ブロックにも重なる相手を作るため、-n の位置から始める
+  for (let pos = -n; pos < signal.length; pos += n) {
+    const block = window.map((w, i) => (signal[pos + i] ?? 0) * w);
+    imdct(mdct(block)).forEach((v, i) => {
+      if (pos + i >= 0) output[pos + i] += v * window[i];
+    });
+  }
+  return output.slice(0, signal.length);
+}
 ```
 
 ```cpp
 #include <vector>
 #include <cmath>
+#include <numbers>
 
 std::vector<double> sineWindow(int n) {
     std::vector<double> w(2 * n);
-    for (int i = 0; i < 2 * n; i++) w[i] = std::sin(M_PI / (2 * n) * (i + 0.5));
+    for (int i = 0; i < 2 * n; i++) w[i] = std::sin(std::numbers::pi / (2 * n) * (i + 0.5));
     return w;
 }
 
@@ -128,7 +142,7 @@ std::vector<double> mdct(const std::vector<double>& x) {
     for (int k = 0; k < n; k++) {
         double s = 0.0;
         for (int i = 0; i < 2 * n; i++) {
-            s += x[i] * std::cos(M_PI / n * (i + 0.5 + n / 2.0) * (k + 0.5));
+            s += x[i] * std::cos(std::numbers::pi / n * (i + 0.5 + n / 2.0) * (k + 0.5));
         }
         coeffs[k] = s;
     }
@@ -141,11 +155,28 @@ std::vector<double> imdct(const std::vector<double>& coeffs) {
     for (int i = 0; i < 2 * n; i++) {
         double s = 0.0;
         for (int k = 0; k < n; k++) {
-            s += coeffs[k] * std::cos(M_PI / n * (i + 0.5 + n / 2.0) * (k + 0.5));
+            s += coeffs[k] * std::cos(std::numbers::pi / n * (i + 0.5 + n / 2.0) * (k + 0.5));
         }
         out[i] = s / n;
     }
     return out;
+}
+
+// 50%オーバーラップで MDCT → IMDCT → Overlap-Add を行い、元の波形を復元する
+std::vector<double> mdctEncodeDecode(const std::vector<double>& signal, int blockSize) {
+    int n = blockSize, length = static_cast<int>(signal.size());
+    auto window = sineWindow(n);
+    std::vector<double> output(length, 0.0);
+    // 先頭の半ブロックにも重なる相手を作るため、-n の位置から始める
+    for (int pos = -n; pos < length; pos += n) {
+        std::vector<double> block(2 * n, 0.0);
+        for (int i = 0; i < 2 * n; i++)
+            if (pos + i >= 0 && pos + i < length) block[i] = signal[pos + i] * window[i];
+        auto reconstructed = imdct(mdct(block));
+        for (int i = 0; i < 2 * n; i++)
+            if (pos + i >= 0 && pos + i < length) output[pos + i] += reconstructed[i] * window[i];
+    }
+    return output;
 }
 ```
 
@@ -181,6 +212,23 @@ fn imdct(coeffs: &[f64]) -> Vec<f64> {
             s / n as f64
         })
         .collect()
+}
+
+/// 50%オーバーラップで MDCT → IMDCT → Overlap-Add を行い、元の波形を復元する
+fn mdct_encode_decode(signal: &[f64], block_size: usize) -> Vec<f64> {
+    let n = block_size;
+    let window = sine_window(n);
+    // 先頭の半ブロックにも重なる相手を作るため、前に n 個の 0 を足してから処理する
+    let mut padded = vec![0.0; n];
+    padded.extend_from_slice(signal);
+    let mut output = vec![0.0; padded.len() + 2 * n];
+    for pos in (0..padded.len()).step_by(n) {
+        let block: Vec<f64> = (0..2 * n).map(|i| padded.get(pos + i).copied().unwrap_or(0.0) * window[i]).collect();
+        for (i, v) in imdct(&mdct(&block)).iter().enumerate() {
+            output[pos + i] += v * window[i];
+        }
+    }
+    output[n..n + signal.len()].to_vec()
 }
 ```
 
@@ -218,5 +266,24 @@ static double[] Imdct(double[] coeffs)
         out1[i] = s / n;
     }
     return out1;
+}
+
+// 50%オーバーラップで MDCT → IMDCT → Overlap-Add を行い、元の波形を復元する
+static double[] MdctEncodeDecode(double[] signal, int blockSize)
+{
+    int n = blockSize;
+    var window = SineWindow(n);
+    var output = new double[signal.Length];
+    // 先頭の半ブロックにも重なる相手を作るため、-n の位置から始める
+    for (int pos = -n; pos < signal.Length; pos += n)
+    {
+        var block = new double[2 * n];
+        for (int i = 0; i < 2 * n; i++)
+            if (pos + i >= 0 && pos + i < signal.Length) block[i] = signal[pos + i] * window[i];
+        var reconstructed = Imdct(Mdct(block));
+        for (int i = 0; i < 2 * n; i++)
+            if (pos + i >= 0 && pos + i < signal.Length) output[pos + i] += reconstructed[i] * window[i];
+    }
+    return output;
 }
 ```

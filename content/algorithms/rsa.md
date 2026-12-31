@@ -133,6 +133,7 @@ i64 modInverse(i64 e, i64 phi) {
     return ((x % phi) + phi) % phi;
 }
 
+// __int128 は GCC / Clang の拡張(g++ か clang++ でビルドする。Visual Studio の cl にはない)
 u64 modPow(u64 base, u64 exp, u64 mod) {
     __int128 result = 1;
     __int128 b = base % mod;

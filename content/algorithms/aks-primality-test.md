@@ -267,6 +267,7 @@ function aksIsPrime(n: number): boolean {
 #include <cmath>
 #include <cstdint>
 #include <vector>
+#include <algorithm>
 
 long long gcdN(long long a, long long b) {
     while (b) {

@@ -122,6 +122,7 @@ function knapsackBranchAndBound(items: Item[], capacity: number): number {
 ```cpp
 #include <vector>
 #include <algorithm>
+#include <functional>
 
 struct Item { double weight; double value; };
 

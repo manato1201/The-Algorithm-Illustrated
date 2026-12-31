@@ -168,6 +168,7 @@ function evaluate(expr: string): number {
 #include <regex>
 #include <cmath>
 #include <stdexcept>
+#include <cctype>
 
 class Parser {
 public:

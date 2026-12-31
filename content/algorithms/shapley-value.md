@@ -201,6 +201,37 @@ static class Shapley
 {
     static long Factorial(int n) => n <= 1 ? 1 : n * Factorial(n - 1);
 
+    static IEnumerable<List<int>> Permutations(List<int> arr)
+    {
+        if (arr.Count <= 1) { yield return new List<int>(arr); yield break; }
+        for (int i = 0; i < arr.Count; i++)
+        {
+            var rest = arr.Where((_, j) => j != i).ToList();
+            foreach (var p in Permutations(rest)) { p.Insert(0, arr[i]); yield return p; }
+        }
+    }
+
+    // 全ての到着順について、限界貢献度を平均する
+    public static Dictionary<int, double> ValuesByPermutation(List<int> players, Func<List<int>, double> v)
+    {
+        var totals = players.ToDictionary(p => p, _ => 0.0);
+        int count = 0;
+        foreach (var perm in Permutations(players))
+        {
+            count++;
+            var coalition = new List<int>();
+            double prev = v(coalition);
+            foreach (var p in perm)
+            {
+                coalition = new List<int>(coalition) { p };
+                double value = v(coalition);
+                totals[p] += value - prev;  // pの限界貢献度
+                prev = value;
+            }
+        }
+        return players.ToDictionary(p => p, p => totals[p] / count);
+    }
+
     static IEnumerable<List<int>> Combinations(List<int> arr, int r)
     {
         if (r == 0) { yield return new List<int>(); yield break; }

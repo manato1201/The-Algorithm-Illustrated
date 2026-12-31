@@ -95,8 +95,9 @@ class CompletelyFairScheduler {
   private runnable: CfsProcess[] = []; // vruntime昇順を維持する
 
   private insert(proc: CfsProcess): void {
+    // bisect_left相当: 同値の手前へ入れる(Python版に合わせる)
     let idx = 0;
-    while (idx < this.runnable.length && this.runnable[idx].vruntime <= proc.vruntime) {
+    while (idx < this.runnable.length && this.runnable[idx].vruntime < proc.vruntime) {
       idx++;
     }
     this.runnable.splice(idx, 0, proc);

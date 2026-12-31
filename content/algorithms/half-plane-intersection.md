@@ -98,6 +98,11 @@ function clipPolygonByHalfplane(polygon: Point[], lineA: Point, lineB: Point): P
   }
   return result;
 }
+
+// 十分大きな初期矩形(boundingBox)を、全ての半平面で順に切り取っていく(素朴な逐次法)
+function intersectHalfplanes(halfplanes: [Point, Point][], boundingBox: Point[]): Point[] {
+  return halfplanes.reduce((polygon, [a, b]) => clipPolygonByHalfplane(polygon, a, b), boundingBox);
+}
 ```
 
 ```cpp
@@ -135,6 +140,13 @@ std::vector<Point> clipPolygonByHalfplane(const std::vector<Point>& polygon, con
         }
     }
     return result;
+}
+
+// 十分大きな初期矩形(boundingBox)を、全ての半平面で順に切り取っていく(素朴な逐次法)
+std::vector<Point> intersectHalfplanes(const std::vector<std::pair<Point, Point>>& halfplanes, const std::vector<Point>& boundingBox) {
+    auto polygon = boundingBox;
+    for (const auto& [lineA, lineB] : halfplanes) polygon = clipPolygonByHalfplane(polygon, lineA, lineB);
+    return polygon;
 }
 ```
 
@@ -177,6 +189,13 @@ fn clip_polygon_by_halfplane(polygon: &[Point], line_a: Point, line_b: Point) ->
     }
     result
 }
+
+/// 十分大きな初期矩形(bounding_box)を、全ての半平面で順に切り取っていく(素朴な逐次法)
+fn intersect_halfplanes(halfplanes: &[(Point, Point)], bounding_box: &[Point]) -> Vec<Point> {
+    halfplanes
+        .iter()
+        .fold(bounding_box.to_vec(), |polygon, &(a, b)| clip_polygon_by_halfplane(&polygon, a, b))
+}
 ```
 
 ```csharp
@@ -217,4 +236,9 @@ static List<(double, double)> ClipPolygonByHalfplane(List<(double x, double y)> 
     }
     return result;
 }
+
+// 十分大きな初期矩形(boundingBox)を、全ての半平面で順に切り取っていく(素朴な逐次法)
+static List<(double, double)> IntersectHalfplanes(
+    List<((double, double) a, (double, double) b)> halfplanes, List<(double, double)> boundingBox) =>
+    halfplanes.Aggregate(boundingBox, (polygon, line) => ClipPolygonByHalfplane(polygon, line.a, line.b));
 ```

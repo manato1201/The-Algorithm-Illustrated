@@ -125,6 +125,7 @@ function srtfSchedule(processes: Proc[], horizon: number): (string | null)[] {
 #include <unordered_map>
 #include <utility>
 #include <vector>
+#include <functional>
 
 struct Process {
     std::string id;

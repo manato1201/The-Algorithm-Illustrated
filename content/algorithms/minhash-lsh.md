@@ -169,6 +169,7 @@ bool isCandidatePair(const std::vector<long long>& sigA, const std::vector<long 
 ```
 
 ```rust
+// Cargo.toml の [dependencies] に rand = "0.8" を足して使う
 use rand::Rng;
 use std::collections::HashSet;
 

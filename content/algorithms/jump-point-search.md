@@ -230,6 +230,7 @@ function jps(grid: number[][], start: Pos, goal: Pos): Pos[] | null {
 #include <queue>
 #include <utility>
 #include <algorithm>
+#include <functional>
 
 using Pos = std::pair<int, int>;
 

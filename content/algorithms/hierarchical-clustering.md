@@ -116,6 +116,7 @@ function agglomerativeClustering(points: Point[]): [number, number, number, numb
 #include <map>
 #include <cmath>
 #include <limits>
+#include <algorithm>
 
 using Point = std::pair<double, double>;
 

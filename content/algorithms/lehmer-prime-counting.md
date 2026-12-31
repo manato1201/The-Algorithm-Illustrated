@@ -150,6 +150,7 @@ function lehmerPrimeCounting(x: number): number {
 #include <utility>
 #include <vector>
 
+// __int128 は GCC / Clang の拡張(g++ か clang++ でビルドする。Visual Studio の cl にはない)
 long long lehmerPrimeCounting(long long x) {
     if (x < 2) return 0;
     // πの表は x^(3/4) まで持つ簡易版

@@ -93,6 +93,8 @@ function solveBoundedQuadratic(
 ```
 
 ```cpp
+#include <cmath>
+
 double solveBoundedQuadratic(double target, double lo, double hi,
                               double mu0 = 1.0, double muFactor = 0.1,
                               int outerIters = 8, int newtonIters = 20, double tol = 1e-10) {

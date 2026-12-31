@@ -127,7 +127,7 @@ function viterbiGenePrediction(
     }
   }
 
-  let lastState = STATES[0];
+  let lastState: State = STATES[0];
   for (const s of STATES) if (dp[n - 1][s] > dp[n - 1][lastState]) lastState = s;
   const path: State[] = [lastState];
   for (let i = n - 1; i > 0; i--) path.push(backptr[i][path[path.length - 1]]);

@@ -104,6 +104,7 @@ function importanceSamplingTailProbability(
 ```cpp
 #include <cmath>
 #include <cstdint>
+#include <numbers>
 
 // 固定シードの小さな乱数(線形合同法)
 struct Rng {
@@ -118,13 +119,13 @@ struct Rng {
 double normal_pdf(double x, double mean = 0.0, double std = 1.0) {
     double d = x - mean;
     return std::exp(-(d * d) / (2.0 * std * std)) /
-           (std * std::sqrt(2.0 * M_PI));
+           (std * std::sqrt(2.0 * std::numbers::pi));
 }
 
 double sample_normal(double mean, double std, Rng& rng) {
     double u1 = 1.0 - rng.next();  // 0を避ける
     double u2 = rng.next();
-    double z = std::sqrt(-2.0 * std::log(u1)) * std::cos(2.0 * M_PI * u2);
+    double z = std::sqrt(-2.0 * std::log(u1)) * std::cos(2.0 * std::numbers::pi * u2);
     return mean + std * z;
 }
 

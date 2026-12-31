@@ -100,10 +100,11 @@ function psolaPitchShift(signal: number[], pitchPeriod: number, shiftRatio: numb
 #include <vector>
 #include <cmath>
 #include <algorithm>
+#include <numbers>
 
 std::vector<double> hanningWindow(int size) {
     std::vector<double> w(size);
-    for (int i = 0; i < size; i++) w[i] = 0.5 - 0.5 * std::cos(2 * M_PI * i / (size - 1));
+    for (int i = 0; i < size; i++) w[i] = 0.5 - 0.5 * std::cos(2 * std::numbers::pi * i / (size - 1));
     return w;
 }
 

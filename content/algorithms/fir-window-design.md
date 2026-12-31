@@ -73,6 +73,7 @@ function firLowpass(taps: number, cutoffHz: number, fs: number): number[] {
 ```cpp
 #include <vector>
 #include <cmath>
+#include <numbers>
 
 std::vector<double> firLowpass(int taps, double cutoffHz, double fs) {
     double fc = cutoffHz / fs;
@@ -81,8 +82,8 @@ std::vector<double> firLowpass(int taps, double cutoffHz, double fs) {
     double total = 0;
     for (int i = 0; i < taps; i++) {
         double d = i - mid;
-        double sinc = (d == 0) ? 2 * fc : std::sin(2 * M_PI * fc * d) / (M_PI * d);
-        double window = 0.54 - 0.46 * std::cos(2 * M_PI * i / (taps - 1));
+        double sinc = (d == 0) ? 2 * fc : std::sin(2 * std::numbers::pi * fc * d) / (std::numbers::pi * d);
+        double window = 0.54 - 0.46 * std::cos(2 * std::numbers::pi * i / (taps - 1));
         h[i] = sinc * window;
         total += h[i];
     }

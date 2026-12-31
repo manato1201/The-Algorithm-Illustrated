@@ -80,6 +80,22 @@ function taskSchedulerMinTime(tasks: string[], n: number): number {
   const formulaResult = (maxCount - 1) * (n + 1) + numWithMax;
   return Math.max(tasks.length, formulaResult);
 }
+
+// 残り回数の多い種類から順に、n+1 個の枠を1周ずつ埋めていくシミュレーション版
+function taskSchedulerSimulation(tasks: string[], n: number): number {
+  const counts = new Map<string, number>();
+  for (const t of tasks) counts.set(t, (counts.get(t) ?? 0) + 1);
+
+  let remaining = [...counts.values()];
+  let time = 0;
+  while (remaining.length > 0) {
+    remaining.sort((a, b) => b - a); // ヒープの代わりに毎周並べ替える
+    const used = Math.min(n + 1, remaining.length);
+    remaining = remaining.map((c, i) => (i < used ? c - 1 : c)).filter((c) => c > 0);
+    time += remaining.length > 0 ? n + 1 : used; // 最後の周だけは待ち時間が要らない
+  }
+  return time;
+}
 ```
 
 ```cpp
@@ -87,6 +103,7 @@ function taskSchedulerMinTime(tasks: string[], n: number): number {
 #include <string>
 #include <unordered_map>
 #include <algorithm>
+#include <queue>
 
 int taskSchedulerMinTime(const std::vector<std::string>& tasks, int n) {
     std::unordered_map<std::string, int> counts;
@@ -100,6 +117,27 @@ int taskSchedulerMinTime(const std::vector<std::string>& tasks, int n) {
 
     int formulaResult = (maxCount - 1) * (n + 1) + numWithMax;
     return std::max(static_cast<int>(tasks.size()), formulaResult);
+}
+
+// 残り回数の多い種類から順に、n+1 個の枠を1周ずつ埋めていくシミュレーション版
+int taskSchedulerSimulation(const std::vector<std::string>& tasks, int n) {
+    std::unordered_map<std::string, int> counts;
+    for (const auto& t : tasks) counts[t]++;
+    std::priority_queue<int> heap;
+    for (const auto& [task, count] : counts) heap.push(count);
+
+    int time = 0;
+    while (!heap.empty()) {
+        std::vector<int> cooling;
+        int used = 0;
+        for (; used < n + 1 && !heap.empty(); used++) {
+            if (heap.top() > 1) cooling.push_back(heap.top() - 1);
+            heap.pop();
+        }
+        for (int count : cooling) heap.push(count);
+        time += heap.empty() ? used : n + 1; // 最後の周だけは待ち時間が要らない
+    }
+    return time;
 }
 ```
 
@@ -118,6 +156,31 @@ fn task_scheduler_min_time(tasks: &[String], n: i32) -> i32 {
     let formula_result = (max_count - 1) * (n + 1) + num_with_max;
     formula_result.max(tasks.len() as i32)
 }
+
+/// 残り回数の多い種類から順に、n+1 個の枠を1周ずつ埋めていくシミュレーション版
+fn task_scheduler_simulation(tasks: &[String], n: i32) -> i32 {
+    let mut counts: HashMap<&String, i32> = HashMap::new();
+    for t in tasks {
+        *counts.entry(t).or_insert(0) += 1;
+    }
+    let mut heap: std::collections::BinaryHeap<i32> = counts.into_values().collect();
+
+    let mut time = 0;
+    while !heap.is_empty() {
+        let mut cooling = Vec::new();
+        let mut used = 0;
+        while used < n + 1 {
+            let Some(count) = heap.pop() else { break };
+            if count > 1 {
+                cooling.push(count - 1);
+            }
+            used += 1;
+        }
+        heap.extend(cooling);
+        time += if heap.is_empty() { used } else { n + 1 }; // 最後の周だけは待ち時間が要らない
+    }
+    time
+}
 ```
 
 ```csharp
@@ -131,5 +194,20 @@ static int TaskSchedulerMinTime(List<string> tasks, int n)
 
     int formulaResult = (maxCount - 1) * (n + 1) + numWithMax;
     return Math.Max(tasks.Count, formulaResult);
+}
+
+// 残り回数の多い種類から順に、n+1 個の枠を1周ずつ埋めていくシミュレーション版
+static int TaskSchedulerSimulation(List<string> tasks, int n)
+{
+    var remaining = tasks.GroupBy(t => t).Select(g => g.Count()).ToList();
+    int time = 0;
+    while (remaining.Count > 0)
+    {
+        remaining.Sort((a, b) => b - a); // ヒープの代わりに毎周並べ替える
+        int used = Math.Min(n + 1, remaining.Count);
+        remaining = remaining.Select((c, i) => i < used ? c - 1 : c).Where(c => c > 0).ToList();
+        time += remaining.Count > 0 ? n + 1 : used; // 最後の周だけは待ち時間が要らない
+    }
+    return time;
 }
 ```

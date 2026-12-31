@@ -113,6 +113,7 @@ function tonelliShanks(n: number, p: number): number | null {
 ```cpp
 #include <optional>
 
+// __int128 は GCC / Clang の拡張(g++ か clang++ でビルドする。Visual Studio の cl にはない)
 long long modPow(long long base, long long exp, long long mod) {
     long long result = 1;
     base %= mod;

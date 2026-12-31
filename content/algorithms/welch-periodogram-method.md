@@ -85,12 +85,13 @@ function welch(x: number[], segment: number, hop: number): number[] {
 #include <vector>
 #include <cmath>
 #include <complex>
+#include <numbers>
 
 std::vector<double> welch(const std::vector<double>& x, int segment, int hop) {
     std::vector<double> window(segment);
     double winPower = 0;
     for (int i = 0; i < segment; i++) {
-        window[i] = 0.5 - 0.5 * std::cos(2 * M_PI * i / segment);
+        window[i] = 0.5 - 0.5 * std::cos(2 * std::numbers::pi * i / segment);
         winPower += window[i] * window[i];
     }
     int bins = segment / 2 + 1;
@@ -101,7 +102,7 @@ std::vector<double> welch(const std::vector<double>& x, int segment, int hop) {
             std::complex<double> s = 0;
             for (int t = 0; t < segment; t++)
                 s += x[start + t] * window[t] *
-                     std::exp(std::complex<double>(0, -2 * M_PI * k * t / segment));
+                     std::exp(std::complex<double>(0, -2 * std::numbers::pi * k * t / segment));
             acc[k] += std::norm(s) / winPower;
         }
         count++;

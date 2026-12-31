@@ -122,6 +122,7 @@ function viterbi(
 #include <string>
 #include <unordered_map>
 #include <optional>
+#include <algorithm>
 
 struct ViterbiResult {
     std::vector<std::string> path;
@@ -202,7 +203,7 @@ fn viterbi(
         }
     }
 
-    let last = *states.iter().max_by(|&&a, &&b| dp[n - 1][a].partial_cmp(&dp[n - 1][b]).unwrap()).unwrap();
+    let last = *states.iter().rev().max_by(|&&a, &&b| dp[n - 1][a].partial_cmp(&dp[n - 1][b]).unwrap()).unwrap();
     let best_prob = dp[n - 1][last];
     let mut path = vec![last.to_string()];
     let mut cur = last;

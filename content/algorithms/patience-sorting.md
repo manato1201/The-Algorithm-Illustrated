@@ -146,6 +146,7 @@ function patienceSort(arr: number[]): number[] {
 #include <vector>
 #include <queue>
 #include <tuple>
+#include <functional>
 
 int bisectLeft(const std::vector<int>& tops, int v) {
     int lo = 0, hi = static_cast<int>(tops.size());

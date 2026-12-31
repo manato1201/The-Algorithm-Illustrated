@@ -70,6 +70,7 @@ function karatsuba(x: bigint, y: bigint): bigint {
 ```cpp
 #include <algorithm>
 
+// __int128 は GCC / Clang の拡張(g++ か clang++ でビルドする。Visual Studio の cl にはない)
 // 演算範囲は__int128(概ね38桁)まで。それ以上の桁数を扱うには
 // 桁配列(vector<int>など)によるビッグインテガー表現への置き換えが必要。
 using Int128 = __int128;

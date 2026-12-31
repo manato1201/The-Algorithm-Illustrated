@@ -352,6 +352,7 @@ private:
 ```
 
 ```rust
+// Cargo.toml の [dependencies] に rand = "0.8" を足して使う
 use std::collections::{HashMap, HashSet};
 use rand::Rng;
 use rand::seq::SliceRandom;

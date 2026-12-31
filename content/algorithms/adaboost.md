@@ -169,6 +169,7 @@ function adaboostPredict(learners: WeakLearner[], x: number[]): number {
 #include <cmath>
 #include <set>
 #include <vector>
+#include <algorithm>
 
 struct Stump {
     int feature;

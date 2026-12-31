@@ -181,6 +181,8 @@ function truncatedSvd(a: Matrix, k: number, iterations = 300): [Matrix, number[]
 #include <vector>
 #include <cmath>
 #include <random>
+#include <algorithm>
+#include <tuple>
 
 using Matrix = std::vector<std::vector<double>>;
 

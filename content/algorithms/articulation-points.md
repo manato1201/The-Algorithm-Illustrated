@@ -108,6 +108,7 @@ function findArticulationPoints(n: number, adj: number[][]): Set<number> {
 #include <vector>
 #include <set>
 #include <algorithm>
+#include <functional>
 
 std::set<int> findArticulationPoints(int n, const std::vector<std::vector<int>>& adj) {
     std::vector<int> disc(n, -1), low(n, 0); // discは訪問順序(discovery time)

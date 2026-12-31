@@ -164,6 +164,7 @@ public:
 ```
 
 ```rust
+// Cargo.toml の [dependencies] に rand = "0.8" を足して使う
 use std::collections::HashMap;
 use rand::Rng;
 
@@ -178,6 +179,14 @@ struct DynaQAgent {
 }
 
 impl DynaQAgent {
+    fn choose_action(&self, state: usize, rng: &mut impl Rng) -> usize {
+        if rng.gen::<f64>() < self.epsilon {
+            return rng.gen_range(0..self.n_actions);
+        }
+        let row = &self.q[state];
+        (1..self.n_actions).fold(0, |best, a| if row[a] > row[best] { a } else { best })
+    }
+
     fn q_update(&mut self, state: usize, action: usize, reward: f64, next_state: usize) {
         let best_next = self.q[next_state].iter().cloned().fold(f64::MIN, f64::max);
         let td_error = reward + self.gamma * best_next - self.q[state][action];

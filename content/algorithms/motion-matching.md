@@ -92,6 +92,7 @@ function findBestMatchingFrame(
 #include <string>
 #include <algorithm>
 #include <limits>
+#include <cmath>
 
 struct MotionFrame {
     std::string clipId;

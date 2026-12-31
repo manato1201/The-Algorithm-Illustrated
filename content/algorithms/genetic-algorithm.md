@@ -197,6 +197,7 @@ Individual geneticAlgorithm(int geneLength = 20, int popSize = 50, int generatio
 ```
 
 ```rust
+// Cargo.toml の [dependencies] に rand = "0.8" を足して使う
 use rand::Rng;
 
 type Individual = Vec<u8>;

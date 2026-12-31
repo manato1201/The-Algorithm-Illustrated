@@ -161,6 +161,7 @@ bool commitIfMajority(std::vector<Replica>& replicas, const LogEntry& entry) {
 ```
 
 ```rust
+#[derive(Clone)]
 struct LogEntry { view: i32, seq: i32, command: String }
 
 struct Replica {
@@ -186,7 +187,7 @@ impl Replica {
             return Err("プライマリではないため提案できない");
         }
         let entry = LogEntry { view: self.view, seq: self.log.len() as i32, command };
-        self.log.push(LogEntry { view: entry.view, seq: entry.seq, command: entry.command.clone() });
+        self.log.push(entry.clone());
         Ok(entry)
     }
 
@@ -203,6 +204,15 @@ impl Replica {
         self.is_primary = self.compute_primary(self.view) == self.id;
         self.view
     }
+}
+
+fn commit_if_majority(replicas: &mut [Replica], entry: &LogEntry) -> bool {
+    let majority = replicas.len() / 2 + 1;
+    let acks = replicas
+        .iter_mut()
+        .filter_map(|r| r.receive_replicated_entry(entry.clone()).then_some(()))
+        .count();
+    acks >= majority
 }
 ```
 

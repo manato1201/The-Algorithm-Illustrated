@@ -121,6 +121,14 @@ function blendDualQuaternions(
     dualSum.map((c) => c / norm) as Quat,
   ];
 }
+
+function transformVertexDq([real, dual]: [Quat, Quat], v: [number, number, number]): [number, number, number] {
+  const [w, x, y, z] = real;
+  const conj: Quat = [w, -x, -y, -z];
+  const rot = quatMul(quatMul(real, [0, ...v]), conj); // 回転部分
+  const t = quatMul(dual, conj); // 平行移動部分(双対部分から取り出す)
+  return [rot[1] + 2 * t[1], rot[2] + 2 * t[2], rot[3] + 2 * t[3]];
+}
 ```
 
 ```cpp
@@ -159,6 +167,14 @@ std::pair<Quat, Quat> blendDualQuaternions(const std::vector<std::pair<Quat, Qua
     for (int k = 0; k < 4; k++) { realSum[k] /= norm; dualSum[k] /= norm; }
     return {realSum, dualSum};
 }
+
+std::array<double, 3> transformVertexDq(const std::pair<Quat, Quat>& dq, const std::array<double, 3>& v) {
+    const auto& [real, dual] = dq;
+    Quat conj = {real[0], -real[1], -real[2], -real[3]};
+    Quat rot = quatMul(quatMul(real, Quat{0.0, v[0], v[1], v[2]}), conj);  // 回転部分
+    Quat t = quatMul(dual, conj);  // 平行移動部分(双対部分から取り出す)
+    return {rot[1] + 2 * t[1], rot[2] + 2 * t[2], rot[3] + 2 * t[3]};
+}
 ```
 
 ```rust
@@ -195,6 +211,14 @@ fn blend_dual_quaternions(dqs: &[(Quat, Quat)], weights: &[f64]) -> (Quat, Quat)
         dual_sum[k] /= norm;
     }
     (real_sum, dual_sum)
+}
+
+fn transform_vertex_dq(dq: &(Quat, Quat), v: [f64; 3]) -> [f64; 3] {
+    let (real, dual) = dq;
+    let conj = [real[0], -real[1], -real[2], -real[3]];
+    let rot = quat_mul(&quat_mul(real, &[0.0, v[0], v[1], v[2]]), &conj); // 回転部分
+    let t = quat_mul(dual, &conj); // 平行移動部分(双対部分から取り出す)
+    [rot[1] + 2.0 * t[1], rot[2] + 2.0 * t[2], rot[3] + 2.0 * t[3]]
 }
 ```
 
@@ -234,5 +258,13 @@ static (double[] real, double[] dual) BlendDualQuaternions(List<(double[] real, 
     if (norm < 1e-9) norm = 1.0;
     for (int k = 0; k < 4; k++) { realSum[k] /= norm; dualSum[k] /= norm; }
     return (realSum, dualSum);
+}
+
+static double[] TransformVertexDq((double[] real, double[] dual) dq, double[] v)
+{
+    var conj = new[] { dq.real[0], -dq.real[1], -dq.real[2], -dq.real[3] };
+    var rot = QuatMul(QuatMul(dq.real, new[] { 0.0, v[0], v[1], v[2] }), conj); // 回転部分
+    var t = QuatMul(dq.dual, conj); // 平行移動部分(双対部分から取り出す)
+    return new[] { rot[1] + 2 * t[1], rot[2] + 2 * t[2], rot[3] + 2 * t[3] };
 }
 ```

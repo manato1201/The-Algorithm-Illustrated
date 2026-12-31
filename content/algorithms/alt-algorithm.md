@@ -195,6 +195,7 @@ function altSearch(
 #include <unordered_set>
 #include <utility>
 #include <vector>
+#include <functional>
 
 using Graph = std::unordered_map<std::string, std::vector<std::pair<std::string, double>>>;
 

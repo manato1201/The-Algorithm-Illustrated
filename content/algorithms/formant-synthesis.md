@@ -113,6 +113,7 @@ function formantSynthesize(
 ```cpp
 #include <vector>
 #include <cmath>
+#include <numbers>
 
 std::vector<double> impulseTrain(int sampleRate, double duration, double pitchHz) {
     int n = static_cast<int>(sampleRate * duration);
@@ -123,8 +124,8 @@ std::vector<double> impulseTrain(int sampleRate, double duration, double pitchHz
 }
 
 std::vector<double> resonantFilter(const std::vector<double>& x, int sampleRate, double freq, double bandwidth) {
-    double r = std::exp(-M_PI * bandwidth / sampleRate);
-    double theta = 2 * M_PI * freq / sampleRate;
+    double r = std::exp(-std::numbers::pi * bandwidth / sampleRate);
+    double theta = 2 * std::numbers::pi * freq / sampleRate;
     double a1 = 2 * r * std::cos(theta);
     double a2 = -r * r;
     double gain = (1 - r) * std::sqrt(1 - 2 * r * std::cos(2 * theta) + r * r);

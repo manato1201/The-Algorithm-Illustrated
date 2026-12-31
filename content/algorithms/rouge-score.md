@@ -66,6 +66,9 @@ def rouge_l(candidate: str, reference: str) -> dict[str, float]:
 ```
 
 ```typescript
+// 連続する空白をまとめて区切る(Pythonの split() と同じ)
+const tokenize = (text: string): string[] => text.split(/\s+/).filter(Boolean);
+
 function ngrams(tokens: string[], n: number): string[] {
   const result: string[] = [];
   for (let i = 0; i <= tokens.length - n; i++) result.push(tokens.slice(i, i + n).join(" "));
@@ -83,8 +86,8 @@ function multisetOverlap(a: Map<string, number>, b: Map<string, number>): number
 }
 
 function rougeN(candidate: string, reference: string, n: number) {
-  const candGrams = counter(ngrams(candidate.split(" "), n));
-  const refGrams = counter(ngrams(reference.split(" "), n));
+  const candGrams = counter(ngrams(tokenize(candidate), n));
+  const refGrams = counter(ngrams(tokenize(reference), n));
   const overlap = multisetOverlap(candGrams, refGrams);
   const refTotal = [...refGrams.values()].reduce((s, c) => s + c, 0);
   const candTotal = [...candGrams.values()].reduce((s, c) => s + c, 0);
@@ -104,8 +107,8 @@ function lcsLength(a: string[], b: string[]): number {
   return dp[a.length][b.length];
 }
 function rougeL(candidate: string, reference: string) {
-  const candTokens = candidate.split(" ");
-  const refTokens = reference.split(" ");
+  const candTokens = tokenize(candidate);
+  const refTokens = tokenize(reference);
   const lcs = lcsLength(candTokens, refTokens);
   const recall = lcs / Math.max(1, refTokens.length);
   const precision = lcs / Math.max(1, candTokens.length);

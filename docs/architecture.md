@@ -99,21 +99,27 @@ graph LR
 
 ## 5. 実装例(課題d)の検証フロー
 
-各記事の`## 実装例`セクション(Python/TypeScript/C++/Rust/C#)は、言語ごとに異なる方法で正しさを検証しています(環境にC++/Rustのコンパイラがないという制約への対応)。
+各記事の`## 実装例`セクション(Python/TypeScript/C++/Rust/C#)は、2027-01-01 に、5言語すべてを実際にコンパイルし、Python の結果と比べました。
+
+- 図解カードの1000記事は、同じ入力に対する出力が5言語で一致しています。
+- 手書きの1048記事は、すべてコンパイルが通ります。関数を自動で呼べるものは入力を作って比べ、クラスや関数を引数に取るもの37記事は手で書いた場面で比べました。
+- 乱数・排他制御の記事は出力を固定できないため、コードを読み比べ、排他制御は Rust 版を複数スレッドで動かして確かめました。
+- `__int128` を使う C++ の19記事は GCC / Clang 用です(MSVC では通りません。記事に注記があります)。
+- 乱数を使う Rust の記事は `rand` 0.8(一部は `rand_distr`)が必要です。
 
 ```mermaid
 %%{init: {"theme":"base","fontFamily":"Noto Sans JP, Hiragino Sans, Meiryo, sans-serif","themeVariables":{"fontFamily":"Noto Sans JP, Hiragino Sans, Meiryo, sans-serif","primaryColor":"#ffffff","primaryBorderColor":"#d0d5dd","primaryTextColor":"#101828","lineColor":"#667085","clusterBkg":"#f2f4f7","clusterBorder":"#d0d5dd","edgeLabelBackground":"#ffffff"},"flowchart":{"wrappingWidth":480,"nodeSpacing":40,"rankSpacing":56,"padding":14},"sequence":{"mirrorActors":false,"wrap":false,"width":150,"actorMargin":30,"messageMargin":34}}}%%
 flowchart LR
-    LOGIC["検証済みの<br/>アルゴリズムロジック"] --> PY["Python<br/>python3で実行"]
-    LOGIC --> TS["TypeScript<br/>node --experimental-strip-typesで実行"]
-    LOGIC --> CS["C#<br/>dotnet new console + dotnet runで実行"]
-    PY & TS & CS --> COMPARE{"既知の正解値・<br/>brute-force参照実装と一致?"}
-    COMPARE -->|Yes| VERIFIED["Python/TS/C#: 実行検証OK"]
-    LOGIC --> CPP["C++<br/>コンパイラなし"]
-    LOGIC --> RUST["Rust<br/>コンパイラなし"]
-    CPP & RUST --> REVIEW["1行ずつの手動コードレビュー<br/>(配列境界・オーバーフロー・<br/>Rust usizeアンダーフローに注意)"]
-    VERIFIED --> MD["Markdownに5言語分を追記"]
-    REVIEW --> MD
+    MD["記事の実装例"] --> PY["Python<br/>python で実行"]
+    MD --> TS["TypeScript<br/>型検査して node で実行"]
+    MD --> CPP["C++<br/>MSVC /std:c++20"]
+    MD --> RUST["Rust<br/>rustc 2021"]
+    MD --> CS["C#<br/>dotnet build"]
+    PY --> COMPARE{"同じ入力で<br/>Python と一致?"}
+    TS & CPP & RUST & CS --> COMPARE
+    COMPARE -->|一致| OK["公開"]
+    COMPARE -->|不一致| FIX["記事のコードを直して<br/>もう一度"]
+    FIX --> MD
 ```
 
 ## 6. デプロイフロー

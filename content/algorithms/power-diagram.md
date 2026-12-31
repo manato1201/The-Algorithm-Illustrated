@@ -76,6 +76,7 @@ function buildLiftedPoints(sites: Point[], weights: number[]): [number, number, 
 #include <vector>
 #include <utility>
 #include <algorithm>
+#include <array>
 
 using Point = std::pair<double, double>;
 

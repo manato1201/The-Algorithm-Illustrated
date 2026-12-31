@@ -90,6 +90,7 @@ console.log(["A", "B", "C"].map((n) => `${n}:${order.filter((x) => x === n).leng
 #include <string>
 #include <utility>
 #include <vector>
+#include <functional>
 
 constexpr long long L = 1LL << 20;
 

@@ -63,7 +63,7 @@ def worley_f1(x: float, y: float, seed: int = 0) -> float:
 function hashToPoint(cellX: number, cellY: number, seed: number): [number, number] {
   // セル座標から決定論的にセル内の特徴点の相対位置(0〜1)を生成する
   const h1 = (cellX * 374761393 + cellY * 668265263 + seed * 69069) >>> 0;
-  const h2 = ((h1 ^ (h1 >>> 13)) * 1274126177) >>> 0;
+  const h2 = Math.imul(h1 ^ (h1 >>> 13), 1274126177) >>> 0; // 32bitの掛け算(普通の * だと桁落ちする)
   const fx = (h1 & 0xffff) / 0xffff;
   const fy = (h2 & 0xffff) / 0xffff;
   return [fx, fy];

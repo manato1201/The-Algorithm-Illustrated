@@ -128,6 +128,7 @@ CaveResult generateCave(int width, int height, double targetRatio, unsigned seed
 ```
 
 ```rust
+// Cargo.toml の [dependencies] に rand = "0.8" を足して使う
 use rand::rngs::StdRng;
 use rand::{Rng, SeedableRng};
 

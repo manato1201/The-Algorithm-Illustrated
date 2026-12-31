@@ -131,6 +131,21 @@ function encodeVector(
     return nearest;
   });
 }
+
+function trainPqCodebooks(trainingVectors: number[][], m: number, k = 256): number[][][] {
+  const subDim = Math.floor(trainingVectors[0].length / m);
+  return Array.from({ length: m }, (_, i) =>
+    kmeans(trainingVectors.map((v) => v.slice(i * subDim, (i + 1) * subDim)), k),
+  );
+}
+
+// 符号化したベクトルを復元せず、部分ベクトルごとの距離の和でクエリとの距離(の2乗)を近似する
+function approximateDistance(query: number[], codes: number[], codebooks: number[][][], subDim: number): number {
+  return codes.reduce(
+    (total, code, i) => total + codebooks[i][code].reduce((s, c, d) => s + (query[i * subDim + d] - c) ** 2, 0),
+    0,
+  );
+}
 ```
 
 ```cpp
@@ -138,6 +153,7 @@ function encodeVector(
 #include <limits>
 #include <algorithm>
 #include <random>
+#include <cmath>
 
 std::vector<std::vector<double>> kmeans(const std::vector<std::vector<double>>& vectors, int k, int iterations = 10) {
     std::vector<std::vector<double>> centroids(vectors.begin(), vectors.begin() + k);
@@ -165,6 +181,41 @@ std::vector<std::vector<double>> kmeans(const std::vector<std::vector<double>>& 
         }
     }
     return centroids;
+}
+
+std::vector<std::vector<std::vector<double>>> trainPqCodebooks(const std::vector<std::vector<double>>& trainingVectors, int m, int k = 256) {
+    int subDim = static_cast<int>(trainingVectors[0].size()) / m;
+    std::vector<std::vector<std::vector<double>>> codebooks;
+    for (int i = 0; i < m; i++) {
+        std::vector<std::vector<double>> subVectors;
+        for (const auto& v : trainingVectors) subVectors.emplace_back(v.begin() + i * subDim, v.begin() + (i + 1) * subDim);
+        codebooks.push_back(kmeans(subVectors, k));
+    }
+    return codebooks;
+}
+
+std::vector<int> encodeVector(const std::vector<double>& vector, const std::vector<std::vector<std::vector<double>>>& codebooks, int subDim) {
+    std::vector<int> codes;
+    for (int i = 0; i < static_cast<int>(codebooks.size()); i++) {
+        int nearest = 0;
+        double bestDist = std::numeric_limits<double>::infinity();
+        for (int c = 0; c < static_cast<int>(codebooks[i].size()); c++) {
+            double dist = 0.0;
+            for (int d = 0; d < subDim; d++) dist += std::pow(vector[i * subDim + d] - codebooks[i][c][d], 2);
+            if (dist < bestDist) { bestDist = dist; nearest = c; }
+        }
+        codes.push_back(nearest);
+    }
+    return codes;
+}
+
+// 符号化したベクトルを復元せず、部分ベクトルごとの距離の和でクエリとの距離(の2乗)を近似する
+double approximateDistance(const std::vector<double>& query, const std::vector<int>& codes,
+                           const std::vector<std::vector<std::vector<double>>>& codebooks, int subDim) {
+    double total = 0.0;
+    for (int i = 0; i < static_cast<int>(codes.size()); i++)
+        for (int d = 0; d < subDim; d++) total += std::pow(query[i * subDim + d] - codebooks[i][codes[i]][d], 2);
+    return total;
 }
 ```
 
@@ -204,6 +255,47 @@ fn kmeans(vectors: &[Vec<f64>], k: usize, iterations: usize) -> Vec<Vec<f64>> {
     }
     centroids
 }
+
+fn train_pq_codebooks(training_vectors: &[Vec<f64>], m: usize, k: usize) -> Vec<Vec<Vec<f64>>> {
+    let sub_dim = training_vectors[0].len() / m;
+    (0..m)
+        .map(|i| {
+            let sub_vectors: Vec<Vec<f64>> =
+                training_vectors.iter().map(|v| v[i * sub_dim..(i + 1) * sub_dim].to_vec()).collect();
+            kmeans(&sub_vectors, k, 10)
+        })
+        .collect()
+}
+
+fn squared_distance(a: &[f64], b: &[f64]) -> f64 {
+    a.iter().zip(b).map(|(x, y)| (x - y) * (x - y)).sum()
+}
+
+fn encode_vector(vector: &[f64], codebooks: &[Vec<Vec<f64>>], sub_dim: usize) -> Vec<usize> {
+    codebooks
+        .iter()
+        .enumerate()
+        .map(|(i, codebook)| {
+            let sub_vec = &vector[i * sub_dim..(i + 1) * sub_dim];
+            let mut nearest = 0;
+            for c in 1..codebook.len() {
+                if squared_distance(sub_vec, &codebook[c]) < squared_distance(sub_vec, &codebook[nearest]) {
+                    nearest = c;
+                }
+            }
+            nearest
+        })
+        .collect()
+}
+
+/// 符号化したベクトルを復元せず、部分ベクトルごとの距離の和でクエリとの距離(の2乗)を近似する
+fn approximate_distance(query: &[f64], codes: &[usize], codebooks: &[Vec<Vec<f64>>], sub_dim: usize) -> f64 {
+    codes
+        .iter()
+        .enumerate()
+        .map(|(i, &code)| squared_distance(&query[i * sub_dim..(i + 1) * sub_dim], &codebooks[i][code]))
+        .sum()
+}
 ```
 
 ```csharp
@@ -236,4 +328,28 @@ static List<double[]> KMeans(List<double[]> vectors, int k, int iterations = 10)
     }
     return centroids;
 }
+
+static List<List<double[]>> TrainPqCodebooks(List<double[]> trainingVectors, int m, int k = 256)
+{
+    int subDim = trainingVectors[0].Length / m;
+    return Enumerable.Range(0, m)
+        .Select(i => KMeans(trainingVectors.Select(v => v[(i * subDim)..((i + 1) * subDim)]).ToList(), k))
+        .ToList();
+}
+
+static double SquaredDistance(double[] a, double[] b) => a.Zip(b, (x, y) => (x - y) * (x - y)).Sum();
+
+static int[] EncodeVector(double[] vector, List<List<double[]>> codebooks, int subDim) =>
+    codebooks.Select((codebook, i) =>
+    {
+        var subVec = vector[(i * subDim)..((i + 1) * subDim)];
+        int nearest = 0;
+        for (int c = 1; c < codebook.Count; c++)
+            if (SquaredDistance(subVec, codebook[c]) < SquaredDistance(subVec, codebook[nearest])) nearest = c;
+        return nearest;
+    }).ToArray();
+
+// 符号化したベクトルを復元せず、部分ベクトルごとの距離の和でクエリとの距離(の2乗)を近似する
+static double ApproximateDistance(double[] query, int[] codes, List<List<double[]>> codebooks, int subDim) =>
+    codes.Select((code, i) => SquaredDistance(query[(i * subDim)..((i + 1) * subDim)], codebooks[i][code])).Sum();
 ```

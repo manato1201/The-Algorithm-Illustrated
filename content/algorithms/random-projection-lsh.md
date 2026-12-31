@@ -81,6 +81,7 @@ function estimateCosineSimilarity(hashA: number[], hashB: number[]): number {
 #include <vector>
 #include <random>
 #include <cmath>
+#include <numbers>
 
 std::vector<std::vector<double>> generateRandomHyperplanes(int dim, int k, unsigned seed) {
     std::mt19937 rng(seed);
@@ -109,12 +110,13 @@ int hammingDistance(const std::vector<int>& a, const std::vector<int>& b) {
 double estimateCosineSimilarity(const std::vector<int>& hashA, const std::vector<int>& hashB) {
     int k = static_cast<int>(hashA.size());
     double disagreementRatio = static_cast<double>(hammingDistance(hashA, hashB)) / k;
-    double estimatedAngle = disagreementRatio * M_PI;
+    double estimatedAngle = disagreementRatio * std::numbers::pi;
     return std::cos(estimatedAngle);
 }
 ```
 
 ```rust
+// Cargo.toml の [dependencies] に rand = "0.8" と rand_distr = "0.4" を足して使う
 use rand_distr::{Distribution, Normal};
 use rand::Rng;
 

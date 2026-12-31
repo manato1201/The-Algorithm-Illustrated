@@ -99,6 +99,7 @@ function dijkstra(
 #include <unordered_set>
 #include <queue>
 #include <utility>
+#include <functional>
 
 std::unordered_map<std::string, double> dijkstra(
     const std::unordered_map<std::string, std::vector<std::pair<std::string, double>>>& graph,

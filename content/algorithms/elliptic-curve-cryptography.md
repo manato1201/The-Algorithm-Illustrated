@@ -112,6 +112,7 @@ function ecScalarMultiply(k: number, point: Point, a: number, p: number): Point 
 
 using Point = std::optional<std::pair<long long, long long>>;
 
+// __int128 は GCC / Clang の拡張(g++ か clang++ でビルドする。Visual Studio の cl にはない)
 long long modPow(long long base, long long exp, long long mod) {
     long long result = 1;
     base %= mod;

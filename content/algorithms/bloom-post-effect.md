@@ -123,6 +123,15 @@ function blurHorizontal(image: Rgb[][], kernel: number[]): Rgb[][] {
   }
   return out;
 }
+
+function addBloom(base: Rgb[][], bloom: Rgb[][]): Rgb[][] {
+  return base.map((row, y) =>
+    row.map(([r, g, b], x) => {
+      const [br, bg, bb] = bloom[y][x];
+      return [r + br, g + bg, b + bb] as Rgb;
+    }),
+  );
+}
 ```
 
 ```cpp
@@ -158,6 +167,29 @@ std::vector<double> gaussianKernel(int radius, double sigma) {
     for (auto& k : kernel) k /= total;
     return kernel;
 }
+
+std::vector<std::vector<Rgb>> blurHorizontal(const std::vector<std::vector<Rgb>>& image, const std::vector<double>& kernel) {
+    int h = static_cast<int>(image.size()), w = static_cast<int>(image[0].size());
+    int radius = static_cast<int>(kernel.size()) / 2;
+    std::vector<std::vector<Rgb>> out(h, std::vector<Rgb>(w, Rgb{0.0, 0.0, 0.0}));
+    for (int y = 0; y < h; y++) {
+        for (int x = 0; x < w; x++) {
+            for (int k = 0; k < static_cast<int>(kernel.size()); k++) {
+                int sx = std::clamp(x + k - radius, 0, w - 1);
+                for (int c = 0; c < 3; c++) out[y][x][c] += image[y][sx][c] * kernel[k];
+            }
+        }
+    }
+    return out;
+}
+
+std::vector<std::vector<Rgb>> addBloom(const std::vector<std::vector<Rgb>>& base, const std::vector<std::vector<Rgb>>& bloom) {
+    auto out = base;
+    for (size_t y = 0; y < base.size(); y++)
+        for (size_t x = 0; x < base[y].size(); x++)
+            for (int c = 0; c < 3; c++) out[y][x][c] += bloom[y][x][c];
+    return out;
+}
 ```
 
 ```rust
@@ -189,6 +221,40 @@ fn gaussian_kernel(radius: i32, sigma: f64) -> Vec<f64> {
         .collect();
     let total: f64 = kernel.iter().sum();
     kernel.iter().map(|k| k / total).collect()
+}
+
+fn blur_horizontal(image: &[Vec<Rgb>], kernel: &[f64]) -> Vec<Vec<Rgb>> {
+    let w = image[0].len() as i32;
+    let radius = (kernel.len() / 2) as i32;
+    image
+        .iter()
+        .map(|row| {
+            (0..w)
+                .map(|x| {
+                    let mut px = [0.0; 3];
+                    for (k, weight) in kernel.iter().enumerate() {
+                        let sx = (x + k as i32 - radius).clamp(0, w - 1) as usize;
+                        for c in 0..3 {
+                            px[c] += row[sx][c] * weight;
+                        }
+                    }
+                    px
+                })
+                .collect()
+        })
+        .collect()
+}
+
+fn add_bloom(base: &[Vec<Rgb>], bloom: &[Vec<Rgb>]) -> Vec<Vec<Rgb>> {
+    base.iter()
+        .zip(bloom)
+        .map(|(br, lr)| {
+            br.iter()
+                .zip(lr)
+                .map(|(b, l)| [b[0] + l[0], b[1] + l[1], b[2] + l[2]])
+                .collect()
+        })
+        .collect()
 }
 ```
 
@@ -226,4 +292,31 @@ static double[] GaussianKernel(int radius, double sigma)
     for (int i = 0; i < kernel.Length; i++) kernel[i] /= total;
     return kernel;
 }
+
+static (double, double, double)[][] BlurHorizontal((double r, double g, double b)[][] image, double[] kernel)
+{
+    int h = image.Length, w = image[0].Length, radius = kernel.Length / 2;
+    var outArr = new (double, double, double)[h][];
+    for (int y = 0; y < h; y++)
+    {
+        outArr[y] = new (double, double, double)[w];
+        for (int x = 0; x < w; x++)
+        {
+            double r = 0, g = 0, b = 0;
+            for (int k = 0; k < kernel.Length; k++)
+            {
+                var px = image[y][Math.Clamp(x + k - radius, 0, w - 1)];
+                r += px.r * kernel[k];
+                g += px.g * kernel[k];
+                b += px.b * kernel[k];
+            }
+            outArr[y][x] = (r, g, b);
+        }
+    }
+    return outArr;
+}
+
+static (double, double, double)[][] AddBloom((double r, double g, double b)[][] baseImage, (double r, double g, double b)[][] bloom) =>
+    baseImage.Select((row, y) =>
+        row.Select((c, x) => (c.r + bloom[y][x].r, c.g + bloom[y][x].g, c.b + bloom[y][x].b)).ToArray()).ToArray();
 ```

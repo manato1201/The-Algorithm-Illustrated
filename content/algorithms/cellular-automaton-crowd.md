@@ -108,6 +108,35 @@ function transitionProbabilities(
   for (const [k, v] of probs) probs.set(k, v / total);
   return probs;
 }
+
+// 全員の希望先を集め、同じセルに複数人が来たら1人だけを移動させる
+function stepCrowd(positions: Cell[], goalDistance: number[][], rand: () => number = Math.random): Cell[] {
+  const key = ([y, x]: Cell) => `${y},${x}`;
+  const occupied = new Set(positions.map(key));
+  const proposals = new Map<string, number[]>();
+
+  positions.forEach((pos, i) => {
+    const others = new Set(occupied);
+    others.delete(key(pos));
+    const probs = transitionProbabilities(pos, goalDistance, others);
+    let chosen = key(pos);
+    let r = rand();
+    for (const [cell, p] of probs) {
+      if (p <= 0) continue;
+      chosen = cell;
+      r -= p;
+      if (r < 0) break;
+    }
+    proposals.set(chosen, [...(proposals.get(chosen) ?? []), i]);
+  });
+
+  const next = [...positions];
+  for (const [cell, agents] of proposals) {
+    const winner = agents[Math.floor(rand() * agents.length)];
+    next[winner] = cell.split(",").map(Number) as Cell;
+  }
+  return next;
+}
 ```
 
 ```cpp
@@ -116,6 +145,7 @@ function transitionProbabilities(
 #include <map>
 #include <utility>
 #include <algorithm>
+#include <random>
 
 std::map<std::pair<int, int>, double> transitionProbabilities(
     std::pair<int, int> pos, const std::vector<std::vector<double>>& goalDistance,
@@ -139,6 +169,35 @@ std::map<std::pair<int, int>, double> transitionProbabilities(
     if (total == 0.0) return {};
     for (auto& [k, v] : probs) v /= total;
     return probs;
+}
+
+// 全員の希望先を集め、同じセルに複数人が来たら1人だけを移動させる
+std::vector<std::pair<int, int>> stepCrowd(
+    const std::vector<std::pair<int, int>>& positions, const std::vector<std::vector<double>>& goalDistance, std::mt19937& rng) {
+    std::set<std::pair<int, int>> occupied(positions.begin(), positions.end());
+    std::map<std::pair<int, int>, std::vector<int>> proposals;
+    std::uniform_real_distribution<double> unit(0.0, 1.0);
+
+    for (int i = 0; i < static_cast<int>(positions.size()); i++) {
+        auto others = occupied;
+        others.erase(positions[i]);
+        auto chosen = positions[i];
+        double r = unit(rng);
+        for (const auto& [cell, p] : transitionProbabilities(positions[i], goalDistance, others)) {
+            if (p <= 0.0) continue;
+            chosen = cell;
+            r -= p;
+            if (r < 0.0) break;
+        }
+        proposals[chosen].push_back(i);
+    }
+
+    auto next = positions;
+    for (const auto& [cell, agents] : proposals) {
+        std::uniform_int_distribution<size_t> pick(0, agents.size() - 1);
+        next[agents[pick(rng)]] = cell;
+    }
+    return next;
 }
 ```
 
@@ -177,6 +236,40 @@ fn transition_probabilities(
     }
     probs
 }
+
+/// 全員の希望先を集め、同じセルに複数人が来たら1人だけを移動させる。
+/// rand は 0 以上 1 未満の乱数を返す関数
+fn step_crowd(
+    positions: &[(i32, i32)], goal_distance: &[Vec<f64>], rand: &mut impl FnMut() -> f64,
+) -> Vec<(i32, i32)> {
+    let occupied: HashSet<(i32, i32)> = positions.iter().copied().collect();
+    let mut proposals: HashMap<(i32, i32), Vec<usize>> = HashMap::new();
+
+    for (i, &pos) in positions.iter().enumerate() {
+        let mut others = occupied.clone();
+        others.remove(&pos);
+        let mut chosen = pos;
+        let mut r = rand();
+        for (cell, p) in transition_probabilities(pos, goal_distance, &others) {
+            if p <= 0.0 {
+                continue;
+            }
+            chosen = cell;
+            r -= p;
+            if r < 0.0 {
+                break;
+            }
+        }
+        proposals.entry(chosen).or_default().push(i);
+    }
+
+    let mut next = positions.to_vec();
+    for (cell, agents) in proposals {
+        let winner = agents[(rand() * agents.len() as f64) as usize];
+        next[winner] = cell;
+    }
+    next
+}
 ```
 
 ```csharp
@@ -202,5 +295,31 @@ static Dictionary<(int, int), double> TransitionProbabilities(
     if (total == 0) return new Dictionary<(int, int), double>();
     foreach (var key in probs.Keys.ToList()) probs[key] /= total;
     return probs;
+}
+
+// 全員の希望先を集め、同じセルに複数人が来たら1人だけを移動させる
+static List<(int y, int x)> StepCrowd(List<(int y, int x)> positions, double[][] goalDistance, Random rng)
+{
+    var proposals = new Dictionary<(int, int), List<int>>();
+    for (int i = 0; i < positions.Count; i++)
+    {
+        var others = new HashSet<(int, int)>(positions.Select(p => (p.y, p.x)));
+        others.Remove(positions[i]);
+        (int, int) chosen = positions[i];
+        double r = rng.NextDouble();
+        foreach (var (cell, p) in TransitionProbabilities(positions[i], goalDistance, others))
+        {
+            if (p <= 0) continue;
+            chosen = cell;
+            r -= p;
+            if (r < 0) break;
+        }
+        if (!proposals.ContainsKey(chosen)) proposals[chosen] = new List<int>();
+        proposals[chosen].Add(i);
+    }
+
+    var next = new List<(int y, int x)>(positions);
+    foreach (var (cell, agents) in proposals) next[agents[rng.Next(agents.Count)]] = cell;
+    return next;
 }
 ```

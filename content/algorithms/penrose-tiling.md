@@ -119,6 +119,7 @@ function penroseTiling(iterations: number): PenTri[] {
 #include <cmath>
 #include <utility>
 #include <vector>
+#include <numbers>
 
 using Pt = std::pair<double, double>;
 struct PenTri {
@@ -154,8 +155,8 @@ static std::vector<PenTri> subdivide(const std::vector<PenTri>& triangles) {
 std::vector<PenTri> penroseTiling(int iterations) {
     std::vector<PenTri> triangles;
     for (int i = 0; i < 10; i++) {
-        Pt b{std::cos(i * M_PI / 5), std::sin(i * M_PI / 5)};
-        Pt c{std::cos((i + 1) * M_PI / 5), std::sin((i + 1) * M_PI / 5)};
+        Pt b{std::cos(i * std::numbers::pi / 5), std::sin(i * std::numbers::pi / 5)};
+        Pt c{std::cos((i + 1) * std::numbers::pi / 5), std::sin((i + 1) * std::numbers::pi / 5)};
         if (i % 2 == 0) std::swap(b, c);
         triangles.push_back({0, {0, 0}, b, c});
     }

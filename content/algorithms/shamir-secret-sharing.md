@@ -125,6 +125,7 @@ console.log(recover(shares.slice(0, 2)) === 123456789n); // false
 
 static const uint64_t P = (1ULL << 61) - 1;  // メルセンヌ素数
 
+// __int128 は GCC / Clang の拡張(g++ か clang++ でビルドする。Visual Studio の cl にはない)
 // P未満同士の積は122ビットに収まるので、__int128でそのまま余りを取れる
 static uint64_t mul_mod(uint64_t a, uint64_t b) {
     return static_cast<uint64_t>((unsigned __int128)a * b % P);

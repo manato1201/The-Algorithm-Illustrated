@@ -291,6 +291,7 @@ function parse(
 #include <set>
 #include <map>
 #include <stdexcept>
+#include <algorithm>
 
 using Production = std::pair<std::string, std::vector<std::string>>;
 using Item = std::pair<int, int>; // (production_index, dot_position)

@@ -94,6 +94,7 @@ function availableExpressions(
 #include <set>
 #include <utility>
 #include <vector>
+#include <iterator>
 
 std::vector<std::vector<int>> availableExpressions(
     const std::vector<std::vector<int>>& gen,

@@ -154,10 +154,23 @@ class ActorCriticAgent {
     std::vector<std::vector<double>> theta;
     std::vector<double> v;
     double alpha, beta, gamma;
+    std::mt19937 rng{std::random_device{}()};
 
 public:
     ActorCriticAgent(int nStates, int nActions, double alpha_ = 0.1, double beta_ = 0.1, double gamma_ = 0.95)
         : theta(nStates, std::vector<double>(nActions, 0.0)), v(nStates, 0.0), alpha(alpha_), beta(beta_), gamma(gamma_) {}
+
+    // 現在の方策 softmax(theta) に従って行動を選ぶ
+    int chooseAction(int state) {
+        auto probs = softmaxVec(theta[state]);
+        double r = std::uniform_real_distribution<double>(0.0, 1.0)(rng);
+        double cumulative = 0.0;
+        for (size_t a = 0; a < probs.size(); a++) {
+            cumulative += probs[a];
+            if (r <= cumulative) return static_cast<int>(a);
+        }
+        return static_cast<int>(probs.size()) - 1;
+    }
 
     void update(int state, int action, double reward, int nextState, bool done) {
         double nextValue = done ? 0.0 : v[nextState];
@@ -175,6 +188,9 @@ public:
 ```
 
 ```rust
+// Cargo.toml の [dependencies] に rand = "0.8" を足して使う
+use rand::Rng;
+
 fn softmax(scores: &[f64]) -> Vec<f64> {
     let m = scores.iter().cloned().fold(f64::MIN, f64::max);
     let exps: Vec<f64> = scores.iter().map(|s| (s - m).exp()).collect();
@@ -191,6 +207,18 @@ struct ActorCriticAgent {
 }
 
 impl ActorCriticAgent {
+    // 現在の方策 softmax(theta) に従って行動を選ぶ
+    fn choose_action(&self, state: usize, rng: &mut impl Rng) -> usize {
+        let probs = softmax(&self.theta[state]);
+        let r: f64 = rng.gen();
+        let mut cumulative = 0.0;
+        for (a, p) in probs.iter().enumerate() {
+            cumulative += p;
+            if r <= cumulative { return a; }
+        }
+        probs.len() - 1
+    }
+
     fn update(&mut self, state: usize, action: usize, reward: f64, next_state: usize, done: bool) {
         let next_value = if done { 0.0 } else { self.v[next_state] };
         let td_error = reward + self.gamma * next_value - self.v[state];
@@ -227,6 +255,19 @@ class ActorCriticAgent
         for (int i = 0; i < nStates; i++) theta[i] = new double[nActions];
         v = new double[nStates];
         this.alpha = alpha; this.beta = beta; this.gamma = gamma;
+    }
+
+    // 現在の方策 softmax(theta) に従って行動を選ぶ
+    public int ChooseAction(int state, Random rng)
+    {
+        var probs = Softmax(theta[state]);
+        double r = rng.NextDouble(), cumulative = 0.0;
+        for (int a = 0; a < probs.Length; a++)
+        {
+            cumulative += probs[a];
+            if (r <= cumulative) return a;
+        }
+        return probs.Length - 1;
     }
 
     public void Update(int state, int action, double reward, int nextState, bool done)

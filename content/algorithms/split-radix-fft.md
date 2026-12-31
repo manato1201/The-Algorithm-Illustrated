@@ -113,6 +113,7 @@ function splitRadixFft(x: Cpx[]): Cpx[] {
 #include <vector>
 #include <cmath>
 #include <complex>
+#include <numbers>
 
 using Cpx = std::complex<double>;
 
@@ -126,7 +127,7 @@ std::vector<Cpx> splitRadixFft(const std::vector<Cpx>& x) {
         Cpx a = x[i], b = x[i + q], c = x[i + 2 * q], d = x[i + 3 * q];
         even[i] = a + c;
         even[i + q] = b + d;
-        Cpx w = std::exp(Cpx(0, -2 * M_PI * i / n));
+        Cpx w = std::exp(Cpx(0, -2 * std::numbers::pi * i / n));
         odd1.push_back(((a - c) - Cpx(0, 1) * (b - d)) * w);
         odd3.push_back(((a - c) + Cpx(0, 1) * (b - d)) * w * w * w);
     }

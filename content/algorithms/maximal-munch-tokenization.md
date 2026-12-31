@@ -136,7 +136,11 @@ std::vector<std::pair<std::string, std::string>> tokenize(const std::string& sou
 ```
 
 ```rust
-struct TokenPattern { token_type: &'static str, prefix_len: fn(&str) -> Option<usize> }
+// 先頭から条件を満たす文字が続く長さ。1文字も無ければ None
+fn run_len(s: &str, ok: fn(char) -> bool) -> Option<usize> {
+    let n = s.chars().take_while(|&c| ok(c)).count();
+    (n > 0).then_some(n)
+}
 
 fn tokenize(source: &str) -> Result<Vec<(String, String)>, String> {
     let patterns: Vec<(&str, fn(&str) -> Option<usize>)> = vec![
@@ -144,6 +148,12 @@ fn tokenize(source: &str) -> Result<Vec<(String, String)>, String> {
         ("LT", |s| s.starts_with('<').then_some(1)),
         ("INCREMENT", |s| s.starts_with("++").then_some(2)),
         ("PLUS", |s| s.starts_with('+').then_some(1)),
+        ("NUMBER", |s| run_len(s, |c| c.is_ascii_digit())),
+        ("IDENT", |s| {
+            if s.starts_with(|c: char| c.is_ascii_digit()) { return None; }
+            run_len(s, |c| c.is_ascii_alphanumeric() || c == '_')
+        }),
+        ("WHITESPACE", |s| run_len(s, char::is_whitespace)),
     ];
 
     let mut tokens = Vec::new();
@@ -165,7 +175,9 @@ fn tokenize(source: &str) -> Result<Vec<(String, String)>, String> {
             return Err(format!("字句解析エラー: 位置{}", pos));
         }
         let matched: String = chars[pos..pos + best_len].iter().collect();
-        tokens.push((best_type.to_string(), matched));
+        if best_type != "WHITESPACE" {
+            tokens.push((best_type.to_string(), matched));
+        }
         pos += best_len;
     }
     Ok(tokens)

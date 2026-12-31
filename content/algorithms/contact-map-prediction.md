@@ -37,35 +37,35 @@ def double_center(distance_sq: list[list[float]]) -> list[list[float]]:
     b = [[-0.5 * (distance_sq[i][j] - row_means[i] - row_means[j] + grand_mean) for j in range(n)] for i in range(n)]
     return b
 
-def power_iteration_top_eigenvectors(b: list[list[float]], k: int, iterations: int = 200) -> list[list[float]]:
-    """行列bの上位k個の固有ベクトルを、単純なべき乗法(直交化を伴う簡易版)で近似的に求める。"""
-    import random
+def power_iteration_top_eigenvectors(
+    b: list[list[float]], k: int, iterations: int = 200,
+) -> list[tuple[float, list[float]]]:
+    """行列bの上位k個の(固有値, 固有ベクトル)を、直交化を伴うべき乗法で近似的に求める。"""
     n = len(b)
-    vectors = []
+    pairs: list[tuple[float, list[float]]] = []
     for _ in range(k):
-        v = [random.random() for _ in range(n)]
+        v = [1.0 / (i + 1) for i in range(n)]  # 毎回同じ結果になるよう、決まった初期値から始める
+        norm = 0.0
         for _ in range(iterations):
             new_v = [sum(b[i][j] * v[j] for j in range(n)) for i in range(n)]
-            for prev in vectors:
+            for _, prev in pairs:
                 dot = sum(new_v[i] * prev[i] for i in range(n))
                 new_v = [new_v[i] - dot * prev[i] for i in range(n)]
-            norm = sum(x * x for x in new_v) ** 0.5 or 1e-9
-            v = [x / norm for x in new_v]
-        vectors.append(v)
-    return vectors
+            norm = sum(x * x for x in new_v) ** 0.5
+            v = [x / max(norm, 1e-9) for x in new_v]
+        pairs.append((norm, v))
+    return pairs
 
 def contact_map_to_coordinates(contact_map: list[list[int]], contact_distance: float = 8.0, non_contact_distance: float = 20.0) -> list[tuple[float, float]]:
     n = len(contact_map)
     distance_sq = [
-        [(contact_distance if contact_map[i][j] else non_contact_distance) ** 2 for j in range(n)]
+        [0.0 if i == j else (contact_distance if contact_map[i][j] else non_contact_distance) ** 2 for j in range(n)]
         for i in range(n)
     ]
-    for i in range(n):
-        distance_sq[i][i] = 0.0
-
     b = double_center(distance_sq)
-    top_vectors = power_iteration_top_eigenvectors(b, k=2)
-    return list(zip(top_vectors[0], top_vectors[1]))
+    (l1, v1), (l2, v2) = power_iteration_top_eigenvectors(b, k=2)
+    # 固有ベクトルに √固有値 を掛けると、元の距離の尺度(Å)の座標になる
+    return [(l1 ** 0.5 * v1[i], l2 ** 0.5 * v2[i]) for i in range(n)]
 ```
 
 ```typescript
@@ -76,6 +76,27 @@ function doubleCenter(distanceSq: number[][]): number[][] {
   return distanceSq.map((row, i) => row.map((d, j) => -0.5 * (d - rowMeans[i] - rowMeans[j] + grandMean)));
 }
 
+// 行列bの上位k個の[固有値, 固有ベクトル]を、直交化を伴うべき乗法で近似的に求める
+function powerIterationTopEigenvectors(b: number[][], k: number, iterations = 200): [number, number[]][] {
+  const n = b.length;
+  const pairs: [number, number[]][] = [];
+  for (let p = 0; p < k; p++) {
+    let v = Array.from({ length: n }, (_, i) => 1 / (i + 1)); // 毎回同じ結果になるよう、決まった初期値から始める
+    let norm = 0;
+    for (let it = 0; it < iterations; it++) {
+      let next = b.map((row) => row.reduce((s, x, j) => s + x * v[j], 0));
+      for (const [, prev] of pairs) {
+        const dot = next.reduce((s, x, i) => s + x * prev[i], 0);
+        next = next.map((x, i) => x - dot * prev[i]);
+      }
+      norm = Math.sqrt(next.reduce((s, x) => s + x * x, 0));
+      v = next.map((x) => x / Math.max(norm, 1e-9));
+    }
+    pairs.push([norm, v]);
+  }
+  return pairs;
+}
+
 function contactMapToCoordinates(
   contactMap: number[][], contactDistance = 8.0, nonContactDistance = 20.0,
 ): [number, number][] {
@@ -84,13 +105,17 @@ function contactMapToCoordinates(
     row.map((c, j) => (i === j ? 0 : (c ? contactDistance : nonContactDistance) ** 2)),
   );
   const b = doubleCenter(distanceSq);
-  // 簡略化のため、実際の固有値分解は省略し中心化行列のみ返す実装イメージを示す
-  return b.map((_, i) => [b[i][0], b[i][1]]);
+  const [[l1, v1], [l2, v2]] = powerIterationTopEigenvectors(b, 2);
+  // 固有ベクトルに √固有値 を掛けると、元の距離の尺度(Å)の座標になる
+  return v1.map((_, i) => [Math.sqrt(l1) * v1[i], Math.sqrt(l2) * v2[i]]);
 }
 ```
 
 ```cpp
 #include <vector>
+#include <algorithm>
+#include <cmath>
+#include <utility>
 
 std::vector<std::vector<double>> doubleCenter(const std::vector<std::vector<double>>& distanceSq) {
     int n = static_cast<int>(distanceSq.size());
@@ -109,6 +134,52 @@ std::vector<std::vector<double>> doubleCenter(const std::vector<std::vector<doub
             b[i][j] = -0.5 * (distanceSq[i][j] - rowMeans[i] - rowMeans[j] + grandMean);
     return b;
 }
+
+// 行列bの上位k個の(固有値, 固有ベクトル)を、直交化を伴うべき乗法で近似的に求める
+std::vector<std::pair<double, std::vector<double>>> powerIterationTopEigenvectors(
+    const std::vector<std::vector<double>>& b, int k, int iterations = 200) {
+    int n = static_cast<int>(b.size());
+    std::vector<std::pair<double, std::vector<double>>> pairs;
+    for (int p = 0; p < k; p++) {
+        std::vector<double> v(n);
+        for (int i = 0; i < n; i++) v[i] = 1.0 / (i + 1);  // 毎回同じ結果になるよう、決まった初期値から始める
+        double norm = 0.0;
+        for (int it = 0; it < iterations; it++) {
+            std::vector<double> next(n, 0.0);
+            for (int i = 0; i < n; i++)
+                for (int j = 0; j < n; j++) next[i] += b[i][j] * v[j];
+            for (const auto& [value, prev] : pairs) {
+                double dot = 0.0;
+                for (int i = 0; i < n; i++) dot += next[i] * prev[i];
+                for (int i = 0; i < n; i++) next[i] -= dot * prev[i];
+            }
+            norm = 0.0;
+            for (double x : next) norm += x * x;
+            norm = std::sqrt(norm);
+            for (int i = 0; i < n; i++) v[i] = next[i] / std::max(norm, 1e-9);
+        }
+        pairs.push_back({norm, v});
+    }
+    return pairs;
+}
+
+std::vector<std::pair<double, double>> contactMapToCoordinates(
+    const std::vector<std::vector<int>>& contactMap, double contactDistance = 8.0, double nonContactDistance = 20.0) {
+    int n = static_cast<int>(contactMap.size());
+    std::vector<std::vector<double>> distanceSq(n, std::vector<double>(n, 0.0));
+    for (int i = 0; i < n; i++) {
+        for (int j = 0; j < n; j++) {
+            double d = contactMap[i][j] ? contactDistance : nonContactDistance;
+            if (i != j) distanceSq[i][j] = d * d;
+        }
+    }
+    auto top = powerIterationTopEigenvectors(doubleCenter(distanceSq), 2);
+    // 固有ベクトルに √固有値 を掛けると、元の距離の尺度(Å)の座標になる
+    std::vector<std::pair<double, double>> coords(n);
+    for (int i = 0; i < n; i++)
+        coords[i] = {std::sqrt(top[0].first) * top[0].second[i], std::sqrt(top[1].first) * top[1].second[i]};
+    return coords;
+}
 ```
 
 ```rust
@@ -124,6 +195,43 @@ fn double_center(distance_sq: &[Vec<f64>]) -> Vec<Vec<f64>> {
                 .collect()
         })
         .collect()
+}
+
+/// 行列bの上位k個の(固有値, 固有ベクトル)を、直交化を伴うべき乗法で近似的に求める
+fn power_iteration_top_eigenvectors(b: &[Vec<f64>], k: usize, iterations: usize) -> Vec<(f64, Vec<f64>)> {
+    let n = b.len();
+    let mut pairs: Vec<(f64, Vec<f64>)> = Vec::new();
+    for _ in 0..k {
+        let mut v: Vec<f64> = (0..n).map(|i| 1.0 / (i + 1) as f64).collect(); // 毎回同じ結果になるよう、決まった初期値から始める
+        let mut norm = 0.0;
+        for _ in 0..iterations {
+            let mut next: Vec<f64> = b.iter().map(|row| row.iter().zip(&v).map(|(x, y)| x * y).sum()).collect();
+            for (_, prev) in &pairs {
+                let dot: f64 = next.iter().zip(prev).map(|(x, y)| x * y).sum();
+                next.iter_mut().zip(prev).for_each(|(x, y)| *x -= dot * y);
+            }
+            norm = next.iter().map(|x| x * x).sum::<f64>().sqrt();
+            v = next.iter().map(|x| x / norm.max(1e-9)).collect();
+        }
+        pairs.push((norm, v));
+    }
+    pairs
+}
+
+fn contact_map_to_coordinates(contact_map: &[Vec<i32>], contact_distance: f64, non_contact_distance: f64) -> Vec<(f64, f64)> {
+    let n = contact_map.len();
+    let mut distance_sq = vec![vec![0.0; n]; n];
+    for i in 0..n {
+        for j in 0..n {
+            if i != j {
+                let d: f64 = if contact_map[i][j] != 0 { contact_distance } else { non_contact_distance };
+                distance_sq[i][j] = d * d;
+            }
+        }
+    }
+    let top = power_iteration_top_eigenvectors(&double_center(&distance_sq), 2, 200);
+    // 固有ベクトルに √固有値 を掛けると、元の距離の尺度(Å)の座標になる
+    (0..n).map(|i| (top[0].0.sqrt() * top[0].1[i], top[1].0.sqrt() * top[1].1[i])).collect()
 }
 ```
 
@@ -143,5 +251,40 @@ static double[][] DoubleCenter(double[][] distanceSq)
             b[i][j] = -0.5 * (distanceSq[i][j] - rowMeans[i] - rowMeans[j] + grandMean);
     }
     return b;
+}
+
+// 行列bの上位k個の(固有値, 固有ベクトル)を、直交化を伴うべき乗法で近似的に求める
+static List<(double value, double[] vector)> PowerIterationTopEigenvectors(double[][] b, int k, int iterations = 200)
+{
+    int n = b.Length;
+    var pairs = new List<(double value, double[] vector)>();
+    for (int p = 0; p < k; p++)
+    {
+        var v = Enumerable.Range(0, n).Select(i => 1.0 / (i + 1)).ToArray(); // 毎回同じ結果になるよう、決まった初期値から始める
+        double norm = 0;
+        for (int it = 0; it < iterations; it++)
+        {
+            var next = b.Select(row => row.Select((x, j) => x * v[j]).Sum()).ToArray();
+            foreach (var (_, prev) in pairs)
+            {
+                double dot = next.Select((x, i) => x * prev[i]).Sum();
+                for (int i = 0; i < n; i++) next[i] -= dot * prev[i];
+            }
+            norm = Math.Sqrt(next.Sum(x => x * x));
+            v = next.Select(x => x / Math.Max(norm, 1e-9)).ToArray();
+        }
+        pairs.Add((norm, v));
+    }
+    return pairs;
+}
+
+static List<(double, double)> ContactMapToCoordinates(int[][] contactMap, double contactDistance = 8.0, double nonContactDistance = 20.0)
+{
+    var distanceSq = contactMap.Select((row, i) =>
+        row.Select((c, j) => i == j ? 0.0 : Math.Pow(c != 0 ? contactDistance : nonContactDistance, 2)).ToArray()).ToArray();
+    var top = PowerIterationTopEigenvectors(DoubleCenter(distanceSq), 2);
+    // 固有ベクトルに √固有値 を掛けると、元の距離の尺度(Å)の座標になる
+    double s1 = Math.Sqrt(top[0].value), s2 = Math.Sqrt(top[1].value);
+    return contactMap.Select((_, i) => (s1 * top[0].vector[i], s2 * top[1].vector[i])).ToList();
 }
 ```

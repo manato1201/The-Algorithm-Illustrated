@@ -72,6 +72,8 @@ function minimumJerkAcceleration(t: number, T: number, x0: number, xf: number): 
 ```
 
 ```cpp
+#include <cmath>
+
 double minimumJerkPosition(double t, double T, double x0, double xf) {
     if (t <= 0) return x0;
     if (t >= T) return xf;

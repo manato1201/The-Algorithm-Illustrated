@@ -76,6 +76,7 @@ function expectedImprovement(mu: number[], sigma: number[], best: number): numbe
 #include <algorithm>
 #include <cmath>
 #include <vector>
+#include <numbers>
 
 static double normCdf(double z) {
     return 0.5 * (1.0 + std::erf(z / std::sqrt(2.0)));
@@ -91,7 +92,7 @@ std::vector<double> expectedImprovement(
             result[i] = std::max(m - best, 0.0);
         } else {
             double z = (m - best) / s;
-            double pdf = std::exp(-0.5 * z * z) / std::sqrt(2.0 * M_PI);
+            double pdf = std::exp(-0.5 * z * z) / std::sqrt(2.0 * std::numbers::pi);
             result[i] = (m - best) * normCdf(z) + s * pdf;
         }
     }

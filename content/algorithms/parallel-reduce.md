@@ -68,7 +68,7 @@ async function parallelReduce<T>(data: T[], op: BinaryOp<T>, numWorkers = 4): Pr
   }
 
   // 1段階目: 各チャンクを「並列に」ローカルリデュース(Promise.allで模擬)
-  let partials = await Promise.all(chunks.map((chunk) => Promise.resolve(chunk.reduce(op))));
+  let partials: T[] = await Promise.all(chunks.map(async (chunk) => chunk.reduce(op)));
 
   // 2段階目: 部分結果を木構造(トーナメント)で段階的に統合
   while (partials.length > 1) {

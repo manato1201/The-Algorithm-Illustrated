@@ -102,8 +102,9 @@ function envelope(x: number[]): number[] {
     for (let i = 1; i < (n + 1) / 2; i++) h[i] = 2;
   }
   const filtered = freqDomain.map((v, i) => [v[0] * h[i], v[1] * h[i]] as Complex);
-  // 簡略化のため逆FFTは省略し、周波数領域のエネルギーから概算する実装イメージのみ示す
-  return filtered.map(([re, im]) => Math.hypot(re, im) / n);
+  // 逆FFT(共役 → FFT → 共役 → nで割る)で解析信号に戻し、その絶対値を包絡線とする
+  const analytic = fft(filtered.map(([re, im]) => [re, -im] as Complex));
+  return analytic.map(([re, im]) => Math.hypot(re, im) / n); // 絶対値は最後の共役で変わらない
 }
 ```
 
@@ -111,6 +112,7 @@ function envelope(x: number[]): number[] {
 #include <vector>
 #include <complex>
 #include <cmath>
+#include <numbers>
 
 using Complex = std::complex<double>;
 
@@ -125,7 +127,7 @@ std::vector<Complex> fft(std::vector<Complex> x) {
 
     std::vector<Complex> result(n);
     for (int k = 0; k < n / 2; k++) {
-        Complex t = std::polar(1.0, -2 * M_PI * k / n) * odd[k];
+        Complex t = std::polar(1.0, -2 * std::numbers::pi * k / n) * odd[k];
         result[k] = even[k] + t;
         result[k + n / 2] = even[k] - t;
     }
@@ -148,7 +150,11 @@ std::vector<double> envelope(const std::vector<double>& x) {
     }
 
     std::vector<double> env(n);
-    for (int i = 0; i < n; i++) env[i] = std::abs(freqDomain[i] * h[i]) / n;
+    // 逆FFT(共役 → FFT → 共役 → nで割る)で解析信号に戻し、その絶対値を包絡線とする
+    std::vector<Complex> filtered(n);
+    for (int i = 0; i < n; i++) filtered[i] = std::conj(freqDomain[i] * h[i]);
+    auto analytic = fft(filtered);
+    for (int i = 0; i < n; i++) env[i] = std::abs(analytic[i]) / n; // 絶対値は最後の共役で変わらない
     return env;
 }
 ```
@@ -219,9 +225,11 @@ fn envelope(x: &[f64]) -> Vec<f64> {
         }
     }
 
-    (0..n)
-        .map(|i| Complex::new(freq_domain[i].re * h[i], freq_domain[i].im * h[i]).abs() / n as f64)
-        .collect()
+    // 逆FFT(共役 → FFT → 共役 → nで割る)で解析信号に戻し、その絶対値を包絡線とする
+    let filtered: Vec<Complex> = (0..n)
+        .map(|i| Complex::new(freq_domain[i].re * h[i], -freq_domain[i].im * h[i]))
+        .collect();
+    fft(&filtered).iter().map(|c| c.abs() / n as f64).collect() // 絶対値は最後の共役で変わらない
 }
 ```
 
@@ -265,7 +273,9 @@ static double[] Envelope(double[] x)
     }
 
     var env = new double[n];
-    for (int i = 0; i < n; i++) env[i] = Complex.Abs(freqDomain[i] * h[i]) / n;
+    // 逆FFT(共役 → FFT → 共役 → nで割る)で解析信号に戻し、その絶対値を包絡線とする
+    var analytic = Fft(freqDomain.Select((c, i) => Complex.Conjugate(c * h[i])).ToArray());
+    for (int i = 0; i < n; i++) env[i] = Complex.Abs(analytic[i]) / n; // 絶対値は最後の共役で変わらない
     return env;
 }
 ```

@@ -279,6 +279,7 @@ function nfaAccepts(start: number, accept: number, transitions: Map<string, Set<
 #include <set>
 #include <vector>
 #include <optional>
+#include <functional>
 
 constexpr char EPSILON = '\0'; // ε遷移を表す特別な記号
 

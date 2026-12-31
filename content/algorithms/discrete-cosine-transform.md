@@ -90,6 +90,7 @@ function idct2(coeff: number[]): number[] {
 ```cpp
 #include <vector>
 #include <cmath>
+#include <numbers>
 
 std::vector<double> dct2(const std::vector<double>& x) {
     int n = (int)x.size();
@@ -98,7 +99,7 @@ std::vector<double> dct2(const std::vector<double>& x) {
         double scale = std::sqrt((k == 0 ? 1.0 : 2.0) / n);
         double s = 0;
         for (int t = 0; t < n; t++)
-            s += x[t] * std::cos(M_PI * k * (2 * t + 1) / (2 * n));
+            s += x[t] * std::cos(std::numbers::pi * k * (2 * t + 1) / (2 * n));
         out[k] = scale * s;
     }
     return out;
@@ -111,7 +112,7 @@ std::vector<double> idct2(const std::vector<double>& coeff) {
         double s = 0;
         for (int k = 0; k < n; k++) {
             double scale = std::sqrt((k == 0 ? 1.0 : 2.0) / n);
-            s += scale * coeff[k] * std::cos(M_PI * k * (2 * t + 1) / (2 * n));
+            s += scale * coeff[k] * std::cos(std::numbers::pi * k * (2 * t + 1) / (2 * n));
         }
         out[t] = s;
     }

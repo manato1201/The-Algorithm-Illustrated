@@ -58,15 +58,15 @@ class Process:
             shared.flag[self.id] = True
             self.state = SPIN
         elif self.state == SPIN:
-            if not shared.flag[self.other]:
-                self.state = CS
-            elif shared.turn == self.other:
-                # 相手に優先権がある間は一旦意思表示を取り下げて待つ
-                shared.flag[self.id] = False
+            if not shared.flag[self.id]:
+                # 取り下げている間は、優先権が回ってくるまで待ってから改めて意思表示する
                 if shared.turn == self.id:
                     shared.flag[self.id] = True
-            else:
+            elif not shared.flag[self.other]:
                 self.state = CS
+            elif shared.turn == self.other:
+                shared.flag[self.id] = False  # 相手に優先権があるので一旦取り下げる
+            # 優先権が自分にあれば、相手が取り下げるのをこのまま待つ
         elif self.state == CS:
             shared.in_cs[self.id] = True
             concurrent = sum(shared.in_cs)
@@ -126,15 +126,15 @@ class Proc {
       shared.flag[this.id] = true;
       this.state = SPIN;
     } else if (this.state === SPIN) {
-      if (!shared.flag[this.other]) {
+      if (!shared.flag[this.id]) {
+        // 取り下げている間は、優先権が回ってくるまで待ってから改めて意思表示する
+        if (shared.turn === this.id) shared.flag[this.id] = true;
+      } else if (!shared.flag[this.other]) {
         this.state = CS;
       } else if (shared.turn === this.other) {
-        // 相手に優先権がある間は一旦意思表示を取り下げて待つ
-        shared.flag[this.id] = false;
-        if (shared.turn === this.id) shared.flag[this.id] = true;
-      } else {
-        this.state = CS;
+        shared.flag[this.id] = false; // 相手に優先権があるので一旦取り下げる
       }
+      // 優先権が自分にあれば、相手が取り下げるのをこのまま待つ
     } else if (this.state === CS) {
       shared.inCs[this.id] = true;
       const concurrent = (shared.inCs[0] ? 1 : 0) + (shared.inCs[1] ? 1 : 0);
@@ -197,15 +197,15 @@ public:
             shared.flag[id] = true;
             state = SPIN;
         } else if (state == SPIN) {
-            if (!shared.flag[other]) {
+            if (!shared.flag[id]) {
+                // 取り下げている間は、優先権が回ってくるまで待ってから改めて意思表示する
+                if (shared.turn == id) shared.flag[id] = true;
+            } else if (!shared.flag[other]) {
                 state = CS;
             } else if (shared.turn == other) {
-                // 相手に優先権がある間は一旦意思表示を取り下げて待つ
-                shared.flag[id] = false;
-                if (shared.turn == id) shared.flag[id] = true;
-            } else {
-                state = CS;
+                shared.flag[id] = false;  // 相手に優先権があるので一旦取り下げる
             }
+            // 優先権が自分にあれば、相手が取り下げるのをこのまま待つ
         } else if (state == CS) {
             shared.in_cs[id] = true;
             int concurrent = (shared.in_cs[0] ? 1 : 0) + (shared.in_cs[1] ? 1 : 0);
@@ -276,15 +276,15 @@ impl Process {
             shared.flag[self.id] = true;
             self.state = SPIN;
         } else if self.state == SPIN {
-            if !shared.flag[self.other] {
+            if !shared.flag[self.id] {
+                // 取り下げている間は、優先権が回ってくるまで待ってから改めて意思表示する
+                if shared.turn == self.id { shared.flag[self.id] = true; }
+            } else if !shared.flag[self.other] {
                 self.state = CS;
             } else if shared.turn == self.other {
-                // 相手に優先権がある間は一旦意思表示を取り下げて待つ
-                shared.flag[self.id] = false;
-                if shared.turn == self.id { shared.flag[self.id] = true; }
-            } else {
-                self.state = CS;
+                shared.flag[self.id] = false; // 相手に優先権があるので一旦取り下げる
             }
+            // 優先権が自分にあれば、相手が取り下げるのをこのまま待つ
         } else if self.state == CS {
             shared.in_cs[self.id] = true;
             let concurrent = shared.in_cs.iter().filter(|&&x| x).count() as i32;
@@ -359,14 +359,14 @@ class Process
         }
         else if (State == DekkerState.Spin)
         {
-            if (!shared.Flag[Other]) State = DekkerState.Cs;
-            else if (shared.Turn == Other)
+            if (!shared.Flag[Id])
             {
-                // 相手に優先権がある間は一旦意思表示を取り下げて待つ
-                shared.Flag[Id] = false;
+                // 取り下げている間は、優先権が回ってくるまで待ってから改めて意思表示する
                 if (shared.Turn == Id) shared.Flag[Id] = true;
             }
-            else State = DekkerState.Cs;
+            else if (!shared.Flag[Other]) State = DekkerState.Cs;
+            else if (shared.Turn == Other) shared.Flag[Id] = false; // 相手に優先権があるので一旦取り下げる
+            // 優先権が自分にあれば、相手が取り下げるのをこのまま待つ
         }
         else if (State == DekkerState.Cs)
         {

@@ -88,6 +88,7 @@ function fft(a: Complex[]): Complex[] {
 #include <vector>
 #include <complex>
 #include <cmath>
+#include <numbers>
 
 using Complex = std::complex<double>;
 
@@ -106,7 +107,7 @@ std::vector<Complex> fft(const std::vector<Complex>& a) {
 
     std::vector<Complex> result(n);
     for (size_t k = 0; k < n / 2; k++) {
-        double angle = -2.0 * M_PI * static_cast<double>(k) / static_cast<double>(n);
+        double angle = -2.0 * std::numbers::pi * static_cast<double>(k) / static_cast<double>(n);
         Complex w = std::polar(1.0, angle);
         Complex t = w * odd[k];
         result[k] = even[k] + t;

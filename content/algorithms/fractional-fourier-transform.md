@@ -86,6 +86,7 @@ function frftMagnitude(
 #include <vector>
 #include <cmath>
 #include <complex>
+#include <numbers>
 
 std::vector<double> frftMagnitude(const std::vector<double>& re,
                                   const std::vector<double>& im,
@@ -94,7 +95,7 @@ std::vector<double> frftMagnitude(const std::vector<double>& re,
     double cot = 1 / std::tan(alpha);
     double csc = 1 / std::sin(alpha);
     double dt = t[1] - t[0];
-    double pref = std::pow(std::hypot(1.0, cot), 0.5) / std::sqrt(2 * M_PI);
+    double pref = std::pow(std::hypot(1.0, cot), 0.5) / std::sqrt(2 * std::numbers::pi);
     std::vector<double> out(u.size());
     for (int i = 0; i < (int)u.size(); i++) {
         std::complex<double> s = 0;

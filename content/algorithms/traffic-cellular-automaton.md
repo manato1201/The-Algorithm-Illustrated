@@ -134,6 +134,7 @@ std::pair<std::vector<int>, std::vector<int>> nagelSchreckenbergStep(
 ```
 
 ```rust
+// Cargo.toml の [dependencies] に rand = "0.8" を足して使う
 use rand::Rng;
 
 fn nagel_schreckenberg_step(

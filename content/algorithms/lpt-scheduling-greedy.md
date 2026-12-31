@@ -118,6 +118,7 @@ function makespan(assignment: number[][]): number {
 #include <queue>
 #include <utility>
 #include <vector>
+#include <functional>
 
 std::vector<std::vector<int>> lpt_scheduling(
     std::vector<int> processing_times, int m) {

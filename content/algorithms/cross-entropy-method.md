@@ -139,6 +139,7 @@ std::vector<double> crossEntropyMethod(
 ```
 
 ```rust
+// Cargo.toml の [dependencies] に rand = "0.8" と rand_distr = "0.4" を足して使う
 use rand_distr::{Distribution, Normal};
 use rand::Rng;
 

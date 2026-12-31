@@ -91,7 +91,7 @@ fn longest_subarray_with_sum_at_most_k(a: &[i64], k: i64) -> usize {
             total -= a[l];
             l += 1;
         }
-        best = best.max(r - l + 1);
+        best = best.max(r + 1 - l); // 窓が空(l = r + 1)でも負にならない順で計算する
     }
     best
 }

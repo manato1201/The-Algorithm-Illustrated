@@ -81,8 +81,14 @@ class SwimNode {
     return responsiveNodes.has(target);
   }
 
-  indirectPing(target: string, responsiveNodes: Set<string>): boolean {
-    return responsiveNodes.has(target); // 簡略化
+  // k台の別メンバーに、対象への代理pingを頼む
+  indirectPing(target: string, responsiveNodes: Set<string>, k = 3, rand: () => number = Math.random): boolean {
+    const candidates = this.members.filter((m) => m !== target);
+    const helpers: string[] = [];
+    while (helpers.length < k && candidates.length > 0) {
+      helpers.push(candidates.splice(Math.floor(rand() * candidates.length), 1)[0]);
+    }
+    return helpers.some(() => responsiveNodes.has(target)); // 簡略化: helperがtargetに届けば成功
   }
 
   failureDetectionRound(responsiveNodes: Set<string>): void {
@@ -107,6 +113,7 @@ class SwimNode {
 #include <set>
 #include <random>
 #include <algorithm>
+#include <iterator>
 
 class SwimNode {
     std::string nodeId;
@@ -131,19 +138,29 @@ public:
         return responsiveNodes.count(target) > 0;
     }
 
+    // k台の別メンバーに、対象への代理pingを頼む
+    bool indirectPing(const std::string& target, const std::set<std::string>& responsiveNodes, size_t k = 3) {
+        std::vector<std::string> candidates, helpers;
+        for (auto& m : members) if (m != target) candidates.push_back(m);
+        std::sample(candidates.begin(), candidates.end(), std::back_inserter(helpers), k, rng);
+        return std::any_of(helpers.begin(), helpers.end(),
+                           [&](const std::string&) { return responsiveNodes.count(target) > 0; });  // 簡略化: helperがtargetに届けば成功
+    }
+
     void failureDetectionRound(const std::set<std::string>& responsiveNodes) {
         std::string target = pickRandomTarget();
         if (target.empty()) return;
-        if (directPing(target, responsiveNodes)) {
+        if (directPing(target, responsiveNodes) || indirectPing(target, responsiveNodes)) {
             suspects.erase(target);
             return;
         }
-        suspects.insert(target);
+        suspects.insert(target);  // 疑わしい状態としてマークし、ゴシップで伝播させる
     }
 };
 ```
 
 ```rust
+// Cargo.toml の [dependencies] に rand = "0.8" を足して使う
 use std::collections::HashSet;
 use rand::seq::SliceRandom;
 
@@ -168,15 +185,22 @@ impl SwimNode {
         responsive_nodes.contains(target)
     }
 
+    // k台の別メンバーに、対象への代理pingを頼む
+    fn indirect_ping(&self, target: &str, responsive_nodes: &HashSet<String>, k: usize, rng: &mut impl rand::Rng) -> bool {
+        let candidates: Vec<&String> = self.members.iter().filter(|m| *m != target).collect();
+        let mut helpers = candidates.choose_multiple(rng, k);
+        helpers.any(|_| responsive_nodes.contains(target)) // 簡略化: helperがtargetに届けば成功
+    }
+
     fn failure_detection_round(&mut self, responsive_nodes: &HashSet<String>, rng: &mut impl rand::Rng) {
         let target = match self.pick_random_target(rng) {
             Some(t) => t,
             None => return,
         };
-        if self.direct_ping(&target, responsive_nodes) {
+        if self.direct_ping(&target, responsive_nodes) || self.indirect_ping(&target, responsive_nodes, 3, rng) {
             self.suspects.remove(&target);
         } else {
-            self.suspects.insert(target);
+            self.suspects.insert(target); // 疑わしい状態としてマークし、ゴシップで伝播させる
         }
     }
 }
@@ -204,16 +228,23 @@ class SwimNode
 
     bool DirectPing(string target, HashSet<string> responsiveNodes) => responsiveNodes.Contains(target);
 
+    // k台の別メンバーに、対象への代理pingを頼む
+    bool IndirectPing(string target, HashSet<string> responsiveNodes, int k = 3)
+    {
+        var helpers = members.Where(m => m != target).OrderBy(_ => rand.Next()).Take(k);
+        return helpers.Any(_ => responsiveNodes.Contains(target));  // 簡略化: helperがtargetに届けば成功
+    }
+
     public void FailureDetectionRound(HashSet<string> responsiveNodes)
     {
         var target = PickRandomTarget();
         if (target == null) return;
-        if (DirectPing(target, responsiveNodes))
+        if (DirectPing(target, responsiveNodes) || IndirectPing(target, responsiveNodes))
         {
             suspects.Remove(target);
             return;
         }
-        suspects.Add(target);
+        suspects.Add(target);  // 疑わしい状態としてマークし、ゴシップで伝播させる
     }
 }
 ```

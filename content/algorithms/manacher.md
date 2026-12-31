@@ -46,7 +46,8 @@ def longest_palindromic_substring(s: str) -> str:
             p[i] += 1
         if i + p[i] > r:
             c, r = i, i + p[i]
-    max_len, center_index = max((v, i) for i, v in enumerate(p))
+    center_index = max(range(n), key=lambda i: p[i])  # 同じ長さなら先頭側を選ぶ
+    max_len = p[center_index]
     start = (center_index - max_len) // 2
     return s[start:start + max_len]
 ```

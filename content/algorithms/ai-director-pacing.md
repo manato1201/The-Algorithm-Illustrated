@@ -85,6 +85,7 @@ class AiDirector {
 ```cpp
 #include <cmath>
 #include <algorithm>
+#include <numbers>
 
 class AiDirector {
     double cycleLength, baseIntensity;
@@ -96,7 +97,7 @@ public:
 
     double targetTension() const {
         double phase = std::fmod(elapsed, cycleLength) / cycleLength;
-        return baseIntensity * (0.5 + 0.5 * std::sin(2 * M_PI * phase - M_PI / 2));
+        return baseIntensity * (0.5 + 0.5 * std::sin(2 * std::numbers::pi * phase - std::numbers::pi / 2));
     }
 
     double update(double dt, double observedTension) {

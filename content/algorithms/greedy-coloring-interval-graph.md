@@ -141,6 +141,7 @@ function greedyColorIntervalGraph(
 #include <queue>
 #include <utility>
 #include <vector>
+#include <functional>
 
 // 区間リストを彩色し、(使用色数, 各区間の色番号リスト)を返す
 std::pair<int, std::vector<int>> greedy_color_interval_graph(

@@ -96,6 +96,7 @@ function dragonPoints(iterations: number): [number, number][] {
 #include <cmath>
 #include <utility>
 #include <vector>
+#include <numbers>
 
 // +1=左折, -1=右折 の列を返す
 std::vector<int> dragonTurns(int iterations) {
@@ -118,7 +119,7 @@ std::vector<std::pair<double, double>> dragonPoints(int iterations) {
         x += std::cos(heading);
         y += std::sin(heading);
         points.push_back({x, y});
-        heading += turn * M_PI / 2;
+        heading += turn * std::numbers::pi / 2;
     }
     x += std::cos(heading);
     y += std::sin(heading);

@@ -159,11 +159,27 @@ class CuckooFilter {
     const i1 = this.h(item) % this.m;
     return this.table[i1].includes(fp) || this.table[this.alt(i1, fp)].includes(fp);
   }
+
+  delete(item: string): boolean {
+    const fp = this.fp(item);
+    const i1 = this.h(item) % this.m;
+    for (const i of [i1, this.alt(i1, fp)]) {
+      const slot = this.table[i].indexOf(fp);
+      if (slot >= 0) {
+        this.table[i].splice(slot, 1);
+        return true;
+      }
+    }
+    return false;
+  }
 }
 
 const cf = new CuckooFilter();
 const words = ["apple", "banana", "cherry", "date", "elder", "fig", "grape", "honey"];
 console.log(words.every((w) => cf.insert(w)), words.every((w) => cf.contains(w))); // true true
+
+cf.delete("fig");
+console.log(cf.contains("fig")); // 通常 false(偽陽性なら true になりうる)
 ```
 
 ```cpp

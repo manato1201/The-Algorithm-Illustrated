@@ -169,6 +169,21 @@ double cosineSimilarity(const std::vector<double>& a, const std::vector<double>&
     if (normA == 0 || normB == 0) return 0.0;
     return dot / (std::sqrt(normA) * std::sqrt(normB));
 }
+
+// 戻り値は(スコアの高い順の文書番号, 各文書のスコア)
+std::pair<std::vector<int>, std::vector<double>> rankDocuments(
+    const std::vector<std::string>& queryTokens, const std::vector<std::vector<std::string>>& docs,
+    const std::vector<std::string>& vocab, const std::map<std::string, double>& idf) {
+    auto qVec = tfidfVector(queryTokens, vocab, idf);
+    std::vector<double> scores;
+    std::vector<int> ranked;
+    for (const auto& d : docs) {
+        ranked.push_back(static_cast<int>(scores.size()));
+        scores.push_back(cosineSimilarity(qVec, tfidfVector(d, vocab, idf)));
+    }
+    std::stable_sort(ranked.begin(), ranked.end(), [&](int a, int b) { return scores[a] > scores[b]; });
+    return {ranked, scores};
+}
 ```
 
 ```rust
@@ -216,6 +231,23 @@ fn cosine_similarity(a: &[f64], b: &[f64]) -> f64 {
         dot / (norm_a * norm_b)
     }
 }
+
+// 戻り値は(スコアの高い順の文書番号, 各文書のスコア)
+fn rank_documents(
+    query_tokens: &[String],
+    docs: &[Vec<String>],
+    vocab: &[String],
+    idf: &HashMap<String, f64>,
+) -> (Vec<usize>, Vec<f64>) {
+    let q_vec = tfidf_vector(query_tokens, vocab, idf);
+    let scores: Vec<f64> = docs
+        .iter()
+        .map(|d| cosine_similarity(&q_vec, &tfidf_vector(d, vocab, idf)))
+        .collect();
+    let mut ranked: Vec<usize> = (0..docs.len()).collect();
+    ranked.sort_by(|&a, &b| scores[b].total_cmp(&scores[a]));
+    (ranked, scores)
+}
 ```
 
 ```csharp
@@ -250,5 +282,15 @@ static double CosineSimilarity(double[] a, double[] b)
     double dot = 0, na = 0, nb = 0;
     for (int i = 0; i < a.Length; i++) { dot += a[i] * b[i]; na += a[i] * a[i]; nb += b[i] * b[i]; }
     return na == 0 || nb == 0 ? 0 : dot / (Math.Sqrt(na) * Math.Sqrt(nb));
+}
+
+// 戻り値は(スコアの高い順の文書番号, 各文書のスコア)
+static (List<int> Ranked, double[] Scores) RankDocuments(
+    List<string> queryTokens, List<List<string>> docs, List<string> vocab, Dictionary<string, double> idf)
+{
+    var qVec = TfidfVector(queryTokens, vocab, idf);
+    var scores = docs.Select(d => CosineSimilarity(qVec, TfidfVector(d, vocab, idf))).ToArray();
+    var ranked = Enumerable.Range(0, docs.Count).OrderByDescending(i => scores[i]).ToList();
+    return (ranked, scores);
 }
 ```

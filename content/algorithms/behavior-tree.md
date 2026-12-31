@@ -157,6 +157,8 @@ const enemyAi: Node = new Selector([
 #include <vector>
 #include <functional>
 #include <memory>
+#include <string>
+#include <unordered_map>
 
 enum class Status { Success, Failure, Running };
 using Blackboard = std::unordered_map<std::string, double>;

@@ -102,6 +102,7 @@ function melSpectrum(x: number[], fs: number, bands: number): number[] {
 #include <vector>
 #include <cmath>
 #include <complex>
+#include <numbers>
 
 std::vector<double> melSpectrum(const std::vector<double>& x, double fs, int bands) {
     int n = (int)x.size();
@@ -109,8 +110,8 @@ std::vector<double> melSpectrum(const std::vector<double>& x, double fs, int ban
     for (int k = 0; k <= n / 2; k++) {
         std::complex<double> s = 0;
         for (int t = 0; t < n; t++) {
-            double w = 0.5 - 0.5 * std::cos(2 * M_PI * t / n);
-            s += x[t] * w * std::exp(std::complex<double>(0, -2 * M_PI * k * t / n));
+            double w = 0.5 - 0.5 * std::cos(2 * std::numbers::pi * t / n);
+            s += x[t] * w * std::exp(std::complex<double>(0, -2 * std::numbers::pi * k * t / n));
         }
         power.push_back(std::norm(s));
     }

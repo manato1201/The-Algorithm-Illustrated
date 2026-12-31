@@ -69,6 +69,7 @@ function barrettModMul(a: bigint, b: bigint, m: bigint, mu: bigint, k: bigint): 
 ```cpp
 #include <cstdint>
 
+// __int128 は GCC / Clang の拡張(g++ か clang++ でビルドする。Visual Studio の cl にはない)
 // 簡略化のため__int128を使った実装例(実運用では多倍長ライブラリを使う)
 using u128 = unsigned __int128;
 

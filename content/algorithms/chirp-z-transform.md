@@ -72,6 +72,8 @@ function chirpZMagnitudes(x: number[], m: number, f0: number, f1: number): numbe
 #include <vector>
 #include <cmath>
 #include <complex>
+#include <numbers>
+#include <algorithm>
 
 std::vector<double> chirpZMagnitudes(const std::vector<double>& x, int m, double f0, double f1) {
     // 周波数 f0..f1(cycles/sample)を m 点で評価した |X(f)| を返す
@@ -80,7 +82,7 @@ std::vector<double> chirpZMagnitudes(const std::vector<double>& x, int m, double
         double f = f0 + (f1 - f0) * k / std::max(1, m - 1);
         std::complex<double> s = 0;
         for (int t = 0; t < (int)x.size(); t++)
-            s += x[t] * std::exp(std::complex<double>(0, -2 * M_PI * f * t));
+            s += x[t] * std::exp(std::complex<double>(0, -2 * std::numbers::pi * f * t));
         out[k] = std::abs(s);
     }
     return out;

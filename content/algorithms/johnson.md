@@ -158,6 +158,7 @@ function johnson(n: number, edges: Edge[]): number[][] | null {
 #include <limits>
 #include <optional>
 #include <tuple>
+#include <functional>
 
 using Edge = std::tuple<int, int, double>;
 constexpr double INF = std::numeric_limits<double>::infinity();

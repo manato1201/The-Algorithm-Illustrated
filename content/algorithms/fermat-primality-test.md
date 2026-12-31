@@ -66,6 +66,7 @@ function fermatPrimalityTest(n: number, k: number = 10): boolean {
 ```cpp
 #include <random>
 
+// __int128 は GCC / Clang の拡張(g++ か clang++ でビルドする。Visual Studio の cl にはない)
 long long modPow(long long base, long long exp, long long mod) {
     long long result = 1;
     base %= mod;
@@ -91,6 +92,7 @@ bool fermatPrimalityTest(long long n, int k = 10, unsigned seed = 42) {
 ```
 
 ```rust
+// Cargo.toml の [dependencies] に rand = "0.8" を足して使う
 use rand::Rng;
 
 fn mod_pow(mut base: i64, mut exp: i64, modulus: i64) -> i64 {

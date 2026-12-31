@@ -139,6 +139,7 @@ function policyIteration(
 #include <tuple>
 #include <cmath>
 #include <limits>
+#include <algorithm>
 
 using Outcome = std::tuple<double, int, double>;
 

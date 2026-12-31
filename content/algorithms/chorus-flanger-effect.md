@@ -102,8 +102,9 @@ function chorusEffect(
 #include <vector>
 #include <cmath>
 #include <deque>
+#include <numbers>
 
-double lfo(double t, double rateHz) { return std::sin(2 * M_PI * rateHz * t); }
+double lfo(double t, double rateHz) { return std::sin(2 * std::numbers::pi * rateHz * t); }
 
 double interpolatedSample(const std::deque<double>& buffer, double delaySamples) {
     double idx = static_cast<double>(buffer.size()) - 1 - delaySamples;

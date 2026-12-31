@@ -136,6 +136,7 @@ private:
     using Line = std::pair<long long, long long>;  // (傾き, 切片)
 
     static bool bad(const Line& l1, const Line& l2, const Line& l3) {
+        // __int128 は GCC / Clang の拡張(g++ か clang++ でビルドする。Visual Studio の cl にはない)
         // l2 が l1・l3 の交点より上にあれば不要(積は __int128 で溢れを避ける)
         __int128 left = (__int128)(l3.second - l1.second) * (l1.first - l2.first);
         __int128 right = (__int128)(l2.second - l1.second) * (l1.first - l3.first);

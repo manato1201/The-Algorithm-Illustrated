@@ -95,6 +95,7 @@ console.log(segmentedSieve(30, 70));
 #include <cmath>
 #include <vector>
 
+// __int128 は GCC / Clang の拡張(g++ か clang++ でビルドする。Visual Studio の cl にはない)
 // 整数の平方根(切り捨て)
 static long long integer_sqrt(long long x) {
     long long r = static_cast<long long>(std::sqrt(static_cast<double>(x)));

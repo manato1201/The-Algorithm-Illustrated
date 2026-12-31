@@ -88,6 +88,8 @@ class PitySystem {
 ```
 
 ```cpp
+#include <algorithm>
+
 class PitySystem {
     double baseProb, probStep;
     int softPityStart, hardPity;

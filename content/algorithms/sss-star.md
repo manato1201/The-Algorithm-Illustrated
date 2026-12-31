@@ -30,18 +30,17 @@ summary: ゲーム木を「最良の解の候補から順に確定させてい�
 ## 実装例
 
 ```python
-import heapq
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Callable
 
 Node = str
 
 
-@dataclass(order=True)
+@dataclass
 class PartialSolution:
     merit: float
-    node: Node = field(compare=False)
-    status: str = field(compare=False)  # "live"(未確定) or "solved"
+    node: Node
+    solved: bool  # False: live(未確定), True: solved(確定)
 
 
 def sss_star(
@@ -52,43 +51,56 @@ def sss_star(
     evaluate: Callable[[Node], float],
 ) -> float:
     """簡略化したSSS*: 最良優先探索でゲーム木の値を確定させる"""
-    # OPENリストはmerit値の降順(最大値優先)で取り出したいので符号を反転して管理する
-    open_heap: list[PartialSolution] = [PartialSolution(-float("inf"), root, "live")]
-    open_heap[0].merit = float("inf")
-    heapq.heapify(open_heap)
-    best_children: dict[Node, float] = {}
-
-    while open_heap:
-        # 最大のmerit値を持つ部分解を取り出す(ヒープは最小値優先のため符号反転)
-        current = max(open_heap, key=lambda s: s.merit)
-        open_heap.remove(current)
-        heapq.heapify(open_heap)
-
-        node, status = current.node, current.status
-
-        if node == root and status == "solved":
-            return current.merit
-
-        if is_leaf(node):
-            heapq.heappush(open_heap, PartialSolution(evaluate(node), node, "solved"))
-            heapq.heapify(open_heap)
+    # 親と兄弟順を引けるように、まず木をたどって記録する
+    parent: dict[Node, Node] = {}
+    order: dict[Node, int] = {}
+    stack = [root]
+    while stack:
+        n = stack.pop()
+        if is_leaf(n):
             continue
+        for i, child in enumerate(children_fn(n)):
+            parent[child] = n
+            order[child] = i
+            stack.append(child)
 
-        if is_max_node(node):
-            if status == "live":
-                for child in children_fn(node):
-                    heapq.heappush(open_heap, PartialSolution(current.merit, child, "live"))
+    def in_subtree(n: Node, anc: Node) -> bool:
+        while n != anc:
+            if n not in parent:
+                return False
+            n = parent[n]
+        return True
+
+    # OPENリストからは、merit値が最大の部分解を取り出す
+    open_list = [PartialSolution(float("inf"), root, False)]
+    while open_list:
+        current = max(open_list, key=lambda s: s.merit)
+        open_list.remove(current)
+        node, merit = current.node, current.merit
+
+        if node == root and current.solved:
+            return merit
+
+        if current.solved:
+            # 確定した値を親へ伝える。MINの親では次の兄弟へ進む
+            p = parent[node]
+            if is_max_node(p):
+                open_list = [s for s in open_list if not in_subtree(s.node, p)]
+                open_list.append(PartialSolution(merit, p, True))
             else:
-                best = best_children.get(node, -float("inf"))
-                best = max(best, current.merit)
-                best_children[node] = best
-                heapq.heappush(open_heap, PartialSolution(best, node, "solved"))
+                siblings = children_fn(p)
+                i = order[node]
+                if i + 1 < len(siblings):
+                    open_list.append(PartialSolution(merit, siblings[i + 1], False))
+                else:
+                    open_list.append(PartialSolution(merit, p, True))
+        elif is_leaf(node):
+            open_list.append(PartialSolution(min(merit, evaluate(node)), node, True))
+        elif is_max_node(node):
+            for child in children_fn(node):
+                open_list.append(PartialSolution(merit, child, False))
         else:
-            children = children_fn(node)
-            if status == "live":
-                heapq.heappush(open_heap, PartialSolution(current.merit, children[0], "live"))
-            else:
-                heapq.heappush(open_heap, PartialSolution(min(current.merit, current.merit), node, "solved"))
+            open_list.append(PartialSolution(merit, children_fn(node)[0], False))
 
     return 0.0
 ```
@@ -99,9 +111,10 @@ type Node = string;
 interface PartialSolution {
   merit: number;
   node: Node;
-  status: "live" | "solved";
+  solved: boolean; // false: live(未確定), true: solved(確定)
 }
 
+// 簡略化したSSS*: 最良優先探索でゲーム木の値を確定させる
 function ssStar(
   root: Node,
   childrenFn: (n: Node) => Node[],
@@ -109,48 +122,56 @@ function ssStar(
   isLeaf: (n: Node) => boolean,
   evaluate: (n: Node) => number,
 ): number {
-  let open: PartialSolution[] = [
-    { merit: Infinity, node: root, status: "live" },
-  ];
-  const bestChildren = new Map<Node, number>();
+  // 親と兄弟順を引けるように、まず木をたどって記録する
+  const parent = new Map<Node, Node>();
+  const order = new Map<Node, number>();
+  const stack: Node[] = [root];
+  while (stack.length > 0) {
+    const n = stack.pop()!;
+    if (isLeaf(n)) continue;
+    childrenFn(n).forEach((child, i) => {
+      parent.set(child, n);
+      order.set(child, i);
+      stack.push(child);
+    });
+  }
+  const inSubtree = (n: Node, anc: Node): boolean => {
+    for (let cur: Node | undefined = n; cur !== undefined; cur = parent.get(cur)) {
+      if (cur === anc) return true;
+    }
+    return false;
+  };
 
+  // OPENリストからは、merit値が最大の部分解を取り出す
+  let open: PartialSolution[] = [{ merit: Infinity, node: root, solved: false }];
   while (open.length > 0) {
-    open.sort((a, b) => b.merit - a.merit);
-    const current = open.shift()!;
-    const { node, status } = current;
-
-    if (node === root && status === "solved") {
-      return current.merit;
+    let best = 0;
+    for (let i = 1; i < open.length; i++) {
+      if (open[i].merit > open[best].merit) best = i;
     }
+    const { merit, node, solved } = open.splice(best, 1)[0];
 
-    if (isLeaf(node)) {
-      open.push({ merit: evaluate(node), node, status: "solved" });
-      continue;
-    }
+    if (node === root && solved) return merit;
 
-    if (isMaxNode(node)) {
-      if (status === "live") {
-        for (const child of childrenFn(node)) {
-          open.push({ merit: current.merit, node: child, status: "live" });
-        }
+    if (solved) {
+      // 確定した値を親へ伝える。MINの親では次の兄弟へ進む
+      const p = parent.get(node)!;
+      if (isMaxNode(p)) {
+        open = open.filter((s) => !inSubtree(s.node, p));
+        open.push({ merit, node: p, solved: true });
       } else {
-        const best = Math.max(
-          bestChildren.get(node) ?? -Infinity,
-          current.merit,
-        );
-        bestChildren.set(node, best);
-        open.push({ merit: best, node, status: "solved" });
+        const next = childrenFn(p)[order.get(node)! + 1];
+        if (next !== undefined) open.push({ merit, node: next, solved: false });
+        else open.push({ merit, node: p, solved: true });
       }
+    } else if (isLeaf(node)) {
+      open.push({ merit: Math.min(merit, evaluate(node)), node, solved: true });
+    } else if (isMaxNode(node)) {
+      for (const child of childrenFn(node)) open.push({ merit, node: child, solved: false });
     } else {
-      const children = childrenFn(node);
-      if (status === "live") {
-        open.push({ merit: current.merit, node: children[0], status: "live" });
-      } else {
-        open.push({ merit: current.merit, node, status: "solved" });
-      }
+      open.push({ merit, node: childrenFn(node)[0], solved: false });
     }
   }
-
   return 0;
 }
 ```

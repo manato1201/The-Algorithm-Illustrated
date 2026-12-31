@@ -145,6 +145,7 @@ public:
 ```
 
 ```rust
+// Cargo.toml の [dependencies] に rand = "0.8" を足して使う
 use rand::Rng;
 
 struct ExpectedSarsaAgent {

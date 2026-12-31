@@ -84,6 +84,7 @@ function cqtMagnitudes(
 #include <cmath>
 #include <complex>
 #include <algorithm>
+#include <numbers>
 
 std::vector<double> cqtMagnitudes(const std::vector<double>& x, double fs, double fmin,
                                   int bins, int binsPerOctave = 12) {
@@ -96,9 +97,9 @@ std::vector<double> cqtMagnitudes(const std::vector<double>& x, double fs, doubl
         std::complex<double> s = 0;
         double wSum = 0;
         for (int i = 0; i < length; i++) {
-            double w = 0.5 - 0.5 * std::cos(2 * M_PI * i / length);
+            double w = 0.5 - 0.5 * std::cos(2 * std::numbers::pi * i / length);
             s += x[start + i] * w *
-                 std::exp(std::complex<double>(0, -2 * M_PI * f * (start + i) / fs));
+                 std::exp(std::complex<double>(0, -2 * std::numbers::pi * f * (start + i) / fs));
             wSum += w;
         }
         out[k] = 2 * std::abs(s) / wSum;

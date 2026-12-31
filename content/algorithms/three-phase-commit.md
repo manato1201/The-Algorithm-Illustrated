@@ -135,6 +135,11 @@ struct Participant {
     void receiveDoCommit() {
         if (state == ParticipantState::PreCommitted) state = ParticipantState::Committed;
     }
+
+    // コーディネータからDoCommitが届かない場合、PreCommit済みなら自律的にコミットできる
+    void timeoutAfterPreCommit() {
+        if (state == ParticipantState::PreCommitted) state = ParticipantState::Committed;
+    }
 };
 
 bool threePhaseCommit(std::vector<Participant>& participants) {
@@ -178,10 +183,19 @@ impl Participant {
             self.state = ParticipantState::Committed;
         }
     }
+
+    // コーディネータからDoCommitが届かない場合、PreCommit済みなら自律的にコミットできる
+    fn timeout_after_pre_commit(&mut self) {
+        if self.state == ParticipantState::PreCommitted {
+            self.state = ParticipantState::Committed;
+        }
+    }
 }
 
 fn three_phase_commit(participants: &mut [Participant]) -> bool {
-    let all_yes = participants.iter_mut().map(|p| p.receive_can_commit_request()).all(|v| v);
+    // 途中で反対が出ても、全員に問い合わせてから判定する
+    let votes: Vec<bool> = participants.iter_mut().map(|p| p.receive_can_commit_request()).collect();
+    let all_yes = votes.iter().all(|&v| v);
     if !all_yes {
         return false;
     }
@@ -223,13 +237,20 @@ class Participant
     {
         if (State == ParticipantState.PreCommitted) State = ParticipantState.Committed;
     }
+
+    // コーディネータからDoCommitが届かない場合、PreCommit済みなら自律的にコミットできる
+    public void TimeoutAfterPreCommit()
+    {
+        if (State == ParticipantState.PreCommitted) State = ParticipantState.Committed;
+    }
 }
 
 static class ThreePhaseCommitProtocol
 {
     public static bool Run(List<Participant> participants)
     {
-        bool allYes = participants.Select(p => p.ReceiveCanCommitRequest()).All(v => v);
+        // 途中で反対が出ても、全員に問い合わせてから判定する
+        bool allYes = participants.Select(p => p.ReceiveCanCommitRequest()).ToList().All(v => v);
         if (!allYes) return false;
 
         foreach (var p in participants) p.ReceivePreCommit();

@@ -230,6 +230,7 @@ function tokenize(word: string, vocab: Set<string>): string[] {
 #include <map>
 #include <set>
 #include <algorithm>
+#include <tuple>
 
 std::vector<std::string> wordToSymbols(const std::string& word) {
     std::vector<std::string> symbols{std::string(1, word[0])};

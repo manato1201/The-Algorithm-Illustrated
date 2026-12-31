@@ -111,6 +111,7 @@ function sentenceLogProb(
 #include <unordered_map>
 #include <unordered_set>
 #include <cmath>
+#include <functional>
 
 struct PairHash {
     size_t operator()(const std::pair<std::string, std::string>& p) const {

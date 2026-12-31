@@ -96,7 +96,7 @@ def count_pairs_within_distance(n: int, edges: List[tuple], k: int) -> int:
         # 同じ子部分木内の経路(重心を経由しない)を二重カウントしているので差し引く
         for v in adj[centroid]:
             if not removed[v]:
-                sub_dist: List[int] = [0]
+                sub_dist: List[int] = []
                 collect_distances(v, centroid, 1, sub_dist)
                 total_pairs -= count_within(sub_dist)
 
@@ -184,7 +184,7 @@ function countPairsWithinDistance(
 
     for (const v of adj[centroid]) {
       if (!removed[v]) {
-        const subDist: number[] = [0];
+        const subDist: number[] = [];
         collectDistances(v, centroid, 1, subDist);
         totalPairs -= countWithin(subDist);
       }

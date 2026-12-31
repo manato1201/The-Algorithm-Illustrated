@@ -136,6 +136,7 @@ function simulateRMS(tasks: Task[]) {
 #include <algorithm>
 #include <numeric>
 #include <cmath>
+#include <tuple>
 
 struct Task { std::string name; int exec; int period; };
 

@@ -107,6 +107,7 @@ function gammatoneRms(
 #include <vector>
 #include <cmath>
 #include <algorithm>
+#include <numbers>
 
 std::vector<double> gammatoneRms(const std::vector<double>& x, double fs, int channels,
                                  double fLow, double fHigh) {
@@ -122,7 +123,7 @@ std::vector<double> gammatoneRms(const std::vector<double>& x, double fs, int ch
         double norm = 0;
         for (int t = 0; t < tapLen; t++) {
             double s = t / fs;
-            taps[t] = s * s * s * std::exp(-2 * M_PI * b * s) * std::cos(2 * M_PI * fc * s);
+            taps[t] = s * s * s * std::exp(-2 * std::numbers::pi * b * s) * std::cos(2 * std::numbers::pi * fc * s);
             norm += taps[t] * taps[t];
         }
         norm = std::sqrt(norm);

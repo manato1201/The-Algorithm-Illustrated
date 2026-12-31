@@ -77,6 +77,7 @@ double estimatePi(int nSamples = 200000, unsigned seed = 42) {
 ```
 
 ```rust
+// Cargo.toml の [dependencies] に rand = "0.8" を足して使う
 use rand::Rng;
 
 fn estimate_pi(n_samples: u32, rng: &mut impl Rng) -> f64 {

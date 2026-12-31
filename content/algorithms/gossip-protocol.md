@@ -119,6 +119,7 @@ int gossipSpread(int n, int fanout, std::mt19937& rng) {
 ```
 
 ```rust
+// Cargo.toml の [dependencies] に rand = "0.8" を足して使う
 use rand::seq::SliceRandom;
 use rand::Rng;
 

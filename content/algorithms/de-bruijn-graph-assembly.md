@@ -145,6 +145,7 @@ function assembleGenome(reads: string[], k: number): string | null {
 #include <unordered_map>
 #include <unordered_set>
 #include <optional>
+#include <algorithm>
 
 std::optional<std::string> assembleGenome(const std::vector<std::string>& reads, int k) {
     std::unordered_set<std::string> kmers;

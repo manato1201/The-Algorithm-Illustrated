@@ -91,6 +91,7 @@ std::vector<typename std::iterator_traits<Iterator>::value_type> reservoirSample
 ```
 
 ```rust
+// Cargo.toml の [dependencies] に rand = "0.8" を足して使う
 use rand::Rng;
 
 fn reservoir_sample<T: Clone>(stream: impl Iterator<Item = T>, k: usize, rng: &mut impl Rng) -> Vec<T> {

@@ -82,6 +82,7 @@ function prim(
 #include <vector>
 #include <queue>
 #include <tuple>
+#include <functional>
 
 using Graph = std::unordered_map<std::string, std::vector<std::pair<std::string, double>>>;
 

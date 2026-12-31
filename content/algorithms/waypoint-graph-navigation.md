@@ -146,6 +146,7 @@ class WaypointGraph {
 #include <tuple>
 #include <utility>
 #include <vector>
+#include <functional>
 
 using Vec2 = std::pair<double, double>;
 

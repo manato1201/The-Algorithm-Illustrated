@@ -60,6 +60,7 @@ function lucasLehmer(p: number): boolean {
 bool lucasLehmer(int p) {
     if (p == 2) return true;
 
+    // __int128 は GCC / Clang の拡張(g++ か clang++ でビルドする。Visual Studio の cl にはない)
     __int128 m = (__int128(1) << p) - 1;
     __int128 s = 4;
     for (int i = 0; i < p - 2; i++) {

@@ -147,3 +147,75 @@ std::vector<double> choleskySolve(const std::vector<std::vector<double>>& l, con
     return x;
 }
 ```
+
+```rust
+fn cholesky_decomposition(a: &[Vec<f64>]) -> Vec<Vec<f64>> {
+    let n = a.len();
+    let mut l = vec![vec![0.0; n]; n];
+    for i in 0..n {
+        for j in 0..=i {
+            let s: f64 = (0..j).map(|k| l[i][k] * l[j][k]).sum();
+            l[i][j] = if i == j {
+                (a[i][i] - s).sqrt()
+            } else {
+                (a[i][j] - s) / l[j][j]
+            };
+        }
+    }
+    l
+}
+
+fn cholesky_solve(l: &[Vec<f64>], b: &[f64]) -> Vec<f64> {
+    let n = b.len();
+    let mut y = vec![0.0; n];
+    for i in 0..n {
+        let s: f64 = (0..i).map(|k| l[i][k] * y[k]).sum();
+        y[i] = (b[i] - s) / l[i][i];
+    }
+    let mut x = vec![0.0; n];
+    for i in (0..n).rev() {
+        let s: f64 = (i + 1..n).map(|k| l[k][i] * x[k]).sum();
+        x[i] = (y[i] - s) / l[i][i];
+    }
+    x
+}
+```
+
+```csharp
+static double[][] CholeskyDecomposition(double[][] a)
+{
+    int n = a.Length;
+    var l = new double[n][];
+    for (int i = 0; i < n; i++)
+    {
+        l[i] = new double[n];
+        for (int j = 0; j <= i; j++)
+        {
+            double s = 0;
+            for (int k = 0; k < j; k++) s += l[i][k] * l[j][k];
+            l[i][j] = i == j ? Math.Sqrt(a[i][i] - s) : (a[i][j] - s) / l[j][j];
+        }
+    }
+    return l;
+}
+
+static double[] CholeskySolve(double[][] l, double[] b)
+{
+    int n = b.Length;
+    var y = new double[n];
+    for (int i = 0; i < n; i++)
+    {
+        double s = b[i];
+        for (int k = 0; k < i; k++) s -= l[i][k] * y[k];
+        y[i] = s / l[i][i];
+    }
+    var x = new double[n];
+    for (int i = n - 1; i >= 0; i--)
+    {
+        double s = y[i];
+        for (int k = i + 1; k < n; k++) s -= l[k][i] * x[k];
+        x[i] = s / l[i][i];
+    }
+    return x;
+}
+```

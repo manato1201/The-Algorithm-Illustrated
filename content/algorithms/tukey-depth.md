@@ -92,6 +92,7 @@ function tukeyDepth(q: [number, number], points: [number, number][]): number {
 #include <cmath>
 #include <utility>
 #include <vector>
+#include <numbers>
 
 int tukeyDepth(std::pair<double, double> q,
                const std::vector<std::pair<double, double>>& points) {
@@ -109,9 +110,9 @@ int tukeyDepth(std::pair<double, double> q,
         // 角度差が (0, π] の点 = ある半平面に入る点の数
         int count = base;
         for (double b : angles) {
-            double diff = std::fmod(b - a, 2 * M_PI);
-            if (diff < 0) diff += 2 * M_PI;
-            if (diff > 0 && diff <= M_PI + 1e-12) count++;
+            double diff = std::fmod(b - a, 2 * std::numbers::pi);
+            if (diff < 0) diff += 2 * std::numbers::pi;
+            if (diff > 0 && diff <= std::numbers::pi + 1e-12) count++;
         }
         best = std::min(best, count);
     }

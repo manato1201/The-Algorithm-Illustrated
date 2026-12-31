@@ -96,7 +96,7 @@ function isValid(action: Action, state: WorldState): boolean {
 }
 
 function apply(action: Action, state: WorldState): WorldState {
-  return { ...state, ...action.effects };
+  return { ...state, ...action.effects } as WorldState;
 }
 
 function stateKey(state: WorldState): string {
@@ -149,6 +149,8 @@ function goapPlan(
 #include <optional>
 #include <queue>
 #include <algorithm>
+#include <map>
+#include <functional>
 
 using WorldState = std::map<std::string, bool>;
 

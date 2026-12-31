@@ -125,12 +125,31 @@ function dctII(x: number[], nCoeffs: number): number[] {
   }
   return result;
 }
+
+function mfcc(frame: number[], sampleRate: number, nFilters = 26, nCoeffs = 13): number[] {
+  const nFft = frame.length;
+  // ハミング窓を掛けてからパワースペクトルを求める(実運用ではFFTに置き換える)
+  const windowed = frame.map((v, i) => v * (0.54 - 0.46 * Math.cos((2 * Math.PI * i) / (nFft - 1))));
+  const spectrum = Array.from({ length: Math.floor(nFft / 2) + 1 }, (_, k) => {
+    let re = 0, im = 0;
+    windowed.forEach((v, i) => {
+      re += v * Math.cos((2 * Math.PI * k * i) / nFft);
+      im -= v * Math.sin((2 * Math.PI * k * i) / nFft);
+    });
+    return re * re + im * im;
+  });
+  const logEnergy = melFilterbank(nFilters, nFft, sampleRate).map((filter) =>
+    Math.log(Math.max(filter.reduce((s, w, k) => s + w * spectrum[k], 0), 1e-10)),
+  );
+  return dctII(logEnergy, nCoeffs);
+}
 ```
 
 ```cpp
 #include <vector>
 #include <cmath>
 #include <algorithm>
+#include <numbers>
 
 double hzToMel(double f) { return 2595.0 * std::log10(1.0 + f / 700.0); }
 double melToHz(double m) { return 700.0 * (std::pow(10.0, m / 2595.0) - 1.0); }
@@ -158,10 +177,33 @@ std::vector<double> dctII(const std::vector<double>& x, int nCoeffs) {
     std::vector<double> result(nCoeffs, 0.0);
     for (int k = 0; k < nCoeffs; k++) {
         double s = 0.0;
-        for (int i = 0; i < n; i++) s += x[i] * std::cos(M_PI / n * (i + 0.5) * k);
+        for (int i = 0; i < n; i++) s += x[i] * std::cos(std::numbers::pi / n * (i + 0.5) * k);
         result[k] = s;
     }
     return result;
+}
+
+std::vector<double> mfcc(const std::vector<double>& frame, int sampleRate, int nFilters = 26, int nCoeffs = 13) {
+    const double tau = 2 * std::numbers::pi;
+    int nFft = static_cast<int>(frame.size());
+    // ハミング窓を掛けてからパワースペクトルを求める(実運用ではFFTに置き換える)
+    std::vector<double> spectrum(nFft / 2 + 1);
+    for (int k = 0; k <= nFft / 2; k++) {
+        double re = 0.0, im = 0.0;
+        for (int i = 0; i < nFft; i++) {
+            double v = frame[i] * (0.54 - 0.46 * std::cos(tau * i / (nFft - 1)));
+            re += v * std::cos(tau * k * i / nFft);
+            im -= v * std::sin(tau * k * i / nFft);
+        }
+        spectrum[k] = re * re + im * im;
+    }
+    std::vector<double> logEnergy;
+    for (const auto& filter : melFilterbank(nFilters, nFft, sampleRate)) {
+        double energy = 0.0;
+        for (size_t k = 0; k < spectrum.size(); k++) energy += filter[k] * spectrum[k];
+        logEnergy.push_back(std::log(std::max(energy, 1e-10)));
+    }
+    return dctII(logEnergy, nCoeffs);
 }
 ```
 
@@ -213,6 +255,33 @@ fn dct_ii(x: &[f64], n_coeffs: usize) -> Vec<f64> {
         })
         .collect()
 }
+
+fn mfcc(frame: &[f64], sample_rate: f64, n_filters: usize, n_coeffs: usize) -> Vec<f64> {
+    let tau = std::f64::consts::TAU;
+    let n_fft = frame.len();
+    // ハミング窓を掛けてからパワースペクトルを求める(実運用ではFFTに置き換える)
+    let windowed: Vec<f64> = frame
+        .iter()
+        .enumerate()
+        .map(|(i, v)| v * (0.54 - 0.46 * (tau * i as f64 / (n_fft - 1) as f64).cos()))
+        .collect();
+    let spectrum: Vec<f64> = (0..=n_fft / 2)
+        .map(|k| {
+            let (mut re, mut im) = (0.0, 0.0);
+            for (i, v) in windowed.iter().enumerate() {
+                let angle = tau * (k * i) as f64 / n_fft as f64;
+                re += v * angle.cos();
+                im -= v * angle.sin();
+            }
+            re * re + im * im
+        })
+        .collect();
+    let log_energy: Vec<f64> = mel_filterbank(n_filters, n_fft, sample_rate)
+        .iter()
+        .map(|filter| filter.iter().zip(&spectrum).map(|(w, p)| w * p).sum::<f64>().max(1e-10).ln())
+        .collect();
+    dct_ii(&log_energy, n_coeffs)
+}
 ```
 
 ```csharp
@@ -253,5 +322,22 @@ static double[] DctII(double[] x, int nCoeffs)
         result[k] = s;
     }
     return result;
+}
+
+static double[] Mfcc(double[] frame, int sampleRate, int nFilters = 26, int nCoeffs = 13)
+{
+    int nFft = frame.Length;
+    // ハミング窓を掛けてからパワースペクトルを求める(実運用ではFFTに置き換える)
+    var windowed = frame.Select((v, i) => v * (0.54 - 0.46 * Math.Cos(2 * Math.PI * i / (nFft - 1)))).ToArray();
+    var spectrum = Enumerable.Range(0, nFft / 2 + 1).Select(k =>
+    {
+        double re = windowed.Select((v, i) => v * Math.Cos(2 * Math.PI * k * i / nFft)).Sum();
+        double im = windowed.Select((v, i) => v * Math.Sin(2 * Math.PI * k * i / nFft)).Sum();
+        return re * re + im * im;
+    }).ToArray();
+    var logEnergy = MelFilterbank(nFilters, nFft, sampleRate)
+        .Select(filter => Math.Log(Math.Max(filter.Select((w, k) => w * spectrum[k]).Sum(), 1e-10)))
+        .ToArray();
+    return DctII(logEnergy, nCoeffs);
 }
 ```

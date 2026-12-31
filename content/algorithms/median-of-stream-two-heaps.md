@@ -131,6 +131,7 @@ class MedianFinder {
 ```cpp
 #include <queue>
 #include <vector>
+#include <functional>
 
 class MedianFinder {
     std::priority_queue<double> low;  // 下半分(最大ヒープ)

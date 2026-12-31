@@ -57,6 +57,19 @@ def is_sphere_outside_frustum(
 ```typescript
 type Plane = [number, number, number, number]; // a, b, c, d
 
+// 4x4のビュープロジェクション行列(行優先)から6平面を抽出する(ax+by+cz+d=0、内側が正)
+function extractFrustumPlanes(m: number[][]): Plane[] {
+  const planes: Plane[] = [];
+  for (const row of [m[0], m[1], m[2]]) {
+    for (const sign of [1, -1]) {
+      const [a, b, c, d] = m[3].map((v, i) => v + sign * row[i]);
+      const length = Math.hypot(a, b, c);
+      planes.push([a / length, b / length, c / length, d / length]);
+    }
+  }
+  return planes;
+}
+
 function isSphereOutsideFrustum(
   planes: Plane[], center: [number, number, number], radius: number,
 ): boolean {
@@ -82,6 +95,20 @@ function cullObjects<T extends { center: [number, number, number]; radius: numbe
 struct Plane { double a, b, c, d; };
 struct Sphere { double x, y, z, radius; };
 
+// 4x4のビュープロジェクション行列(行優先)から6平面を抽出する(ax+by+cz+d=0、内側が正)
+std::array<Plane, 6> extractFrustumPlanes(const std::array<std::array<double, 4>, 4>& m) {
+    std::array<Plane, 6> planes;
+    for (int i = 0; i < 6; i++) {
+        const auto& row = m[i / 2];
+        double sign = i % 2 == 0 ? 1.0 : -1.0;
+        double a = m[3][0] + sign * row[0], b = m[3][1] + sign * row[1];
+        double c = m[3][2] + sign * row[2], d = m[3][3] + sign * row[3];
+        double length = std::sqrt(a * a + b * b + c * c);
+        planes[i] = {a / length, b / length, c / length, d / length};
+    }
+    return planes;
+}
+
 bool isSphereOutsideFrustum(const std::array<Plane, 6>& planes, const Sphere& s) {
     for (const auto& p : planes) {
         double distance = p.a * s.x + p.b * s.y + p.c * s.z + p.d;
@@ -106,6 +133,17 @@ struct Plane { a: f64, b: f64, c: f64, d: f64 }
 #[derive(Clone, Copy)]
 struct Sphere { x: f64, y: f64, z: f64, radius: f64 }
 
+/// 4x4のビュープロジェクション行列(行優先)から6平面を抽出する(ax+by+cz+d=0、内側が正)
+fn extract_frustum_planes(m: &[[f64; 4]; 4]) -> [Plane; 6] {
+    std::array::from_fn(|i| {
+        let row = m[i / 2];
+        let sign = if i % 2 == 0 { 1.0 } else { -1.0 };
+        let [a, b, c, d] = std::array::from_fn(|k| m[3][k] + sign * row[k]);
+        let length = (a * a + b * b + c * c).sqrt();
+        Plane { a: a / length, b: b / length, c: c / length, d: d / length }
+    })
+}
+
 fn is_sphere_outside_frustum(planes: &[Plane; 6], s: &Sphere) -> bool {
     planes.iter().any(|p| {
         let distance = p.a * s.x + p.b * s.y + p.c * s.z + p.d;
@@ -125,6 +163,22 @@ fn cull_spheres(planes: &[Plane; 6], objects: &[Sphere]) -> Vec<Sphere> {
 ```csharp
 struct Plane { public double A, B, C, D; }
 struct Sphere { public double X, Y, Z, Radius; }
+
+// 4x4のビュープロジェクション行列(行優先)から6平面を抽出する(ax+by+cz+d=0、内側が正)
+static Plane[] ExtractFrustumPlanes(double[][] m)
+{
+    var planes = new Plane[6];
+    for (int i = 0; i < 6; i++)
+    {
+        var row = m[i / 2];
+        double sign = i % 2 == 0 ? 1 : -1;
+        double a = m[3][0] + sign * row[0], b = m[3][1] + sign * row[1];
+        double c = m[3][2] + sign * row[2], d = m[3][3] + sign * row[3];
+        double length = Math.Sqrt(a * a + b * b + c * c);
+        planes[i] = new Plane { A = a / length, B = b / length, C = c / length, D = d / length };
+    }
+    return planes;
+}
 
 static bool IsSphereOutsideFrustum(Plane[] planes, Sphere s)
 {

@@ -112,6 +112,7 @@ function minimizers(seq: string, k: number, w: number): [number, string][] {
 #include <string>
 #include <vector>
 #include <deque>
+#include <cstdint>
 
 std::vector<std::string> kmers(const std::string& seq, int k) {
     std::vector<std::string> result;

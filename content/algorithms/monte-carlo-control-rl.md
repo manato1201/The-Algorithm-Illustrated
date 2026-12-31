@@ -49,14 +49,15 @@ class MonteCarloControlAgent:
     def update_from_episode(self, episode: list[tuple]) -> None:
         """episode: [(state, action, reward), ...] 最後まで実行した1エピソード分"""
         g = 0.0
-        returns_seen: set[tuple] = set()
+        first_visit: dict[tuple, int] = {}
+        for t, (state, action, _) in enumerate(episode):
+            first_visit.setdefault((state, action), t)
         # 後ろから辿って収益Gを漸化式で計算(first-visit方式)
-        for state, action, reward in reversed(episode):
+        for t in range(len(episode) - 1, -1, -1):
+            state, action, reward = episode[t]
             g = reward + self.gamma * g
-            key = (state, action)
-            if key in returns_seen:
+            if first_visit[(state, action)] != t:
                 continue  # そのエピソード内で2回目以降の出現は無視(first-visit)
-            returns_seen.add(key)
             self.visit_counts[state][action] += 1
             n = self.visit_counts[state][action]
             # 逐次平均: Q ← Q + (1/N)・(G - Q)
@@ -97,14 +98,16 @@ class MonteCarloControlAgent {
 
   updateFromEpisode(episode: Transition[]): void {
     let g = 0;
-    const returnsSeen = new Set<string>();
+    const firstVisit = new Map<string, number>();
+    episode.forEach(({ state, action }, t) => {
+      const key = `${state}:${action}`;
+      if (!firstVisit.has(key)) firstVisit.set(key, t);
+    });
     // 後ろから辿って収益Gを漸化式で計算(first-visit方式)
     for (let i = episode.length - 1; i >= 0; i--) {
       const { state, action, reward } = episode[i];
       g = reward + this.gamma * g;
-      const key = `${state}:${action}`;
-      if (returnsSeen.has(key)) continue;
-      returnsSeen.add(key);
+      if (firstVisit.get(`${state}:${action}`) !== i) continue; // 2回目以降の出現は無視
 
       const visits = this.visitRow(state);
       visits[action] += 1;
@@ -118,7 +121,7 @@ class MonteCarloControlAgent {
 
 ```cpp
 #include <cstdint>
-#include <set>
+#include <map>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -159,14 +162,14 @@ public:
     // episode: (state, action, reward) を最後まで実行した1エピソード分
     void update_from_episode(const std::vector<EpisodeStep>& episode) {
         double g = 0.0;
-        std::set<std::pair<std::string, int>> returns_seen;
+        std::map<std::pair<std::string, int>, int> first_visit;
+        for (int t = 0; t < static_cast<int>(episode.size()); t++)
+            first_visit.try_emplace({episode[t].state, episode[t].action}, t);
         // 後ろから辿って収益Gを漸化式で計算(first-visit方式)
         for (int i = static_cast<int>(episode.size()) - 1; i >= 0; i--) {
             const auto& [state, action, reward] = episode[i];
             g = reward + gamma_ * g;
-            auto key = std::make_pair(state, action);
-            if (returns_seen.count(key)) continue;  // 2回目以降の出現は無視
-            returns_seen.insert(key);
+            if (first_visit[{state, action}] != i) continue;  // 2回目以降の出現は無視
             int n = ++visit_row(state)[action];
             // 逐次平均: Q ← Q + (1/N)・(G - Q)
             q_row(state)[action] += (g - q_row(state)[action]) / n;
@@ -189,7 +192,7 @@ private:
 ```
 
 ```rust
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 // 固定シードで再現できる小さな乱数(線形合同法)
 struct SimpleRng {
@@ -251,15 +254,16 @@ impl MonteCarloControlAgent {
     // episode: (state, action, reward) を最後まで実行した1エピソード分
     fn update_from_episode(&mut self, episode: &[EpisodeStep]) {
         let mut g = 0.0;
-        let mut returns_seen: HashSet<(String, usize)> = HashSet::new();
+        let mut first_visit: HashMap<(String, usize), usize> = HashMap::new();
+        for (t, step) in episode.iter().enumerate() {
+            first_visit.entry((step.state.clone(), step.action)).or_insert(t);
+        }
         // 後ろから辿って収益Gを漸化式で計算(first-visit方式)
-        for step in episode.iter().rev() {
+        for (t, step) in episode.iter().enumerate().rev() {
             g = step.reward + self.gamma * g;
-            let key = (step.state.clone(), step.action);
-            if returns_seen.contains(&key) {
+            if first_visit[&(step.state.clone(), step.action)] != t {
                 continue; // 2回目以降の出現は無視
             }
-            returns_seen.insert(key);
             let n = {
                 let visits = self.visit_row(&step.state);
                 visits[step.action] += 1;
@@ -336,13 +340,15 @@ class MonteCarloControlAgent
     public void UpdateFromEpisode(List<EpisodeStep> episode)
     {
         double g = 0.0;
-        var returnsSeen = new HashSet<(string, int)>();
+        var firstVisit = new Dictionary<(string, int), int>();
+        for (int t = 0; t < episode.Count; t++)
+            firstVisit.TryAdd((episode[t].State, episode[t].Action), t);
         // 後ろから辿って収益Gを漸化式で計算(first-visit方式)
         for (int i = episode.Count - 1; i >= 0; i--)
         {
             var (state, action, reward) = (episode[i].State, episode[i].Action, episode[i].Reward);
             g = reward + _gamma * g;
-            if (!returnsSeen.Add((state, action))) continue; // 2回目以降の出現は無視
+            if (firstVisit[(state, action)] != i) continue; // 2回目以降の出現は無視
             int n = ++VisitRow(state)[action];
             // 逐次平均: Q ← Q + (1/N)・(G - Q)
             QRow(state)[action] += (g - QRow(state)[action]) / n;

@@ -188,7 +188,7 @@ fn crf_decode(
         }
     }
 
-    let last = *labels.iter().max_by(|&&a, &&b| dp[n - 1][a].partial_cmp(&dp[n - 1][b]).unwrap()).unwrap();
+    let last = *labels.iter().rev().max_by(|&&a, &&b| dp[n - 1][a].partial_cmp(&dp[n - 1][b]).unwrap()).unwrap();
     let best_score = dp[n - 1][last];
     let mut path = vec![last.to_string()];
     let mut cur = last;

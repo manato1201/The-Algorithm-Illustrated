@@ -139,6 +139,7 @@ function optimalMergeCost(
 #include <queue>
 #include <utility>
 #include <vector>
+#include <functional>
 
 // 最小の総マージコストと、実際に行われた各マージのペアを返す
 std::pair<long long, std::vector<std::pair<int, int>>> optimalMergeCost(

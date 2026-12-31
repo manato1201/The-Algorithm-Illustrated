@@ -147,6 +147,8 @@ function dwaSelect(
 #include <vector>
 #include <cmath>
 #include <limits>
+#include <array>
+#include <algorithm>
 
 struct DwaConfig {
     double vMin, vMax, accel;

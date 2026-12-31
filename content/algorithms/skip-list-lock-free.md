@@ -259,6 +259,7 @@ class LockFreeSkipList {
 #include <limits>
 #include <utility>
 #include <vector>
+#include <tuple>
 constexpr int MAX_LEVEL = 16;
 // 各層の next は「ポインタ + 最下位ビットの削除マーク」を1語に詰めてCASする
 struct SLNode {

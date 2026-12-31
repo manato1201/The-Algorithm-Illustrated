@@ -96,12 +96,13 @@ function biquadProcess(x: number[], coeffs: BiquadCoeffs): number[] {
 ```cpp
 #include <vector>
 #include <cmath>
+#include <numbers>
 
 struct BiquadCoeffs { double b0, b1, b2, a1, a2; };
 
 BiquadCoeffs peakingEqCoeffs(double sampleRate, double f0, double q, double gainDb) {
     double a = std::pow(10.0, gainDb / 40.0);
-    double w0 = 2 * M_PI * f0 / sampleRate;
+    double w0 = 2 * std::numbers::pi * f0 / sampleRate;
     double alpha = std::sin(w0) / (2 * q);
     double cosW0 = std::cos(w0);
 

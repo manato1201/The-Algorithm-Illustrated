@@ -135,6 +135,8 @@ function watershed(elevation: number[][], markers: number[][]): number[][] {
 #include <queue>
 #include <set>
 #include <array>
+#include <functional>
+#include <tuple>
 
 std::vector<std::vector<int>> watershed(const std::vector<std::vector<int>>& elevation,
                                          const std::vector<std::vector<int>>& markers) {

@@ -173,6 +173,7 @@ function decode(bits: string, codes: Map<string, string>): string {
 #include <string>
 #include <tuple>
 #include <vector>
+#include <functional>
 
 // 通常のハフマン木構築で各記号の符号長だけを求める
 std::map<std::string, int> code_lengths_from_freqs(

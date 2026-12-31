@@ -93,6 +93,8 @@ class BoxMuller {
 #include <cmath>
 #include <optional>
 #include <random>
+#include <numbers>
+#include <cstdint>
 
 class BoxMuller {
     std::mt19937 rng;
@@ -114,7 +116,7 @@ public:
         double u2 = uni(rng);
 
         double radius = std::sqrt(-2.0 * std::log(u1));
-        double theta = 2.0 * M_PI * u2;
+        double theta = 2.0 * std::numbers::pi * u2;
 
         double z0 = radius * std::cos(theta);
         double z1 = radius * std::sin(theta);
@@ -125,6 +127,7 @@ public:
 ```
 
 ```rust
+// Cargo.toml の [dependencies] に rand = "0.8" を足して使う
 use rand::Rng;
 use std::f64::consts::PI;
 

@@ -102,6 +102,7 @@ u64 gcdU64(u64 a, u64 b) {
 u64 pollardsRho(u64 n) {
     if (n % 2 == 0) return 2;
 
+    // __int128 は GCC / Clang の拡張(g++ か clang++ でビルドする。Visual Studio の cl にはない)
     // x*xがu64の範囲を超えるため、計算には__int128を使う
     auto f = [n](__int128 x, __int128 c) -> __int128 {
         return (x * x + c) % n;

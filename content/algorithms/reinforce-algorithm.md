@@ -101,6 +101,18 @@ function reinforceUpdate(
     }
   }
 }
+
+// 方策の確率にしたがって行動を1つ選ぶ
+function sampleAction(theta: number[][], state: number, rand: () => number = Math.random): number {
+  const probs = softmax(theta[state]);
+  const r = rand();
+  let cumulative = 0;
+  for (let a = 0; a < probs.length; a++) {
+    cumulative += probs[a];
+    if (r <= cumulative) return a;
+  }
+  return probs.length - 1;
+}
 ```
 
 ```cpp
@@ -108,6 +120,7 @@ function reinforceUpdate(
 #include <cmath>
 #include <algorithm>
 #include <tuple>
+#include <random>
 
 std::vector<double> softmaxVec(const std::vector<double>& scores) {
     double m = *std::max_element(scores.begin(), scores.end());
@@ -142,6 +155,18 @@ void reinforceUpdate(
         }
     }
 }
+
+// 方策の確率にしたがって行動を1つ選ぶ
+int sampleAction(const std::vector<std::vector<double>>& theta, int state, std::mt19937& rng) {
+    auto probs = softmaxVec(theta[state]);
+    double r = std::uniform_real_distribution<double>(0.0, 1.0)(rng);
+    double cumulative = 0.0;
+    for (size_t a = 0; a < probs.size(); a++) {
+        cumulative += probs[a];
+        if (r <= cumulative) return static_cast<int>(a);
+    }
+    return static_cast<int>(probs.size()) - 1;
+}
 ```
 
 ```rust
@@ -175,6 +200,19 @@ fn reinforce_update(
         }
     }
 }
+
+/// 方策の確率にしたがって行動を1つ選ぶ。r は 0 以上 1 未満の一様乱数
+fn sample_action(theta: &[Vec<f64>], state: usize, r: f64) -> usize {
+    let probs = softmax(&theta[state]);
+    let mut cumulative = 0.0;
+    for (a, p) in probs.iter().enumerate() {
+        cumulative += p;
+        if r <= cumulative {
+            return a;
+        }
+    }
+    probs.len() - 1
+}
 ```
 
 ```csharp
@@ -207,5 +245,18 @@ static void ReinforceUpdate(double[][] theta, (int state, int action, double rew
             theta[state][a] += alpha * returns[t] * gradLogPi;
         }
     }
+}
+
+// 方策の確率にしたがって行動を1つ選ぶ
+static int SampleAction(double[][] theta, int state, Random rng)
+{
+    var probs = Softmax(theta[state]);
+    double r = rng.NextDouble(), cumulative = 0;
+    for (int a = 0; a < probs.Length; a++)
+    {
+        cumulative += probs[a];
+        if (r <= cumulative) return a;
+    }
+    return probs.Length - 1;
 }
 ```

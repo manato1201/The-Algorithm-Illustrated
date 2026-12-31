@@ -168,6 +168,7 @@ function decode(bits: string, root: HuffNode): string {
 #include <unordered_map>
 #include <queue>
 #include <memory>
+#include <vector>
 
 struct HuffNode {
     int freq;

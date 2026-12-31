@@ -99,6 +99,7 @@ function olcAssemble(reads: string[], minOverlap = 3): string {
 ```cpp
 #include <vector>
 #include <string>
+#include <algorithm>
 
 int overlapLen(const std::string& a, const std::string& b, int minOverlap = 3) {
     int maxK = std::min(a.size(), b.size());

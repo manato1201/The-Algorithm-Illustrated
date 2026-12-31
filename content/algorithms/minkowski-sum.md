@@ -175,6 +175,7 @@ function minkowskiSum(polyA: Point[], polyB: Point[]): Point[] {
 #include <vector>
 #include <utility>
 #include <cmath>
+#include <numbers>
 
 using Point = std::pair<double, double>;
 
@@ -201,7 +202,7 @@ size_t startIndex(const std::vector<Point>& polygon) {
 
 double angleOf(const Point& v) {
     double a = std::atan2(v.second, v.first);
-    return a >= 0 ? a : a + 2 * M_PI;
+    return a >= 0 ? a : a + 2 * std::numbers::pi;
 }
 
 std::vector<Point> removeCollinear(const std::vector<Point>& points) {

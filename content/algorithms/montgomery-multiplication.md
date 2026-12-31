@@ -114,6 +114,7 @@ int bitLength(long long x) {
     return len;
 }
 
+// __int128 は GCC / Clang の拡張(g++ か clang++ でビルドする。Visual Studio の cl にはない)
 long long montgomeryReduce(__int128 t, long long n, long long nInvNeg, long long r, int rBits) {
     __int128 mask = (__int128)r - 1;
     long long m = static_cast<long long>(((t & mask) * (__int128)nInvNeg) & mask);

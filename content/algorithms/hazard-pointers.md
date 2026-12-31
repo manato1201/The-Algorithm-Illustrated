@@ -78,7 +78,7 @@ class HazardPointerManager {
   }
 
   scanAndReclaim(threadId: number): unknown[] {
-    const activeHazards = new Set(
+    const activeHazards = new Set<unknown>(
       [...this.hazardPointers.values()].filter((v) => v !== null),
     );
     const retireList = this.retireLists.get(threadId) ?? [];
@@ -143,7 +143,18 @@ struct HazardPointerManager<T> {
     retire_lists: Mutex<HashMap<i32, Vec<*const T>>>,
 }
 
+// 生ポインタは番地として比べるだけなので、スレッド間で共有してよい
+unsafe impl<T> Send for HazardPointerManager<T> {}
+unsafe impl<T> Sync for HazardPointerManager<T> {}
+
 impl<T> HazardPointerManager<T> {
+    fn new() -> Self {
+        HazardPointerManager {
+            hazard_pointers: Mutex::new(HashMap::new()),
+            retire_lists: Mutex::new(HashMap::new()),
+        }
+    }
+
     fn set_hazard(&self, thread_id: i32, node: *const T) {
         self.hazard_pointers.lock().unwrap().insert(thread_id, Some(node));
     }

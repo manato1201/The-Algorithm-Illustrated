@@ -98,6 +98,7 @@ function babyStepGiantStep(g: number, h: number, p: number): number | null {
 
 using ll = long long;
 
+// __int128 は GCC / Clang の拡張(g++ か clang++ でビルドする。Visual Studio の cl にはない)
 ll modPow(ll base, ll exp, ll mod) {
     __int128 result = 1;
     __int128 b = base % mod;

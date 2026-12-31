@@ -67,6 +67,8 @@ class DifficultyAdjuster {
 ```
 
 ```cpp
+#include <algorithm>
+
 class DifficultyAdjuster {
     double skillEstimate;
     double targetSkill, alpha, minMult, maxMult;

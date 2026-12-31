@@ -141,6 +141,13 @@ struct RcuProtected<T> {
 }
 
 impl<T: Clone> RcuProtected<T> {
+    fn new(initial: T) -> Self {
+        RcuProtected {
+            data: AtomicPtr::new(Box::into_raw(Box::new(Arc::new(initial)))),
+            readers_in_section: AtomicI32::new(0),
+        }
+    }
+
     fn read(&self) -> Arc<T> {
         self.readers_in_section.fetch_add(1, Ordering::SeqCst);
         let ptr = self.data.load(Ordering::SeqCst);
@@ -159,6 +166,8 @@ impl<T: Clone> RcuProtected<T> {
         while self.readers_in_section.load(Ordering::SeqCst) > 0 {
             thread::sleep(Duration::from_micros(100));
         }
+        // 古い版を見ている読み手がいなくなったので解放できる(更新側は1スレッドの前提)
+        drop(unsafe { Box::from_raw(old_ptr) });
     }
 }
 ```

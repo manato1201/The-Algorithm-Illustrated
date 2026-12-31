@@ -88,6 +88,7 @@ function hamSandwichCut(
 #include <cmath>
 #include <utility>
 #include <vector>
+#include <numbers>
 
 struct HamResult {
     double theta;
@@ -102,7 +103,7 @@ HamResult hamSandwichCut(const std::vector<std::pair<double, double>>& aPoints,
     HamResult best{0.0, 0.0, 0};
     int bestImbalance = -1;
     for (int k = 0; k < steps; k++) {
-        double theta = M_PI * k / steps;
+        double theta = std::numbers::pi * k / steps;
         double nx = std::cos(theta), ny = std::sin(theta);
         std::vector<double> projA;
         for (auto [x, y] : aPoints) projA.push_back(x * nx + y * ny);

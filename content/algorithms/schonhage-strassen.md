@@ -127,6 +127,8 @@ function multiplyBigIntegers(digitsA: number[], digitsB: number[]): number[] {
     carry = Math.floor(carry / 10);
   }
 
+  while (result.length > 1 && result[result.length - 1] === 0) result.pop(); // 上位の余分な0を落とす
+
   return result;
 }
 ```
@@ -135,6 +137,7 @@ function multiplyBigIntegers(digitsA: number[], digitsB: number[]): number[] {
 #include <vector>
 #include <complex>
 #include <cmath>
+#include <numbers>
 
 using Complex = std::complex<double>;
 
@@ -151,7 +154,7 @@ std::vector<Complex> fft(std::vector<Complex> a, bool invert) {
     std::vector<Complex> result(n);
     double sign = invert ? 1.0 : -1.0;
     for (int k = 0; k < n / 2; k++) {
-        Complex w = std::polar(1.0, sign * 2 * M_PI * k / n) * odd[k];
+        Complex w = std::polar(1.0, sign * 2 * std::numbers::pi * k / n) * odd[k];
         result[k] = even[k] + w;
         result[k + n / 2] = even[k] - w;
     }
@@ -182,6 +185,7 @@ std::vector<int> multiplyBigIntegers(const std::vector<int>& digitsA, const std:
         digits.push_back(static_cast<int>(v % 10));
         carry = v / 10;
     }
+    while (digits.size() > 1 && digits.back() == 0) digits.pop_back(); // 上位の余分な0を落とす
     return digits;
 }
 ```
@@ -244,6 +248,9 @@ fn multiply_big_integers(digits_a: &[i64], digits_b: &[i64]) -> Vec<i64> {
         digits.push(carry % 10);
         carry /= 10;
     }
+    while digits.len() > 1 && digits.last() == Some(&0) {
+        digits.pop(); // 上位の余分な0を落とす
+    }
     digits
 }
 ```
@@ -294,6 +301,7 @@ static List<int> MultiplyBigIntegers(int[] digitsA, int[] digitsB)
         digits.Add((int)(((v % 10) + 10) % 10));
         carry = (long)Math.Floor(v / 10.0);
     }
+    while (digits.Count > 1 && digits[^1] == 0) digits.RemoveAt(digits.Count - 1); // 上位の余分な0を落とす
     return digits;
 }
 ```

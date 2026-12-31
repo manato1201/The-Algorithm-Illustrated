@@ -104,6 +104,7 @@ function rvoVelocity(
 #include <cmath>
 #include <utility>
 #include <algorithm>
+#include <numbers>
 
 std::pair<double, double> rvoVelocity(
     std::pair<double, double> posA, std::pair<double, double> velA, std::pair<double, double> desiredA,
@@ -119,8 +120,8 @@ std::pair<double, double> rvoVelocity(
     double centerAngle = std::atan2(relY, relX);
     double desiredAngle = std::atan2(toDesY, toDesX);
 
-    double diff = std::fmod(desiredAngle - centerAngle + M_PI, 2 * M_PI) - M_PI;
-    if (diff < -M_PI) diff += 2 * M_PI;
+    double diff = std::fmod(desiredAngle - centerAngle + std::numbers::pi, 2 * std::numbers::pi) - std::numbers::pi;
+    if (diff < -std::numbers::pi) diff += 2 * std::numbers::pi;
     if (std::abs(diff) >= halfAngle) return desiredA;
 
     double edgeAngle = centerAngle + (diff >= 0 ? halfAngle : -halfAngle);

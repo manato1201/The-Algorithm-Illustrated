@@ -135,9 +135,25 @@ function crowdingDistance(front: number[], objs: Obj[]): Map<number, number> {
   return dist;
 }
 
+function selectSurvivors(objs: Obj[], size: number): number[] {
+  const chosen: number[] = [];
+  for (const front of nonDominatedSort(objs)) {
+    if (chosen.length + front.length <= size) {
+      chosen.push(...front);
+      continue;
+    }
+    const d = crowdingDistance(front, objs);
+    // 端どうしは Infinity - Infinity が NaN になるため、大小で比べる
+    const byDistance = [...front].sort((a, b) => (d.get(b)! > d.get(a)! ? 1 : d.get(b)! < d.get(a)! ? -1 : 0));
+    chosen.push(...byDistance.slice(0, size - chosen.length));
+    break;
+  }
+  return chosen;
+}
+
 const objs: Obj[] = [[1, 9], [2, 7], [3, 8], [4, 4], [6, 5], [7, 2], [8, 3], [9, 1]];
 console.log(nonDominatedSort(objs)); // [[0, 1, 3, 5, 7], [2, 4, 6]]
-console.log(crowdingDistance([0, 1, 3, 5, 7], objs));
+console.log(selectSurvivors(objs, 6)); // 第1フロント5個 + 混雑距離の大きい第2フロント1個
 ```
 
 ```cpp

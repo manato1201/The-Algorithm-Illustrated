@@ -128,6 +128,7 @@ class PrioritizedSweepingAgent {
 #include <set>
 #include <queue>
 #include <algorithm>
+#include <tuple>
 
 class PrioritizedSweepingAgent {
     std::vector<std::vector<double>> q;

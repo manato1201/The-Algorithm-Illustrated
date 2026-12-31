@@ -128,6 +128,33 @@ function magnitudeDb(
     return mag;
   });
 }
+
+// 各フレームを逆DFTで波形に戻し、窓を掛けて重ね合わせる
+function istft(
+  spec: { re: Float64Array; im: Float64Array }[],
+  winSize = 1024,
+  hopSize = 256,
+): Float64Array {
+  const window = hannWindow(winSize);
+  const outLen = winSize + hopSize * (spec.length - 1);
+  const y = new Float64Array(outLen);
+  const norm = new Float64Array(outLen);
+
+  spec.forEach(({ re, im }, m) => {
+    for (let t = 0; t < winSize; t++) {
+      let v = 0;
+      for (let k = 0; k < re.length; k++) {
+        const angle = (2 * Math.PI * k * t) / winSize;
+        // 実数信号では、直流とナイキスト以外の成分が共役の相手と2回ぶん効く
+        const weight = k === 0 || 2 * k === winSize ? 1 : 2;
+        v += weight * (re[k] * Math.cos(angle) - im[k] * Math.sin(angle));
+      }
+      y[m * hopSize + t] += (v / winSize) * window[t];
+      norm[m * hopSize + t] += window[t] ** 2;
+    }
+  });
+  return y.map((v, i) => (norm[i] < 1e-8 ? v : v / norm[i]));
+}
 ```
 
 ```cpp

@@ -192,6 +192,7 @@ function bidirectionalCHQuery(
 #include <unordered_set>
 #include <utility>
 #include <vector>
+#include <functional>
 
 using Node = std::string;
 using Edge = std::pair<Node, double>;

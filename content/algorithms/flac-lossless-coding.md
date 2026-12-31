@@ -165,7 +165,7 @@ fn rice_encode(residual: &[i32], k: u32) -> String {
 fn best_rice_k(residual: &[i32]) -> u32 {
     let mean_abs = residual.iter().map(|v| v.unsigned_abs() as f64).sum::<f64>() / residual.len().max(1) as f64;
     let mut k = 0u32;
-    while (1u64 << k) < (mean_abs + 1.0) as u64 {
+    while ((1u64 << k) as f64) < mean_abs + 1.0 {
         k += 1;
     }
     k

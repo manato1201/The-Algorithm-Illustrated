@@ -151,20 +151,21 @@ fn sjf_non_preemptive(processes: &[Proc]) -> HashMap<String, i32> {
     let mut ready: Vec<&Proc> = Vec::new();
     let mut i = 0;
 
-    let mut admit = |up_to: i32, i: &mut usize, ready: &mut Vec<&Proc>| {
-        while *i < n && procs[*i].arrival <= up_to {
+    // 時刻 up_to までに到着したプロセスを待ち行列へ入れる
+    fn admit<'a>(procs: &[&'a Proc], up_to: i32, i: &mut usize, ready: &mut Vec<&'a Proc>) {
+        while *i < procs.len() && procs[*i].arrival <= up_to {
             ready.push(procs[*i]);
             *i += 1;
         }
-    };
+    }
 
     let mut time = procs[0].arrival;
-    admit(time, &mut i, &mut ready);
+    admit(&procs, time, &mut i, &mut ready);
 
     while !ready.is_empty() || i < n {
         if ready.is_empty() {
             time = procs[i].arrival;
-            admit(time, &mut i, &mut ready);
+            admit(&procs, time, &mut i, &mut ready);
         }
         let mut best_idx = 0;
         for k in 1..ready.len() {
@@ -177,7 +178,7 @@ fn sjf_non_preemptive(processes: &[Proc]) -> HashMap<String, i32> {
         let p = ready.remove(best_idx);
         time += p.burst;
         completion.insert(p.name.clone(), time);
-        admit(time, &mut i, &mut ready);
+        admit(&procs, time, &mut i, &mut ready);
     }
     completion
 }

@@ -84,12 +84,35 @@ function eyeMatrix(n: number): Matrix {
   );
 }
 
-function matVec(m: Matrix, v: number[]): number[] {
-  return m.map((row) => row.reduce((s, x, i) => s + x * v[i], 0));
+// 対称行列の固有値分解(ヤコビ法)。固有ベクトルは列に持つ
+function jacobiEigh(input: Matrix): { values: number[]; vectors: Matrix } {
+  const n = input.length;
+  const a = input.map((row) => [...row]);
+  const v = eyeMatrix(n);
+  for (let sweep = 0; sweep < 100; sweep++) {
+    let off = 0;
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (i !== j) off += a[i][j] ** 2;
+    if (off < 1e-24) break;
+    for (let p = 0; p < n; p++) {
+      for (let q = p + 1; q < n; q++) {
+        if (Math.abs(a[p][q]) < 1e-15) continue;
+        const phi = 0.5 * Math.atan2(2 * a[p][q], a[p][p] - a[q][q]);
+        const c = Math.cos(phi);
+        const s = Math.sin(phi);
+        for (const m of [a, v]) {
+          for (const row of m) [row[p], row[q]] = [c * row[p] + s * row[q], -s * row[p] + c * row[q]]; // A <- A * J、V <- V * J
+        }
+        for (let j = 0; j < n; j++) {
+          [a[p][j], a[q][j]] = [c * a[p][j] + s * a[q][j], -s * a[p][j] + c * a[q][j]]; // A <- J^T * A
+        }
+      }
+    }
+  }
+  return { values: a.map((row, i) => row[i]), vectors: v };
 }
 
 function gaussianRandom(rand: () => number = Math.random): number {
-  const u1 = rand(),
+  const u1 = 1 - rand(), // 0を避ける
     u2 = rand();
   return Math.sqrt(-2 * Math.log(u1)) * Math.cos(2 * Math.PI * u2);
 }
@@ -102,9 +125,8 @@ function cmaEs(
   lam = 20,
   generations = 100,
 ): number[] {
-  let mean = initialMean ?? new Array(dim).fill(0);
-  // 共分散行列は簡略化のため対角成分(各次元の分散)のみを適応させる
-  let variances = new Array(dim).fill(1.0);
+  let mean: number[] = initialMean ?? new Array(dim).fill(0);
+  let cov = eyeMatrix(dim); // 共分散行列(初期値は等方的)
   const mu = Math.floor(lam / 2);
   const rawWeights = Array.from(
     { length: mu },
@@ -114,13 +136,13 @@ function cmaEs(
   const weights = rawWeights.map((w) => w / weightSum);
 
   for (let gen = 0; gen < generations; gen++) {
+    const { values, vectors } = jacobiEigh(cov);
+    const scale = values.map((x) => Math.sqrt(Math.max(x, 1e-20)));
     const candidates: number[][] = [];
     for (let i = 0; i < lam; i++) {
-      candidates.push(
-        mean.map(
-          (m, d) => m + sigma * Math.sqrt(variances[d]) * gaussianRandom(),
-        ),
-      );
+      const z = scale.map((s) => s * gaussianRandom());
+      // C^(1/2) で回転・伸縮させる
+      candidates.push(mean.map((m, d) => m + sigma * z.reduce((s, x, k) => s + vectors[d][k] * x, 0)));
     }
 
     candidates.sort((a, b) => objectiveFn(a) - objectiveFn(b));
@@ -130,14 +152,11 @@ function cmaEs(
       elites.reduce((s, e, i) => s + weights[i] * e[d], 0),
     );
 
-    // 成功した移動方向に沿って各次元の分散を更新(ランクμ更新の対角版)
-    variances = variances.map((v, d) => {
-      const spread = elites.reduce((s, e, i) => {
-        const diff = (e[d] - mean[d]) / sigma;
-        return s + weights[i] * diff * diff;
-      }, 0);
-      return 0.8 * v + 0.2 * spread;
-    });
+    // 「成功した移動方向」に沿って共分散行列を伸ばす(簡略化したランクμ更新)
+    const diffs = elites.map((e) => e.map((x, d) => (x - mean[d]) / sigma));
+    cov = cov.map((row, i) =>
+      row.map((c, j) => 0.8 * c + 0.2 * diffs.reduce((s, y, e) => s + weights[e] * y[i] * y[j], 0)),
+    );
 
     mean = newMean;
   }
@@ -153,6 +172,7 @@ function cmaEs(
 #include <functional>
 #include <numeric>
 #include <vector>
+#include <numbers>
 
 // 固定シードの小さな乱数(線形合同法+Box-Muller法)
 struct Rng {
@@ -165,7 +185,7 @@ struct Rng {
     double gaussian() {
         double u1 = 1.0 - next();  // 0を避ける
         double u2 = next();
-        return std::sqrt(-2.0 * std::log(u1)) * std::cos(2.0 * M_PI * u2);
+        return std::sqrt(-2.0 * std::log(u1)) * std::cos(2.0 * std::numbers::pi * u2);
     }
 };
 

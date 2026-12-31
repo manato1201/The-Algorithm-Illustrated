@@ -179,7 +179,7 @@ const STACKING_ENERGY: f64 = -2.0;
 fn zuker_fold(seq: &[char]) -> (Vec<Vec<f64>>, Vec<Vec<f64>>) {
     let n = seq.len();
     let mut v = vec![vec![f64::INFINITY; n]; n];
-    let mut w = vec![vec![0.0; n]; n];
+    let mut w = vec![vec![0.0_f64; n]; n];
 
     for length in 4..=n {
         for i in 0..=n - length {
@@ -194,7 +194,7 @@ fn zuker_fold(seq: &[char]) -> (Vec<Vec<f64>>, Vec<Vec<f64>>) {
                 v[i][j] = hairpin.min(stack);
             }
 
-            let mut best = w[i + 1][j].min(w[i][j - 1]);
+            let mut best: f64 = w[i + 1][j].min(w[i][j - 1]);
             if v[i][j] < f64::INFINITY {
                 best = best.min(v[i][j]);
             }

@@ -51,7 +51,11 @@ avoid_obstacle = Layer(
     wants_to_act=lambda s: s.get("obstacle_distance", 100) < 5,
     compute_output=lambda s: "turn_away",
 )
-wander = Layer("wander", wants_to_act=lambda s: True, compute_output=lambda s: "random_walk")
+wander = Layer(
+    "wander",
+    wants_to_act=lambda s: s.get("obstacle_distance", 100) >= 5,  # 障害物が近いときは出力せず、下位の回避に任せる
+    compute_output=lambda s: "random_walk",
+)
 seek_goal = Layer(
     "seek_goal",
     wants_to_act=lambda s: s.get("goal_visible", False) and s.get("obstacle_distance", 100) >= 5,

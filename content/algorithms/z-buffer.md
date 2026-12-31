@@ -68,7 +68,7 @@ print(render(12, 12, [(far, "A"), (near, "B")]) == render(12, 12, [(near, "B"), 
 ```typescript
 type V3 = [number, number, number];
 
-const edge = (a: V3, b: V3, p: [number, number]): number => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
+const edge = (a: V3, b: V3, p: [number, number] | V3): number => (b[0] - a[0]) * (p[1] - a[1]) - (b[1] - a[1]) * (p[0] - a[0]);
 
 function render(width: number, height: number, triangles: [[V3, V3, V3], string][]): string[] {
   const color = Array.from({ length: height }, () => new Array<string>(width).fill("."));

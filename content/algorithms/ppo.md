@@ -77,11 +77,36 @@ function clippedSurrogateObjective(
   }
   return total / advantages.length;
 }
+
+// thetaの更新(数値勾配版。実運用は自動微分ライブラリで解析的な勾配を使う)
+function ppoGradientStep(
+  theta: number[],
+  oldProbs: number[],
+  actionsTaken: number[],
+  advantages: number[],
+  computeProbs: (theta: number[]) => number[][],
+  learningRate = 0.01,
+  epsilon = 0.2,
+): number[] {
+  const h = 1e-4;
+  const objective = (params: number[]) => {
+    const probs = computeProbs(params);
+    return clippedSurrogateObjective(oldProbs, actionsTaken.map((a, t) => probs[t][a]), advantages, epsilon);
+  };
+  return theta.map((value, i) => {
+    const plus = [...theta];
+    const minus = [...theta];
+    plus[i] += h;
+    minus[i] -= h;
+    return value + (learningRate * (objective(plus) - objective(minus))) / (2 * h);
+  });
+}
 ```
 
 ```cpp
 #include <vector>
 #include <algorithm>
+#include <functional>
 
 double clippedSurrogateObjective(
     const std::vector<double>& oldProbs, const std::vector<double>& newProbs,
@@ -94,6 +119,29 @@ double clippedSurrogateObjective(
     }
     return total / advantages.size();
 }
+
+// thetaの更新(数値勾配版。実運用は自動微分ライブラリで解析的な勾配を使う)
+std::vector<double> ppoGradientStep(
+    const std::vector<double>& theta, const std::vector<double>& oldProbs, const std::vector<int>& actionsTaken,
+    const std::vector<double>& advantages,
+    const std::function<std::vector<std::vector<double>>(const std::vector<double>&)>& computeProbs,
+    double learningRate = 0.01, double epsilon = 0.2) {
+    const double h = 1e-4;
+    auto objective = [&](const std::vector<double>& params) {
+        auto probs = computeProbs(params);
+        std::vector<double> newProbs;
+        for (size_t t = 0; t < actionsTaken.size(); t++) newProbs.push_back(probs[t][actionsTaken[t]]);
+        return clippedSurrogateObjective(oldProbs, newProbs, advantages, epsilon);
+    };
+    auto next = theta;
+    for (size_t i = 0; i < theta.size(); i++) {
+        auto plus = theta, minus = theta;
+        plus[i] += h;
+        minus[i] -= h;
+        next[i] += learningRate * (objective(plus) - objective(minus)) / (2 * h);
+    }
+    return next;
+}
 ```
 
 ```rust
@@ -105,6 +153,28 @@ fn clipped_surrogate_objective(old_probs: &[f64], new_probs: &[f64], advantages:
         total += (ratio * advantages[i]).min(clipped_ratio * advantages[i]);
     }
     total / advantages.len() as f64
+}
+
+/// thetaの更新(数値勾配版。実運用は自動微分ライブラリで解析的な勾配を使う)
+fn ppo_gradient_step(
+    theta: &[f64], old_probs: &[f64], actions_taken: &[usize], advantages: &[f64],
+    compute_probs: impl Fn(&[f64]) -> Vec<Vec<f64>>, learning_rate: f64, epsilon: f64,
+) -> Vec<f64> {
+    let h = 1e-4;
+    let objective = |params: &[f64]| {
+        let probs = compute_probs(params);
+        let new_probs: Vec<f64> = actions_taken.iter().enumerate().map(|(t, &a)| probs[t][a]).collect();
+        clipped_surrogate_objective(old_probs, &new_probs, advantages, epsilon)
+    };
+    (0..theta.len())
+        .map(|i| {
+            let mut plus = theta.to_vec();
+            let mut minus = theta.to_vec();
+            plus[i] += h;
+            minus[i] -= h;
+            theta[i] + learning_rate * (objective(&plus) - objective(&minus)) / (2.0 * h)
+        })
+        .collect()
 }
 ```
 
@@ -119,5 +189,30 @@ static double ClippedSurrogateObjective(double[] oldProbs, double[] newProbs, do
         total += Math.Min(ratio * advantages[i], clippedRatio * advantages[i]);
     }
     return total / advantages.Length;
+}
+
+// thetaの更新(数値勾配版。実運用は自動微分ライブラリで解析的な勾配を使う)
+static double[] PpoGradientStep(
+    double[] theta, double[] oldProbs, int[] actionsTaken, double[] advantages,
+    Func<double[], double[][]> computeProbs, double learningRate = 0.01, double epsilon = 0.2)
+{
+    const double h = 1e-4;
+    double Objective(double[] parameters)
+    {
+        var probs = computeProbs(parameters);
+        var newProbs = actionsTaken.Select((a, t) => probs[t][a]).ToArray();
+        return ClippedSurrogateObjective(oldProbs, newProbs, advantages, epsilon);
+    }
+
+    var next = new double[theta.Length];
+    for (int i = 0; i < theta.Length; i++)
+    {
+        var plus = (double[])theta.Clone();
+        var minus = (double[])theta.Clone();
+        plus[i] += h;
+        minus[i] -= h;
+        next[i] = theta[i] + learningRate * (Objective(plus) - Objective(minus)) / (2 * h);
+    }
+    return next;
 }
 ```
