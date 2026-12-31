@@ -15,6 +15,7 @@ import { PLOT_VISUALIZERS } from "./plot-visualizers.ts";
 import { HASH_VISUALIZERS } from "./hash-visualizers.ts";
 import { FIELD_VISUALIZERS } from "./field-visualizers.ts";
 import { ARRAYTREE_VISUALIZERS } from "./arraytree-visualizers.ts";
+import { CARD_IDS } from "./card-ids.ts";
 
 /**
  * このidに対応する可視化があるかどうか。React componentへの依存を一切持たないため、
@@ -39,6 +40,7 @@ export function hasVisualizer(algorithmId: string): boolean {
     algorithmId in PLOT_VISUALIZERS ||
     algorithmId in HASH_VISUALIZERS ||
     algorithmId in FIELD_VISUALIZERS ||
-    algorithmId in ARRAYTREE_VISUALIZERS
+    algorithmId in ARRAYTREE_VISUALIZERS ||
+    algorithmId in CARD_IDS
   );
 }

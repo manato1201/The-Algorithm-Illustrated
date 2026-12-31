@@ -24,6 +24,7 @@ import { SCENE3D_VISUALIZERS, SCENE3D_META } from "../src/lib/scene3d-visualizer
 import { PLOT_VISUALIZERS, PLOT_META } from "../src/lib/plot-visualizers.ts";
 import { HASH_VISUALIZERS, HASH_META } from "../src/lib/hash-visualizers.ts";
 import { FIELD_VISUALIZERS, FIELD_META } from "../src/lib/field-visualizers.ts";
+import { CARD_IDS } from "../src/lib/card-ids.ts";
 import { ARRAYTREE_VISUALIZERS, ARRAYTREE_META } from "../src/lib/arraytree-visualizers.ts";
 import { MORE_GRAPH_1_VISUALIZERS } from "../src/lib/more-graph-1-visualizers.ts";
 import { MORE_GRAPH_2_VISUALIZERS } from "../src/lib/more-graph-2-visualizers.ts";
@@ -64,6 +65,7 @@ const REGISTRIES = {
   hash: HASH_VISUALIZERS,
   field: FIELD_VISUALIZERS,
   arraytree: ARRAYTREE_VISUALIZERS,
+  card: CARD_IDS,
 };
 
 const MORE_REGISTRIES = [

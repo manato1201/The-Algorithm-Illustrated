@@ -54,7 +54,7 @@
 
 ## レシピ D: 新しい「種類」(レジストリ)を作る
 
-**まず、既存の種類で足りないか**を考える(棒グラフ + 状態色なら `BAR_GROUPS`・時系列なら `seriesFrames`・3 次元なら `scene3d-*.ts`)。足りなければ、**4 か所**(`has-visualizer.ts`・`algorithm-worker.ts`・`AlgorithmVisualizer.tsx`・`category-stats.mjs`)に追記し、`step-timeline.ts` に状態種別のアダプタを足す(学習資料 3)。既存のレジストリと**id が重複**すると片方が呼ばれない(verify が検出する)。
+**まず、カード(`src/cards`。`AGENTS.md` の「カードで足すとき」)か既存の種類で足りないか**を考える(棒グラフ + 状態色なら `BAR_GROUPS`・時系列なら `seriesFrames`・3 次元なら `scene3d-*.ts`)。足りなければ、**4 か所**(`has-visualizer.ts`・`algorithm-worker.ts`・`AlgorithmVisualizer.tsx`・`category-stats.mjs`)に追記し、`step-timeline.ts` に状態種別のアダプタを足す(学習資料 3)。既存のレジストリと**id が重複**すると片方が呼ばれない(verify が検出する)。
 
 ## レシピ E: 検証を足す(`verify-visualizations.mjs`)
 

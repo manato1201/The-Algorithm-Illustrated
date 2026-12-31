@@ -41,7 +41,8 @@ flowchart LR
 | コマンド | 役割 |
 |---|---|
 | `npm run dev` / `build` / `start` / `lint` | 開発・ビルド |
-| `npm run verify` | 可視化の正しさの検証(1508 件) |
+| `npm run verify` | 可視化の正しさの検証(約 8000 件) |
+| `npm run verify:cards` | カード(`src/cards`。1000 件)の答え・図・記事の一致 |
 | `npm run verify:categories` | 全記事の分類が `CATEGORY_TAXONOMY` と一致するか |
 | `npm run stats:categories` | カテゴリ別の収録数・可視化対応数(README の表の元) |
 | `npx tsc --noEmit` | 型検査だけ |

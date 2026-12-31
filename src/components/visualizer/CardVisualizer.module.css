@@ -1,0 +1,74 @@
+/* カードの図。描画領域は常にダーク(data-surface="dark")。 */
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+}
+
+.value {
+  fill: var(--color-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.tiny {
+  fill: var(--color-text-muted);
+  font-size: 9.5px;
+}
+
+.none,
+.header,
+.label,
+.edge,
+.sub {
+  fill: var(--color-text-muted);
+  font-size: 11px;
+}
+
+.label,
+.sub {
+  fill: var(--color-text);
+}
+
+.ptr {
+  fill: var(--color-accent-amber);
+  font-size: 11px;
+}
+
+.seg,
+.who {
+  fill: var(--color-text);
+  font-size: 11px;
+}
+
+.who {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.axis {
+  stroke: var(--color-text-muted);
+  stroke-width: 1;
+}
+
+.grid {
+  stroke: var(--color-line);
+  stroke-width: 1;
+}
+
+.life {
+  stroke: var(--color-text-muted);
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
+}
+
+.now {
+  stroke: var(--color-accent-amber);
+  stroke-width: 1.5;
+  stroke-dasharray: 3 3;
+}
+
+.edgeBack {
+  fill: var(--color-bg-void);
+}

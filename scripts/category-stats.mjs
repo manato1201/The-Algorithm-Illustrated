@@ -23,6 +23,7 @@ import { PLOT_VISUALIZERS } from "../src/lib/plot-visualizers.ts";
 import { HASH_VISUALIZERS } from "../src/lib/hash-visualizers.ts";
 import { FIELD_VISUALIZERS } from "../src/lib/field-visualizers.ts";
 import { ARRAYTREE_VISUALIZERS } from "../src/lib/arraytree-visualizers.ts";
+import { CARD_IDS } from "../src/lib/card-ids.ts";
 
 // src/lib/has-visualizer.ts と同じ判定(レジストリのキーに含まれるか)。
 // 新しい可視化kindを追加したら、has-visualizer.ts・algorithm-worker.ts・AlgorithmVisualizer.tsx と一緒にここにも足す。
@@ -44,6 +45,7 @@ const REGISTRIES = [
   HASH_VISUALIZERS,
   FIELD_VISUALIZERS,
   ARRAYTREE_VISUALIZERS,
+  CARD_IDS,
 ];
 const hasVisualizer = (id) => REGISTRIES.some((registry) => id in registry);
 

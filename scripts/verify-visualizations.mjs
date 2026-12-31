@@ -15,6 +15,7 @@
 // 新しいバッチを追加するたびに、ここに検証ブロックを追記していく運用とする
 // (書いて確認したら消す、ではなくここに積み上げる)。
 
+import { CARD_IDS } from "../src/lib/card-ids.ts";
 import { getAdjacentAlgorithms } from "../src/lib/adjacent-algorithms.ts";
 import { CATEGORY_ORDER } from "../src/lib/algorithm-categories.ts";
 import {
@@ -2767,9 +2768,10 @@ section("第6弾: 種類の判定・札・全体図・予想・依存の地図")
     hash: FIG.HASH.HASH_VISUALIZERS,
     field: FIG.FIELD.FIELD_VISUALIZERS,
     arraytree: FIG.ATREE.ARRAYTREE_VISUALIZERS,
+    card: CARD_IDS,
   };
   // 振り分けの優先順(従来の AlgorithmVisualizer の if 連鎖と同じ順)を、判定関数とは別に書き直して比べる
-  const order = ["sort", "pathfinding", "dp", "graph", "search", "tree", "string", "trie", "geometry", "lanes", "signal", "scene3d", "plot", "hash", "field", "arraytree"];
+  const order = ["sort", "pathfinding", "dp", "graph", "search", "tree", "string", "trie", "geometry", "lanes", "signal", "scene3d", "plot", "hash", "field", "arraytree", "card"];
   const referenceKind = (id) => order.find((kind) => id in allRegistries[kind]) ?? null;
   const allIds = new Set(Object.values(allRegistries).flatMap((r) => Object.keys(r)));
 
@@ -2800,7 +2802,7 @@ section("第6弾: 種類の判定・札・全体図・予想・依存の地図")
   check("札: 簡略モデルとして挙げた全件が、実在する可視化で「模擬」", Object.keys(PROV.SIMULATED_NOTES).every((id) => allIds.has(id) && infos.get(id).kinds.includes("simulated")), Object.keys(PROV.SIMULATED_NOTES).filter((id) => !allIds.has(id)).join(","));
   check(
     "札: 入力を変えられず簡略モデルでもないものは「再生」だけ",
-    [...allIds].filter((id) => !VK.isInputAdjustable(VK.visualKindOf(id)) && !(id in PROV.SIMULATED_NOTES)).every((id) => infos.get(id).kinds.join() === "replay"),
+    [...allIds].filter((id) => !VK.isInputAdjustable(VK.visualKindOf(id)) && !(id in PROV.SIMULATED_NOTES) && !CARD_IDS[id]).every((id) => infos.get(id).kinds.join() === "replay"),
   );
   check("札: 「再生」は他の札と同時には付かない", [...infos.values()].every((i) => !i.kinds.includes("replay") || i.kinds.length === 1));
 

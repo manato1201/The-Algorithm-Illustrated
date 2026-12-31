@@ -14,6 +14,7 @@ import { PlotVisualizer } from "./PlotVisualizer";
 import { HashVisualizer } from "./HashVisualizer";
 import { FieldVisualizer } from "./FieldVisualizer";
 import { ArrayTreeVisualizer } from "./ArrayTreeVisualizer";
+import { CardVisualizer } from "./CardVisualizer";
 import { AlgorithmMetaProvider } from "./AlgorithmMeta";
 import { visualKindOf, type VisualKind } from "@/lib/visual-kind";
 import { flowOverviewFor } from "@/lib/flow-overview";
@@ -87,5 +88,7 @@ function renderVisualizer(kind: VisualKind, algorithmId: string) {
       return <FieldVisualizer algorithmId={algorithmId} />;
     case "arraytree":
       return <ArrayTreeVisualizer algorithmId={algorithmId} />;
+    case "card":
+      return <CardVisualizer algorithmId={algorithmId} />;
   }
 }

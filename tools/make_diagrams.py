@@ -21,7 +21,7 @@ def architecture() -> Diagram:
     d.text(40, 66, "青=主な流れ / 灰の破線=補助。ステップ列は純粋関数、可視化の正しさは独立した検査で守る", cls="note")
 
     d.group(40, 100, 300, 600, "CONTENT", color="orange")
-    md = d.card(190, 250, "doc", "content/algorithms", "記事 808 件(Markdown)\nカテゴリ 29")
+    md = d.card(190, 250, "doc", "content/algorithms", "記事 2048 件(Markdown)\nカテゴリ 29")
     at = d.card(190, 470, "clock", "content/atlas", "年表(milestones.json)\n出典と「生まれた目的」が必須")
 
     d.group(400, 100, 380, 600, "LIB — 純粋関数", color="teal")
@@ -35,7 +35,7 @@ def architecture() -> Diagram:
     vp = d.card(1020, 580, "film", "可視化と再生", "Canvas・HTML+CSS・WebGL\n巻き戻し・速度・タイムライン")
 
     d.group(1260, 100, 260, 600, "CHECK", color="gray")
-    vf = d.card(1390, 300, "check", "verify-visualizations.mjs", "独立実装・既知の正解値\nと突き合わせる(1508 件)")
+    vf = d.card(1390, 300, "check", "verify-visualizations.mjs", "独立実装・既知の正解値\nと突き合わせる(約 8000 件)")
     vc = d.card(1390, 500, "check", "verify-categories.mjs", "frontmatter と分類表の一致")
 
     d.arrow([md.top, (190, 150), (930, 150), (930, 400), pg.left], "読む", at=1, dy=-10)

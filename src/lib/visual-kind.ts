@@ -15,6 +15,7 @@ import { PLOT_VISUALIZERS } from "./plot-visualizers.ts";
 import { HASH_VISUALIZERS } from "./hash-visualizers.ts";
 import { FIELD_VISUALIZERS } from "./field-visualizers.ts";
 import { ARRAYTREE_VISUALIZERS } from "./arraytree-visualizers.ts";
+import { CARD_IDS } from "./card-ids.ts";
 
 /**
  * このidを、どの種類の可視化(描画コンポーネント)が受け持つか。
@@ -38,7 +39,8 @@ export type VisualKind =
   | "plot"
   | "hash"
   | "field"
-  | "arraytree";
+  | "arraytree"
+  | "card";
 
 const ORDER: [VisualKind, Record<string, unknown>][] = [
   ["sort", SORT_VISUALIZERS],
@@ -58,6 +60,7 @@ const ORDER: [VisualKind, Record<string, unknown>][] = [
   ["hash", HASH_VISUALIZERS],
   ["field", FIELD_VISUALIZERS],
   ["arraytree", ARRAYTREE_VISUALIZERS],
+  ["card", CARD_IDS],
 ];
 
 /** 対応する可視化が無ければ null。 */

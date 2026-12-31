@@ -50,6 +50,8 @@ type FigureShellProps<F extends FigureFrameBase> = {
   legendExtra?: ReactNode;
   /** フレームが届く前・幅を測る前に空けておく高さ。 */
   placeholderHeight: number;
+  /** フレームが届くまでの文。 */
+  busyText?: string;
   /** 描画領域の中身(SVG)。幅を測ってから呼ぶ。 */
   children: (stage: FigureStage<F>) => ReactNode;
 };
@@ -65,6 +67,7 @@ export function FigureShell<F extends FigureFrameBase>({
   legend,
   legendExtra,
   placeholderHeight,
+  busyText = "Web Workerで計算中…",
   children,
 }: FigureShellProps<F>) {
   const { frames, frame, isComputing, player, stepKinds, readoutRows } = figure;
@@ -111,7 +114,7 @@ export function FigureShell<F extends FigureFrameBase>({
         ) : null}
       </ZoomableStage>
       <p className={styles.description} role="status">
-        {isComputing ? "Web Workerで計算中…" : frame?.description}
+        {isComputing ? busyText : frame?.description}
       </p>
       <PlaybackControls
         stepIndex={stepIndex}

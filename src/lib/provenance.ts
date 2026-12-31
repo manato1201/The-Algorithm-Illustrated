@@ -1,3 +1,4 @@
+import { CARD_IDS } from "./card-ids.ts";
 import { isInputAdjustable, type VisualKind } from "./visual-kind.ts";
 
 /**
@@ -68,7 +69,7 @@ export function visualizationProvenance(algorithmId: string, kind: VisualKind): 
     kinds.push("executed");
     notes.push(EXECUTED_NOTE);
   }
-  const simulated = SIMULATED_NOTES[algorithmId];
+  const simulated = SIMULATED_NOTES[algorithmId] ?? CARD_IDS[algorithmId];
   if (simulated) {
     kinds.push("simulated");
     notes.push(simulated);

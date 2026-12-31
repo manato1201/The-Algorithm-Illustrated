@@ -24,6 +24,7 @@ export const FLOW_BY_KIND: Record<VisualKind, FlowIO> = {
   plot: { input: "関数(曲線)と、開始点・区間などの条件(固定)", output: "根・最適点・積分の近似など、グラフの上で確定した値" },
   hash: { input: "入れるキーと問い合わせるキー(固定)", output: "キーが収まった表・ビット列と、問い合わせの判定" },
   field: { input: "格子の大きさと条件(勾配・線の端点など。固定)", output: "値が埋まったマス・選ばれたマス" },
+  card: { input: "チップに書いた値(固定)", output: "最後のコマの結果(記事の実装例と同じ答え)" },
   arraytree: { input: "配列と、追加・更新・問い合わせの操作の列(固定)", output: "操作後の配列(暗黙の木)と、問い合わせの答え" },
 };
 

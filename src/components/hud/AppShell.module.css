@@ -198,7 +198,7 @@ button.navLink {
 }
 
 /* 幅が足りないときは、飾り(サブタイトル)から先に省く。機能(ナビ・関連サイト・テーマ切替)は残す */
-@media (max-width: 1399px) {
+@media (max-width: 1599px) {
   .brandSub {
     display: none;
   }
@@ -264,18 +264,8 @@ button.navLink {
   color: var(--color-text-muted);
 }
 
-/* 狭い画面: 主要ページもメニューへ畳み、ヘッダーはブランド+メニュー+テーマ切替の 1 段にする */
-@media (max-width: 879px) {
-  .header {
-    padding: var(--space-3) var(--space-4);
-    gap: var(--space-2);
-  }
-
-  .brandName {
-    font-size: 0.875rem;
-    letter-spacing: 0.03em;
-  }
-
+/* 主要ページのリンクが検索・関連サイトと並びきらない幅では、メニューへ畳む(縮めて重ねない) */
+@media (max-width: 1279px) {
   .navPrimary {
     display: none;
   }
@@ -292,16 +282,29 @@ button.navLink {
     display: inline;
   }
 
+  .navRoot {
+    margin-left: auto;
+  }
+}
+
+/* 狭い画面: 余白と文字を詰め、ヘッダーを 1 段に収める */
+@media (max-width: 879px) {
+  .header {
+    padding: var(--space-3) var(--space-4);
+    gap: var(--space-2);
+  }
+
+  .brandName {
+    font-size: 0.875rem;
+    letter-spacing: 0.03em;
+  }
+
   .sitesLabelWide {
     display: none;
   }
 
   .sitesLabelNarrow {
     display: inline;
-  }
-
-  .navRoot {
-    margin-left: auto;
   }
 
   .themeToggle {
@@ -311,8 +314,8 @@ button.navLink {
   }
 }
 
-/* 360〜480px 級の画面: ブランド+メニュー+関連サイト+テーマ切替を 1 段に収めるため、ブランドの「THE 」を省き、余白を詰める */
-@media (max-width: 479px) {
+/* 640px 未満の画面: ブランド+メニュー+関連サイト+テーマ切替を 1 段に収めるため、ブランドの「THE 」を省き、余白を詰める */
+@media (max-width: 639px) {
   .brandThe {
     display: none;
   }

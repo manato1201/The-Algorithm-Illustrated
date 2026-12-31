@@ -9,6 +9,7 @@
     "start": "next start",
     "lint": "eslint",
     "verify": "node --experimental-strip-types scripts/verify-visualizations.mjs",
+    "verify:cards": "node --experimental-strip-types scripts/cards/build.mjs --check",
     "verify:categories": "node --experimental-strip-types scripts/verify-categories.mjs",
     "stats:categories": "node --experimental-strip-types scripts/category-stats.mjs"
   },

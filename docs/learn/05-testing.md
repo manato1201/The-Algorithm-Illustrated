@@ -3,7 +3,8 @@
 ## 実行
 
 ```bash
-npm run verify               # 可視化の検証(1508 件のアサーション)
+npm run verify               # 可視化の検証(約 8000 件のアサーション)
+npm run verify:cards         # カード 1000 件を動かし、答え・コマ・記事との一致を確かめる
 npm run verify:categories    # 全記事の frontmatter と分類表の一致
 npm run stats:categories     # 収録数・可視化対応数の集計(検証ではなく、README の表の元)
 npx tsc --noEmit             # 型検査
@@ -12,7 +13,7 @@ python tools/check_docs.py   # 文書の検査
 python -m pytest -q tests/test_docs.py
 ```
 
-CI も同じ検証を実行します(`npx tsc --noEmit && npm run lint && npm run verify && npm run verify:categories && npm run build`)。
+CI も同じ検証を実行します(`npx tsc --noEmit && npm run lint && npm run verify && npm run verify:cards && npm run verify:categories && npm run build`)。
 
 ## 何が、どのように確かめられているか
 
@@ -20,6 +21,8 @@ CI も同じ検証を実行します(`npx tsc --noEmit && npm run lint && npm ru
 |---|---|
 | 可視化の最終結果が正しい | **独立した正解**(標準の関数・総当たり・既知の値・別のアルゴリズム)と突き合わせる |
 | 可視化のフレーム列が壊れていない | 全件に、最低限の**構造チェック**(クラッシュしない・フレーム列が壊れていない) |
+| カード(`src/cards`)の答えと図 | `verify:cards`(1 件ずつの確かめの式・毎回同じになるか・コマの数と重さ・記事と食い違わないか) |
+| カードの 5 言語の実装例 | `scripts/cards/run-langs.mjs`(実際に動かし、図と同じ答えかを見る。コンパイラが要るので CI では動かさない) |
 | 計算幾何・レーン比較 | 構造チェック・正解の照合 |
 | 記事の分類 | `verify:categories`(`CATEGORY_TAXONOMY` と一致) |
 | 登録表の id の重複 | `verify` が検出 |
@@ -81,6 +84,6 @@ python tools/make_diagrams.py          # 構成図(SVG)を作り直す
 
 - **画面(React・Canvas・WebGL)の見た目・操作**の自動テストは無い。
 - **Worker との通信**(`algorithm-worker.ts`)の自動テストは無い。
-- **記事 1048 件の説明の正しさ**は、この資料の範囲では確認していない(分類の一致だけを機械で確かめている)。
-- **可視化は全件対応**(収録 1048 件全て。対応数は `stats:categories` で確認できる)。
+- **記事 2048 件の説明の正しさ**は、この資料の範囲では確認していない(分類の一致だけを機械で確かめている)。
+- **可視化は全件対応**(収録 2048 件全て。対応数は `stats:categories` で確認できる)。
 - **入力の前提**(空・負の数など)は、検証していない(第 5 回)。

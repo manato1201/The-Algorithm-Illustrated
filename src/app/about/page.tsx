@@ -7,7 +7,7 @@ const STACK_ITEMS: { label: string; value: string }[] = [
   { label: "ホスティング/BFF", value: "Vercel(Edge Functionsで外部RSSを中継)" },
   { label: "並列処理", value: "Web Workers(可視化のステップ列生成)" },
   { label: "描画", value: "Canvas API(ソート・経路探索・グラフ)、HTML+CSS(DPテーブル)、pixi.js(パーティクル演出)" },
-  { label: "コンテンツ", value: "Markdown + フロントマター(content/algorithms/、1048件)" },
+  { label: "コンテンツ", value: "Markdown + フロントマター(content/algorithms/、2048件)" },
 ];
 
 export const metadata: Metadata = {

@@ -26,7 +26,17 @@ This version has breaking changes — APIs, conventions, and file structure may 
 - ステップ生成は実際のアルゴリズムの計算をシミュレートする(見た目だけのアニメーションにしない)。乱数は固定シードにする。`npm run verify` に、独立に計算した正解との照合(または最低限の構造チェック)を足す。
 - 状態色(idle/comparing/swapping/pivot/settled)は機能的な意味を持つので変えない。発光は `shouldGlow()` が許す色(確定・比較中)だけ。色だけで区別せず、形・ラベルも併用する(`docs/design/ui-design.md` 2.7節の決めごと表)。
 
+## カード(`src/cards`)で足すとき(新しい記事は、まずこれで足りないかを考える)
+
+- 1 アルゴリズム = 1 ファイル(`src/cards/<分類>/<id>.ts`)。実際に動く TypeScript の処理に、途中経過を書き出す `$(説明, 図…, { 読み取り: 値 })` をはさむ。ここから図のコマ・記事(`content/algorithms/<id>.md`)・5 言語の実装例を作るので、**記事の md を手で直さない**(カードを直して `node --experimental-strip-types scripts/cards/build.mjs`)。
+- 処理は `scripts/cards/transpile.mjs` が読める範囲の TypeScript で書く(クラス・関数の入れ子・`map`/`filter` は使わない)。図のためだけの変数と行は `$` で始めると、実装例から消える。整数は `int`、小数は `float` と書き分ける。
+- `check` には、処理とは別の方法で出した正解との照合を書く(同じ処理をなぞらない)。乱数は `nextRand`(固定シード)。
+- 簡単にした所があれば `model` に断りを書く(詳細ページで「模擬」の札が付く)。
+- 図は 5〜160 コマ。同じ図の題名は全コマで同じにする(題名が変わると別の図として増える)。
+- 足したら `npm run verify:cards`。実装例を変えたら `node --experimental-strip-types scripts/cards/run-langs.mjs <作業フォルダ> [id…]` で 5 言語を実際に動かす(Python・Node・rustc・.NET・Visual C++ が要る)。
+- カードのコマはビルド時に `app/algorithms/[id]/frames.json` が書き出す。Web Worker は使わず、`src/cards/index.ts` はブラウザ側から読み込まない(1000 件ぶんのコードが入るため)。
+
 ## 変更後の確認
 
-`npx tsc --noEmit && npm run lint && npm run verify && npm run verify:categories && npm run build` を通す(CIと同じ)。
+`npx tsc --noEmit && npm run lint && npm run verify && npm run verify:cards && npm run verify:categories && npm run build` を通す(CIと同じ)。
 
