@@ -49,8 +49,8 @@
   composes: cursor from "../ascii/ascii.module.css";
   font-family: var(--font-display);
   font-weight: 900;
-  font-size: clamp(2.75rem, 8vw, 6.5rem);
-  line-height: 0.95;
+  font-size: clamp(2.25rem, 8vw, 6.5rem);
+  line-height: 1.05;
   letter-spacing: -0.02em;
   margin-bottom: var(--space-6);
   animation: flicker-in 0.6s ease-out both;
@@ -146,7 +146,9 @@
 
 /* スクロール誘導。矢印は「遷移=右/開閉=下」の決めごとのうち、ページ内を下へ進む意味で下向き。 */
 .scrollCue {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
   align-self: flex-start;
   margin-bottom: var(--space-6);
   font-family: var(--font-mono);
@@ -214,6 +216,7 @@
 
 .searchInput {
   flex: 1;
+  min-width: 0;
   background: transparent;
   border: none;
   color: var(--color-text);
@@ -531,9 +534,9 @@
   }
 }
 
-/* 絞り込んでいない一覧は、狭い画面ではカテゴリごとに 2 件だけ(29 カテゴリぶん積むと長いため) */
-@media (max-width: 639px) {
-  .indexItems > li:nth-child(n + 3) {
+/* 絞り込んでいない一覧は、1 列の画面ではカテゴリごとに 2 件だけ(29 カテゴリぶん積むと長いため) */
+@media (max-width: 959px) {
+  .indexItems > .listRow.listRow:nth-child(n + 3) {
     display: none;
   }
 }
@@ -628,7 +631,7 @@
 
 @media (min-width: 1024px) {
   .listItems {
-    grid-template-columns: repeat(auto-fill, minmax(22rem, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
   }
 }
 
@@ -690,8 +693,103 @@
   }
 }
 
+/* 図を小さく左に置き、名前と計算量を右に並べる(図を全幅で積むと、1 件で画面の半分を使う)。
+   絞り込んでいない一覧(29 カテゴリ)はどの幅でも、絞り込んだ結果は 1 列の画面だけ。 */
+.indexItems .listRow:has(.rowPreview) {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  gap: var(--space-1) var(--space-4);
+}
+
+.indexItems .rowPreview {
+  grid-row: 1 / -1;
+  align-self: start;
+  margin-bottom: 0;
+}
+
+.indexItems .listRowHead {
+  gap: 0 var(--space-3);
+}
+
+/* 図に対応した項目がほとんどなので、図が見えている一覧では札を省く(絞り込みのトグルには残る) */
+.indexItems .visualizedBadge {
+  display: none;
+}
+
+.indexItems .listSummary {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+@media (min-width: 960px) {
+  .indexItems {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 959px) {
+  .listItems {
+    gap: var(--space-2);
+    padding-top: var(--space-2);
+  }
+
+  .listRow {
+    padding: var(--space-3);
+  }
+
+  .listRow:has(.rowPreview) {
+    display: grid;
+    grid-template-columns: 8rem minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    gap: var(--space-1) var(--space-4);
+  }
+
+  .listRow .rowPreview {
+    grid-row: 1 / -1;
+    align-self: start;
+    margin-bottom: 0;
+  }
+
+  .listRow .listRowHead {
+    gap: 0 var(--space-3);
+  }
+
+  .listRow .visualizedBadge {
+    display: none;
+  }
+}
+
+/* スマホ: 図をさらに小さくし、要約は図の下に全幅で置く */
+@media (max-width: 639px) {
+  .listRow:has(.rowPreview),
+  .indexItems .listRow:has(.rowPreview) {
+    grid-template-columns: 6rem minmax(0, 1fr);
+    grid-template-rows: auto;
+    align-items: center;
+    column-gap: var(--space-3);
+  }
+
+  .listRow .rowPreview {
+    grid-row: auto;
+  }
+
+  .listRow .listSummary {
+    grid-column: 1 / -1;
+    display: -webkit-box;
+    overflow: hidden;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+  }
+}
+
 .listRowTop {
   display: flex;
+  min-width: 0;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
@@ -704,7 +802,9 @@
   flex-wrap: wrap;
   gap: var(--space-3);
   width: fit-content;
+  min-width: 0;
   max-width: 100%;
+  min-height: var(--tap);
 }
 
 .listRowHead:hover .listName,
@@ -726,6 +826,13 @@
 .listRowHead:hover .listName::before,
 .listRowHead:focus-visible .listName::before {
   opacity: 1;
+}
+
+/* 指で触る端末には「指している」状態が無いので、置き場所も取らない(折り返した題名の字下げに見える) */
+@media (hover: none) {
+  .listName::before {
+    content: none;
+  }
 }
 
 .listName {
@@ -848,6 +955,9 @@
 
 /* 遷移を表す矢印は右向き(決めごと) */
 .useCaseLink {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
   font-family: var(--font-mono);
   font-size: 0.8125rem;
   color: var(--color-text-muted);
@@ -856,6 +966,7 @@
 
 .useCaseLink::after {
   content: " →";
+  white-space: pre;
 }
 
 .useCaseLink:hover {
@@ -926,6 +1037,13 @@
   font-size: 0.6875rem;
   color: var(--color-text-muted);
   padding: 0 var(--space-1) var(--space-1);
+}
+
+/* スマホは 2 列(1 列だと 8 枚で 4 画面ぶんになる) */
+@media (max-width: 639px) {
+  .startGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
 }
 
 /* ---- 代表カード: 右にライブプレビュー ---- */

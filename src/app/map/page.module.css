@@ -58,7 +58,7 @@
 
 .foundationList {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(16rem, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16rem), 1fr));
   gap: var(--space-2) var(--space-4);
   list-style-position: inside;
 }
@@ -78,6 +78,9 @@
 }
 
 .link {
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
   color: var(--color-text);
   text-decoration: underline;
   text-decoration-color: var(--color-line);

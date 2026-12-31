@@ -57,12 +57,17 @@
 
 .tick {
   flex: 1 1 0;
-  min-width: 1px;
+  min-width: 0;
   height: var(--tick-height);
   background: var(--kind-color);
   opacity: 0.4;
   border-radius: 1px 1px 0 0;
   transition: opacity 0.15s ease;
+}
+
+/* 目盛りが多いときは、すき間を無くして幅の中に収める(すき間だけで画面の幅を超え、右へはみ出すため) */
+.strip:has(.tick:nth-child(150)) {
+  gap: 0;
 }
 
 /* 予想モードでは、まだ再生していないステップの種類(答え)が目盛りの色と高さから読めないよう、そろえて隠す */
@@ -256,6 +261,23 @@
   color: var(--color-accent-amber);
 }
 
+/* 狭い画面・低い画面: 操作列は貼り付けない(目盛りと図を隠す)。主なボタン 4 つを 1 列に収める */
+@media (max-width: 768px), (max-height: 480px) {
+  .flow {
+    order: 1; /* 全体図は操作列の下へ。再生ボタンを図の近くに置き、押したときに図が見えるようにする */
+  }
+
+  .controls {
+    position: static;
+    gap: var(--space-2);
+  }
+
+  .button,
+  .buttonPrimary {
+    padding-inline: 0.625rem;
+  }
+}
+
 /* タップした位置を問わず、ボタン中央から広がる波紋。 */
 .ripple {
   position: absolute;
@@ -284,6 +306,7 @@
 
 .speedGroup {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-1);
 }
@@ -374,6 +397,7 @@
 
 .stepperButton {
   width: 1.5rem;
+  min-width: var(--tap);
   height: 1.5rem;
   display: inline-flex;
   align-items: center;

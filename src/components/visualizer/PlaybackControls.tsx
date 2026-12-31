@@ -224,12 +224,14 @@ export function PlaybackControls({
       </div>
 
       {algorithmMeta ? (
-        <FlowOverview
-          flow={algorithmMeta.flow}
-          provenance={algorithmMeta.provenance}
-          presentKinds={presentKinds.map(({ kind }) => kind)}
-          currentKind={currentKind}
-        />
+        <div className={styles.flow}>
+          <FlowOverview
+            flow={algorithmMeta.flow}
+            provenance={algorithmMeta.provenance}
+            presentKinds={presentKinds.map(({ kind }) => kind)}
+            currentKind={currentKind}
+          />
+        </div>
       ) : null}
 
       {activeGuess ? (

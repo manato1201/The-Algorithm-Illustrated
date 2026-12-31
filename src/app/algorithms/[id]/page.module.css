@@ -132,6 +132,9 @@
 
 .itemBack {
   composes: bracket from "../../../components/ascii/ascii.module.css";
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
   font-family: var(--font-mono);
   font-size: 0.8125rem;
   color: var(--color-text-muted);
@@ -515,7 +518,9 @@
 }
 
 .relatedLink {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  min-height: var(--tap);
   font-family: var(--font-mono);
   font-size: 0.8125rem;
   color: var(--color-text-muted);

@@ -180,6 +180,27 @@ button.navLink {
   background: var(--color-bg-surface);
 }
 
+.menu .navLink {
+  align-items: center;
+  min-height: var(--tap);
+}
+
+.menu .navLink:not(.menuPrimaryItem) {
+  display: flex;
+}
+
+/* 背の低い画面(横向きのスマホ)では、メニューの中を送れるようにする */
+@media (max-height: 480px) {
+  .menu {
+    max-height: calc(100dvh - 4.5rem);
+    overflow-y: auto;
+  }
+
+  .menu::after {
+    content: none;
+  }
+}
+
 /* メニューの中は、括弧でなく行頭の「> 」で選択中・指している行を示す */
 .menu .navLink::before {
   content: "  " / "";
@@ -271,7 +292,7 @@ button.navLink {
   }
 
   .menuPrimaryItem {
-    display: block;
+    display: flex;
   }
 
   .menuLabelWide {
@@ -308,6 +329,8 @@ button.navLink {
   }
 
   .themeToggle {
+    justify-content: center;
+    min-width: max(2.125rem, var(--tap));
     font-size: 0;
     gap: 0;
     padding: var(--space-1) var(--space-2);
@@ -344,8 +367,22 @@ button.navLink {
   }
 
   .header {
-    padding: var(--space-3);
+    position: relative;
+    z-index: 10;
+    padding: var(--space-2) var(--space-3);
     gap: var(--space-1);
+  }
+
+  /* メニューは、ボタンでなくヘッダーの右端にそろえる(左へはみ出さない) */
+  .navRoot,
+  .sitesRoot {
+    position: static;
+  }
+
+  .menu {
+    top: 100%;
+    right: var(--space-3);
+    max-width: calc(100% - var(--space-3) * 2);
   }
 
   .brandName {
@@ -359,6 +396,14 @@ button.navLink {
 
   .headerRight {
     gap: var(--space-1);
+  }
+}
+
+/* いちばん狭い画面: 飾りの「>」を省いて、サイト名の幅を作る */
+@media (max-width: 359px) {
+  .brandPrompt,
+  .brandName::after {
+    display: none;
   }
 }
 

@@ -9,6 +9,7 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+  min-height: var(--tap);
   border: 1px solid var(--color-line);
   color: var(--color-text-muted);
   font-family: var(--font-mono);
@@ -33,7 +34,7 @@ a.item:focus-visible {
 /* ASCII: [ <- 前へ ] の括弧。無効のときは括弧を点線の枠に替え、薄くする(形でも区別する) */
 .compact .item {
   flex-direction: row;
-  align-items: baseline;
+  align-items: center;
   border-color: transparent;
   justify-content: center;
   padding: var(--space-1) var(--space-2);

@@ -111,6 +111,44 @@
   --nv-radius: 0;
 }
 
+/*
+ * 画面の大きさ・操作のしかたに合わせて切り替える値(色彩図鑑と同じ考え方)。部品の CSS はここの値を使う。
+ * --tap: 押す部分の最小の高さ。マウスでは 0(部品の大きさのまま)、指で触る端末では 40px。
+ */
+:root {
+  --tap: 0px;
+}
+
+@media (pointer: coarse) {
+  :root {
+    --tap: 40px;
+  }
+
+  button,
+  select,
+  summary,
+  input:not([type="color"], [type="range"], [type="checkbox"], [type="radio"]) {
+    min-height: var(--tap);
+  }
+
+  /* iPhone は 16px 未満の入力欄に触ると画面を拡大するので、部品の指定より優先させる */
+  input,
+  select,
+  textarea {
+    font-size: 16px !important;
+  }
+}
+
+/* スマホ(縦)と、背の低い横向きのスマホ */
+@media (max-width: 640px), (max-height: 480px) {
+  :root {
+    --space-6: 1rem;
+    --space-8: 1.25rem;
+    --space-12: 1.75rem;
+    --space-16: 2.5rem;
+  }
+}
+
 html {
   height: 100%;
 }
@@ -195,4 +233,7 @@ h4 {
   font-family: var(--font-display);
   font-weight: 700;
   letter-spacing: 0.01em;
+  /* 折り返すときは文節で切り、行の長さをそろえる(最後の 1 文字だけを次の行に落とさない) */
+  word-break: auto-phrase;
+  text-wrap: balance;
 }

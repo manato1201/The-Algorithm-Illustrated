@@ -56,6 +56,8 @@
 }
 
 .link {
+  align-content: center;
+  min-height: var(--tap);
   color: var(--color-text);
 }
 

@@ -221,7 +221,7 @@
 /* 選択数(最大4)に応じて1〜2列に自動で折り返す */
 .visualGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(22rem, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
   gap: var(--space-6);
 }
 

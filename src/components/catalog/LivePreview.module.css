@@ -28,6 +28,14 @@
   color: var(--color-text-muted);
 }
 
+.preview[data-variant="card"] .fallback {
+  padding: 0 var(--space-1);
+  overflow: hidden;
+  font-size: 0.75rem;
+  letter-spacing: 0;
+  text-align: center;
+}
+
 .canvas {
   display: block;
   width: 100%;
@@ -84,6 +92,26 @@
 
 .hudStep {
   font-variant-numeric: tabular-nums;
+}
+
+/* 狭い画面: 折り返すと図に重なるので、1 行に収める(状態の札は点だけ残す) */
+.hud > * {
+  white-space: nowrap;
+}
+
+@media (max-width: 480px) {
+  .hud {
+    letter-spacing: 0.02em;
+  }
+
+  .hudBadge {
+    font-size: 0;
+  }
+
+  .hudBadge::before,
+  .hudBadge::after {
+    content: none;
+  }
 }
 
 /* ASCII: 角は「+」(線で描く。色は mask で塗る) */
